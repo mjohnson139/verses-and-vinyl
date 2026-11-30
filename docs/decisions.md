@@ -4,6 +4,9 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-11-30: Local features first, cloud backup after
+The owner, on seeing the first build on their iPad: "I want to get to as much local functionality as we can." The editor epic (#38: line-by-line lyrics, undo, sections and arrange, chords, key and tempo, sharing, version history, tablet layouts) now runs before the cloud-backup half of Phase 1 (#9, #10, #13–#17), which also waits on the owner's developer accounts (#6). Songs are still saved on the device first and crash-safe (#11). Until automatic backup lands, a full-library export (#27) lets the songwriter keep a copy of every song wherever they choose. Print and PDF (#20) may follow the editor before backup. The roadmap's phases keep their content; only their order changes.
+
 ### 2026-11-29: Version 1 scope (concept v0.3)
 From [`concept-v0.3.md`](concept-v0.3.md), after Nava's feedback on the prototype:
 - **No AI in version 1.** Songs are written by people. The prototype's AI helper, sound prompts and artist profiles are parked; their fields stay optional in the schema so prototype data imports.
