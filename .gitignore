@@ -31,6 +31,7 @@ GoogleService-Info.plist
 # Test output
 coverage/
 app/e2e/artifacts/
+app/e2e/screenshots/
 test-results/
 playwright-report/
 
