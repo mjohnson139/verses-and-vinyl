@@ -1,0 +1,145 @@
+import { displayTitle } from '@verses-and-vinyl/domain';
+import type { ID } from '@verses-and-vinyl/domain';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import type { SaveStatus } from '../library/autosave';
+import { ago, coverLetter, coverStyle, librarySubtitle } from '../library/library';
+import type { SongEntry } from '../store';
+import { COLUMN, color } from '../ui/theme';
+
+interface Props {
+  entries: SongEntry[];
+  loaded: boolean;
+  status: SaveStatus;
+  now: number;
+  onNew: () => void;
+  onOpen: (id: ID) => void;
+  onDelete: (id: ID) => void;
+}
+
+/** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
+export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete }: Props) {
+  const header = (
+    <View>
+      <Text style={styles.h1} accessibilityRole="header">
+        My Songs
+      </Text>
+      <Text style={styles.sub}>{librarySubtitle(entries.length, status)}</Text>
+      <Pressable style={styles.new} onPress={onNew} testID="new-song" accessibilityRole="button">
+        <View style={styles.plus}>
+          <Text style={styles.plusText}>+</Text>
+        </View>
+        <View>
+          <Text style={styles.newTitle}>New song</Text>
+          <Text style={styles.newSmall}>Blank page. Your words.</Text>
+        </View>
+      </Pressable>
+      {entries.length ? <Text style={styles.lbl}>Recent</Text> : null}
+    </View>
+  );
+  return (
+    <FlatList
+      testID="library"
+      style={styles.page}
+      contentContainerStyle={styles.column}
+      data={entries}
+      keyExtractor={(e) => e.id}
+      ListHeaderComponent={header}
+      ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
+      ListEmptyComponent={
+        loaded ? (
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>No songs yet</Text>
+            <Text style={styles.emptyText}>Tap New song and write your first line.</Text>
+          </View>
+        ) : undefined
+      }
+      renderItem={({ item }) => {
+        const title = displayTitle(item);
+        const cover = coverStyle(item.id);
+        return (
+          <View style={styles.card} testID="song-row">
+            <Pressable style={styles.open} onPress={() => onOpen(item.id)} accessibilityRole="button" accessibilityLabel={`Open ${title}`}>
+              <View style={[styles.cover, { backgroundColor: cover.bg, transform: [{ rotate: `${cover.tilt}deg` }] }]}>
+                <Text style={[styles.coverText, { color: cover.fg }]}>{coverLetter(item)}</Text>
+              </View>
+              <View style={styles.txt}>
+                <Text style={styles.t1} numberOfLines={1}>
+                  {title}
+                </Text>
+                <Text style={styles.t3}>Edited {ago(item.updatedAt, now)}</Text>
+              </View>
+            </Pressable>
+            <Pressable
+              style={styles.del}
+              onPress={() => onDelete(item.id)}
+              testID="delete-song"
+              accessibilityRole="button"
+              accessibilityLabel={`Delete ${title}`}
+            >
+              <Text style={styles.delText}>✕</Text>
+            </Pressable>
+          </View>
+        );
+      }}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: color.page },
+  column: { width: '100%', maxWidth: COLUMN, alignSelf: 'center', paddingTop: 26, paddingHorizontal: 18, paddingBottom: 120 },
+  h1: { fontSize: 40, lineHeight: 44, fontWeight: '800', letterSpacing: -0.8, color: color.ink },
+  sub: { marginTop: 8, marginBottom: 22, fontSize: 15, color: color.muted },
+  new: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 18,
+    borderRadius: 24,
+    backgroundColor: color.pink,
+    marginBottom: 30,
+    shadowColor: color.pinkDeep,
+    shadowOpacity: 1,
+    shadowRadius: 0,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
+  },
+  plus: { width: 52, height: 52, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-4deg' }] },
+  plusText: { color: color.pink, fontSize: 32, fontWeight: '800', lineHeight: 36 },
+  newTitle: { color: '#fff', fontSize: 22, fontWeight: '800', marginBottom: 4 },
+  newSmall: { color: color.pinkSoft, fontSize: 14 },
+  lbl: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: color.muted, marginBottom: 6 },
+  card: {
+    flexDirection: 'row',
+    backgroundColor: color.card,
+    borderWidth: 2,
+    borderColor: color.border,
+    borderRadius: 22,
+    overflow: 'hidden',
+    shadowColor: color.shadow,
+    shadowOpacity: 1,
+    shadowRadius: 0,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 2,
+  },
+  open: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
+  cover: { width: 54, height: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  coverText: { fontSize: 26, fontWeight: '800' },
+  txt: { flex: 1, minWidth: 0, gap: 2 },
+  t1: { fontSize: 18, fontWeight: '800', color: color.ink },
+  t3: { fontSize: 12, color: '#7A5A88' },
+  del: { width: 52, borderLeftWidth: 2, borderLeftColor: color.border, alignItems: 'center', justifyContent: 'center' },
+  delText: { color: color.danger, fontSize: 18, fontWeight: '700' },
+  empty: {
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: color.emptyBorder,
+    borderRadius: 22,
+    paddingVertical: 26,
+    paddingHorizontal: 20,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+  },
+  emptyTitle: { fontSize: 19, fontWeight: '800', color: color.ink, marginBottom: 6 },
+  emptyText: { fontSize: 15, lineHeight: 22, color: color.muted, textAlign: 'center' },
+});
