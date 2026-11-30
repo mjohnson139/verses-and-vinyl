@@ -71,12 +71,12 @@ async function main() {
     const script = fileURLToPath(import.meta.url);
     const coldRuns: Result[] = STORE_NAMES.map((store) => {
       const samples = Array.from({ length: 10 }, () => {
-        const r = spawnSync('npx', ['--yes', 'tsx@4', script, '--cold', store, root], { encoding: 'utf8' });
+        const r = spawnSync('npx', ['--yes', 'tsx@4.23.15', script, '--cold', store, root], { encoding: 'utf8' });
         if (r.status !== 0) throw new Error(r.stderr);
         return Number(r.stdout.trim());
       });
       const sorted = samples.slice().sort((a, b) => a - b);
-      return { store, op: 'library (new process)', n: 10, p50: percentile(sorted, 0.5), p95: percentile(sorted, 0.95), first: samples[0] as number };
+      return { store, op: 'library (fresh process, warm OS cache)', n: 10, p50: percentile(sorted, 0.5), p95: percentile(sorted, 0.95), first: samples[0] as number };
     });
     const label = `Node ${process.version}, ${process.platform} ${process.arch}, ${iterations} iterations (json-scan and json-index are measured separately, each on its own files)`;
     const md = `${toMarkdown([...results, ...coldRuns], label)}\n\n${describeData(generateLibrary())}\n`;

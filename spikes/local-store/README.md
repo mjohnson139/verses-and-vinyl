@@ -12,14 +12,14 @@ Throwaway benchmark. Not app code, not a workspace, not run by `npm run verify`.
 
 JSON writes are crash-safe: write `<file>.tmp`, then replace. The two JSON stores are measured separately, each on its own files, so `open`, `saveVersion` and `history` appear under both.
 
-Operations (p50, p95 and the first sample): `seed` (total once), `library` (open fresh, list id/title/updatedAt), `open`, `save`, `saveVersion` (add to a song with 60, prune to 60), `history` (list 60 versions newest first). Node also runs `library (new process)` 10 times per store in fresh child processes.
+Operations (p50, p95 and the first sample): `seed` (total once), `library` (open fresh, list id/title/updatedAt), `open`, `save`, `saveVersion` (add to a song with 60, prune to 60), `history` (list 60 versions newest first). Node also runs the library load 10 times per store in fresh child processes (the OS cache is still warm, so not truly cold). On the phone, force-quit Expo Go and run again for a colder second run.
 
 ## Run in Node
 
 From the repo root (Node 22.5+; `node --experimental-strip-types` cannot resolve the domain's extensionless imports, so use tsx):
 
 ```
-npx --yes tsx@4 spikes/local-store/node/run.ts [--iterations 50]
+npx --yes tsx@4.23.15 spikes/local-store/node/run.ts [--iterations 50]
 ```
 
 Prints the table and writes `node/results.md`. The temp data lives under `os.tmpdir()` and is removed afterwards.
@@ -42,9 +42,9 @@ Average song JSON is about 9.1 KB (913 versions in total). Node numbers are in `
 
 | device | store | library p50/p95 | open | save | saveVersion | history |
 | --- | --- | --- | --- | --- | --- | --- |
-| Node (sandbox) | json-scan | 6.0 / 7.0 | 0.03 / 0.04 | 0.39 / 0.49 | 0.38 / 0.52 | 1.8 / 3.4 |
-| Node (sandbox) | json-index | 0.04 / 0.07 | 0.03 / 0.05 | 1.0 / 1.3 | 0.40 / 0.49 | 1.7 / 3.2 |
-| Node (sandbox) | sqlite | 0.41 / 0.57 | 0.04 / 0.07 | 0.47 / 0.66 | 0.77 / 0.99 | 0.91 / 1.1 |
+| Node (sandbox) | json-scan | 6.3 / 7.6 | 0.03 / 0.08 | 0.15 / 0.21 | 0.16 / 0.27 | 1.8 / 3.3 |
+| Node (sandbox) | json-index | 0.04 / 0.06 | 0.03 / 0.06 | 0.62 / 1.5 | 0.17 / 0.28 | 1.9 / 4.5 |
+| Node (sandbox) | sqlite | 0.43 / 0.58 | 0.06 / 0.10 | 0.08 / 0.16 | 0.19 / 0.27 | 1.0 / 2.5 |
 | iPhone | json-scan | _owner to fill_ | | | | |
 | iPhone | json-index | _owner to fill_ | | | | |
 | iPhone | sqlite | _owner to fill_ | | | | |
@@ -52,7 +52,7 @@ Average song JSON is about 9.1 KB (913 versions in total). Node numbers are in `
 | Android | json-index | _owner to fill_ | | | | |
 | Android | sqlite | _owner to fill_ | | | | |
 
-Milliseconds. Cold library in a new process (Node): json-scan 10.3 / 14.0, json-index 0.13 / 0.27, sqlite 0.78 / 1.06.
+Milliseconds. Library in a fresh process, warm OS cache (Node): json-scan 10.4 / 21.6, json-index 0.14 / 0.20, sqlite 0.80 / 1.24. Only store work is timed; SQLite runs WAL with `synchronous = NORMAL` (no fsync per commit, like the JSON writes).
 
 ## Notes
 

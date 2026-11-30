@@ -2,26 +2,26 @@
 
 | store | op | n | p50 ms | p95 ms | first ms |
 | --- | --- | ---: | ---: | ---: | ---: |
-| json-scan | seed (total) | 1 | 336.9 | 336.9 | 336.9 |
-| json-scan | library | 50 | 6.04 | 6.97 | 7.24 |
-| json-scan | open | 50 | 0.03 | 0.04 | 0.17 |
-| json-scan | save | 50 | 0.39 | 0.49 | 0.77 |
-| json-scan | saveVersion | 50 | 0.38 | 0.52 | 1.10 |
-| json-scan | history | 50 | 1.84 | 3.40 | 2.05 |
-| json-index | seed (total) | 1 | 276.6 | 276.6 | 276.6 |
-| json-index | library | 50 | 0.04 | 0.07 | 0.34 |
-| json-index | open | 50 | 0.03 | 0.05 | 0.08 |
-| json-index | save | 50 | 1.01 | 1.32 | 1.55 |
-| json-index | saveVersion | 50 | 0.40 | 0.49 | 0.63 |
-| json-index | history | 50 | 1.71 | 3.19 | 1.98 |
-| sqlite | seed (total) | 1 | 104.3 | 104.3 | 104.3 |
-| sqlite | library | 50 | 0.41 | 0.57 | 1.03 |
-| sqlite | open | 50 | 0.04 | 0.07 | 0.21 |
-| sqlite | save | 50 | 0.47 | 0.66 | 1.67 |
-| sqlite | saveVersion | 50 | 0.77 | 0.99 | 1.05 |
-| sqlite | history | 50 | 0.91 | 1.07 | 1.15 |
-| json-scan | library (new process) | 10 | 10.3 | 14.0 | 12.8 |
-| json-index | library (new process) | 10 | 0.13 | 0.27 | 0.18 |
-| sqlite | library (new process) | 10 | 0.78 | 1.06 | 0.78 |
+| json-scan | seed (total) | 1 | 172.5 | 172.5 | 172.5 |
+| json-scan | library | 50 | 6.32 | 7.59 | 9.37 |
+| json-scan | open | 50 | 0.03 | 0.08 | 0.11 |
+| json-scan | save | 50 | 0.15 | 0.21 | 0.58 |
+| json-scan | saveVersion | 50 | 0.16 | 0.27 | 0.77 |
+| json-scan | history | 50 | 1.82 | 3.34 | 2.11 |
+| json-index | seed (total) | 1 | 183.1 | 183.1 | 183.1 |
+| json-index | library | 50 | 0.04 | 0.06 | 0.23 |
+| json-index | open | 50 | 0.03 | 0.06 | 0.08 |
+| json-index | save | 50 | 0.62 | 1.54 | 0.74 |
+| json-index | saveVersion | 50 | 0.17 | 0.28 | 0.34 |
+| json-index | history | 50 | 1.88 | 4.52 | 1.88 |
+| sqlite | seed (total) | 1 | 112.8 | 112.8 | 112.8 |
+| sqlite | library | 50 | 0.43 | 0.58 | 1.26 |
+| sqlite | open | 50 | 0.06 | 0.10 | 0.24 |
+| sqlite | save | 50 | 0.08 | 0.16 | 1.31 |
+| sqlite | saveVersion | 50 | 0.19 | 0.27 | 0.50 |
+| sqlite | history | 50 | 0.99 | 2.50 | 1.47 |
+| json-scan | library (fresh process, warm OS cache) | 10 | 10.4 | 21.6 | 10.5 |
+| json-index | library (fresh process, warm OS cache) | 10 | 0.14 | 0.20 | 0.15 |
+| sqlite | library (fresh process, warm OS cache) | 10 | 0.80 | 1.24 | 0.78 |
 
 Data: 200 songs, average song JSON 9105 bytes, 913 versions in total (10 songs hold 60).

@@ -24,13 +24,17 @@ The benchmark is `spikes/local-store/` (throwaway, not a workspace). It generate
 
 ### Sandbox numbers (Node 22, Linux x64, 50 samples, ms, p50 / p95)
 
+Only the store's own work is timed; edits and versions are built before the clock starts. SQLite runs with `synchronous = NORMAL` in WAL mode, so neither side fsyncs on a save, and the comparison is like for like.
+
 | store | library | open | save | saveVersion | history (60) |
 |---|---|---|---|---|---|
-| json-scan | 6.04 / 6.97 | 0.03 / 0.04 | 0.39 / 0.49 | 0.38 / 0.52 | 1.84 / 3.40 |
-| json-index | 0.04 / 0.07 | 0.03 / 0.05 | 1.01 / 1.32 | 0.40 / 0.49 | 1.71 / 3.19 |
-| sqlite | 0.41 / 0.57 | 0.04 / 0.07 | 0.47 / 0.66 | 0.77 / 0.99 | 0.91 / 1.07 |
+| json-scan | 6.32 / 7.59 | 0.03 / 0.08 | 0.15 / 0.21 | 0.16 / 0.27 | 1.82 / 3.34 |
+| json-index | 0.04 / 0.06 | 0.03 / 0.06 | 0.62 / 1.54 | 0.17 / 0.28 | 1.88 / 4.52 |
+| sqlite | 0.43 / 0.58 | 0.06 / 0.10 | 0.08 / 0.16 | 0.19 / 0.27 | 0.99 / 2.50 |
 
-We also loaded the library in a fresh process (10 runs each, a rough stand-in for a cold start): json-scan 10.3 / 14.0, json-index 0.13 / 0.27, sqlite 0.78 / 1.06. A second, independent run reproduced the same shape. In both stores, every operation the songwriter waits on takes well under a frame. The only cost that grows with the size of the library is a full scan, so the index exists to avoid it.
+We also loaded the library in a fresh process, 10 runs each. The OS cache was still warm, so this is not a true cold start: json-scan 10.4 / 21.6, json-index 0.14 / 0.20, sqlite 0.80 / 1.24. Earlier runs gave the same shape.
+
+SQLite is faster at saving (one write, against two for the song and the index) and at reading history. JSON with an index is faster at loading the library. Every operation the songwriter waits on takes well under a frame either way, so speed doesn't decide this. The only cost that grows with the size of the library is a full scan, and the index removes it. The seed totals are not comparable (one transaction against hundreds of separate files) and only show that a first import is quick.
 
 The sandbox disk and V8 are not a phone. File calls through `expo-file-system` cross the native bridge once per call, so on a phone the JSON options should slow down more than SQLite does. That is why the owner runs the same benchmark on an iPhone and an Android phone (`spikes/local-store/README.md`, "Run on a phone"), and the results are added to that README's table and to #8. **Revisit the decision if, on either phone, the indexed library load p95 is over 100 ms, a save p95 is over 50 ms, or the history p95 is over 150 ms.**
 
@@ -48,7 +52,7 @@ We read the native sources from the npm tarballs, because GitHub and docs.expo.d
 ## Why JSON files won
 
 1. **Backup is a straight copy.** The cloud layout is files, so each local file uploads as-is, and a restore downloads files into the same paths. With SQLite we would have to export rows to JSON on every save and import them on restore: a second format to keep in step, plus the WAL copy trap.
-2. **It is fast enough.** With the index, every operation the songwriter waits on is under a few milliseconds in the sandbox. SQLite's wins (history 0.9 vs 1.8 ms, seed) are small and in rare paths.
+2. **It is fast enough.** With the index, every operation the songwriter waits on takes a few milliseconds or less in the sandbox. SQLite's wins (save 0.08 vs 0.62 ms, history 1.0 vs 1.9 ms) are real but far below what anyone could notice.
 3. **No extra native module.** `expo-file-system` is part of the SDK and the backup needs it anyway. `expo-sqlite` would add a native SQLite build that only the store uses.
 4. **The files are easy to inspect and repair.** One bad file loses one song, which can be restored from the backup or from a version. A damaged database risks the whole library.
 
@@ -57,19 +61,22 @@ SQLite would win if the library grew to thousands of songs, if we needed search 
 ## The design #11 builds
 
 - **Layout** under `Paths.document`: `songs/<songId>.json`, `versions/<songId>/<versionId>.json`, `settings.json`, `index.json`. A deleted song's file becomes a tombstone (#11 defines its shape).
+- **One writer.** Every write goes through a single queue (one promise chain for the whole store), so two saves never overlap on the same `.tmp` file, even once the store uses the async file calls.
 - **Safe write** (`writeSafe(path, text)`): write `<path>.tmp`, then `moveSync(<path>, { overwrite: true })`. If the app is killed:
   - during the temp write, the temp file is partial and the old file is untouched;
   - between the remove and the move, only the complete temp file exists.
-- **Recovery at launch, before anything is read.** For every `*.tmp` file: if it parses and validates (the domain's stored-song parser from #11), it is the newest complete write, so swap it in. Otherwise delete it. A complete temp file always wins over the old file, because it was written after it.
+- **Recovery at launch, before anything is read.** For every `*.tmp` file: if it parses as JSON, it is a complete write and newer than the file it replaces, so swap it in. A truncated write fails to parse and is deleted. The check is "is it complete JSON", not "is it a valid song". That way version, index and settings files recover too, and so does a song written by a newer `schemaVersion`; validation happens when the file is read.
+- **A file that won't parse is never deleted.** Without fsync, a power cut can leave a file empty or truncated even after a finished swap. When reading or scanning finds an unparsable song file, the file moves to `quarantine/` and the scan carries on: one bad file must not take down the library list. The song then comes back from its newest version, or from the backup. #11 decides whether to also keep the previous copy as `<path>.bak` until the next good save.
 - **The library list** reads `index.json`. The index is a cache, never the source of truth:
   - Save writes the song file first, then the index, both through `writeSafe`.
   - If the index is missing or doesn't parse, it is rebuilt by scanning `songs/` (about 6–10 ms for 200 songs in the sandbox).
   - After launch, a background scan rebuilds the index and replaces the shown list if they differ. That covers a kill between the song write and the index write.
+  - Tombstones (deleted songs) are left out of the index.
 - **Versions:** history parses the song's version folder (up to 60 small files, about 2 ms in the sandbox). Pruning uses the domain's `addVersion` and deletes the files it drops. Version ids stay random; nothing relies on file names sorting by time. (The benchmark used time-sortable ids only to keep its pruning simple.)
 - **Sync file calls** are fine at these sizes. Keep the store API async (`Promise`), so it can move to the async variants without touching callers.
 
 ## Prevention / reuse
 
-- Any new file the app writes goes through `writeSafe` and is covered by the launch recovery. A test with a fake file system that "kills" between each step proves it (#11's definition of done).
+- Any new file the app writes goes through the write queue and `writeSafe`, and is covered by the launch recovery. A test with a fake file system that "kills" between each step proves it (#11's definition of done).
 - Don't rely on `File.move` being atomic on iOS, and don't call `move` onto an existing file without `overwrite: true`.
 - If SQLite is ever reconsidered, rerun `spikes/local-store` on phones first; it already contains a SQLite store.

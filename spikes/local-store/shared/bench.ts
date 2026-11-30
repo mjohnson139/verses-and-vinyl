@@ -119,7 +119,14 @@ function jsonStore(env: Env, dir: string, withIndex: boolean): Store {
 function sqliteStore(env: Env, dir: string): Store {
   const path = `${dir}/songs.db`;
   let db: Sql | null = null;
-  const conn = () => (db ??= env.openSql(path));
+  const conn = () => {
+    if (!db) {
+      db = env.openSql(path);
+      // NORMAL: no fsync per commit, like the JSON writes (neither platform fsyncs them). Per connection.
+      db.exec('PRAGMA synchronous = NORMAL');
+    }
+    return db;
+  };
   const upsert = (s: Song) =>
     conn().run(
       'INSERT INTO songs (id, title, updatedAt, json) VALUES (?, ?, ?, ?) ' +
@@ -230,21 +237,26 @@ export async function runBench(env: Env, opts: { iterations: number; onProgress?
     record('open', time((i) => store.open(ids[(i * 7) % ids.length] as string)));
     say(`${name}: save`);
     await yieldUi();
-    record('save', time((i) => {
+    // Edits are made before the clock starts, so only the store's work is timed.
+    const edits = Array.from({ length: opts.iterations }, (_, i) => {
       const id = ids[(i * 11) % ids.length] as string;
       const next = { ...editSong(saved.get(id) as Song, i), updatedAt: 2_000_000_000_000 + i };
       saved.set(id, next);
-      store.save(next);
-    }));
+      return next;
+    });
+    record('save', time((i) => store.save(edits[i] as Song)));
     say(`${name}: saveVersion`);
     await yieldUi();
     const history = new Map(heavy.map((id) => [id, (lib.versions[id] as Version[]).slice().reverse()])); // newest first
-    record('saveVersion', time((i) => {
+    const newVersions = Array.from({ length: opts.iterations }, (_, i) => {
       const id = heavy[i % heavy.length] as string;
       const at = Math.max(latestAt(id), 3_000_000_000_000) + (i + 1) * 1000;
       const v = makeVersionAt(saved.get(id) as Song, at);
-      const { versions } = addVersion(history.get(id) as Version[], v);
-      history.set(id, versions);
+      history.set(id, addVersion(history.get(id) as Version[], v).versions);
+      return { id, v };
+    });
+    record('saveVersion', time((i) => {
+      const { id, v } = newVersions[i] as { id: string; v: Version };
       store.saveVersion(id, v);
     }));
     say(`${name}: history`);
