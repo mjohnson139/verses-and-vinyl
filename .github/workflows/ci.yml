@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push makes the older run's answer worthless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      # The version in package.json "packageManager", so CI resolves the lockfile the way sessions do.
+      - run: npm install -g npm@11.21.2
+      - run: npm ci
+      # Domain: typecheck, lint, unit tests.
+      # App: typecheck, lint, unit tests, web export (the web build is for automated tests only).
+      - run: npm run verify

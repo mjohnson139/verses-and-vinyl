@@ -1,0 +1,20 @@
+{
+  "name": "verses-and-vinyl",
+  "private": true,
+  "license": "MIT",
+  "workspaces": [
+    "domain",
+    "app"
+  ],
+  "scripts": {
+    "verify": "npm run verify -w domain && npm run verify -w app",
+    "test": "npm test -w domain && npm test -w app",
+    "typecheck": "npm run typecheck -w domain && npm run typecheck -w app",
+    "lint": "npm run lint -w domain && npm run lint -w app"
+  },
+  "packageManager": "npm@11.21.2",
+  "engines": {
+    "node": ">=22",
+    "npm": ">=11"
+  }
+}
