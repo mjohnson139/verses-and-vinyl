@@ -4,6 +4,7 @@ Durable investigations, one solved problem per document, organized by category (
 
 | Work area | Learning |
 | --- | --- |
+| Local store: JSON files or SQLite, crash-safe writes, library index | [Spike #8: one JSON file per song with an index; temp-then-swap writes with launch recovery](spikes/local-store-json-files-vs-sqlite.md) |
 | Installing Expo packages in a cloud session | [`npx expo install` fails behind the agent proxy; use `EXPO_OFFLINE=1`](build-issues/expo-install-offline-in-cloud-sessions.md) |
 
 [Engineering notes](../engineering-notes.md) is the current architecture map; this index points to reasoning and evidence.
