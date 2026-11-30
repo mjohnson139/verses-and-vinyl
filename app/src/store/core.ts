@@ -99,7 +99,9 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
   /** Sets a bad file aside. Never deleted: it may be all that is left of someone's words. */
   function quarantine(path: string, name: string): void {
     fs.mkdirp(quarantineDir);
-    fs.move(path, `${quarantineDir}/${name}.${now()}`);
+    let dest = `${quarantineDir}/${name}.${now()}`;
+    for (let n = 1; fs.readText(dest) !== null; n++) dest = `${quarantineDir}/${name}.${now()}-${n}`;
+    fs.move(path, dest);
   }
 
   // ---- launch recovery ----
@@ -164,15 +166,19 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
     quarantine(path, `songs__${id}.json`);
     const bakText = fs.readText(`${path}.bak`);
     const bak = bakText === null ? null : parseStoredSong(bakText, id);
-    if (bak?.ok) {
+    if (bak?.ok && !isTombstone(bak.value)) {
       writeSafe(path, JSON.stringify(bak.value));
-      return isTombstone(bak.value) ? null : bak.value;
+      return bak.value;
     }
+    // A tombstone backup means the bad file was a delete being undone: words beat the delete.
     const newest = readVersions(id)[0];
-    if (!newest) return null;
-    const rebuilt = songFromVersion(id, newest);
-    writeSafe(path, JSON.stringify(rebuilt));
-    return rebuilt;
+    if (newest) {
+      const rebuilt = songFromVersion(id, newest);
+      writeSafe(path, JSON.stringify(rebuilt));
+      return rebuilt;
+    }
+    if (bak?.ok) writeSafe(path, JSON.stringify(bak.value));
+    return null;
   }
 
   function readSong(id: ID): Loaded {

@@ -152,6 +152,30 @@ describe('quarantine', () => {
     expect(quarantined(t.files)).toHaveLength(1);
   });
 
+  it('prefers the newest version over a tombstone .bak (a delete being undone)', async () => {
+    const t = setup();
+    const a = makeSong('a', 'Undone', 1);
+    await t.store.saveSong(a);
+    await t.store.saveVersion('a', makeVer(a, 'v1', 10));
+    await t.store.deleteSong('a');
+    await t.store.saveSong(a); // Undo: the tombstone becomes the .bak
+    t.files.set(songFile('a'), ''); // a power cut emptied the new file
+    expect(await t.open().loadSong('a')).toMatchObject({ id: 'a', title: 'Undone' });
+  });
+
+  it('two bad files quarantined in the same millisecond both survive', async () => {
+    const t = setup();
+    await t.store.saveSong(makeSong('a', 'A', 1));
+    t.files.set(songFile('a'), 'garbage 1');
+    let store = t.open();
+    await store.loadSong('a');
+    t.files.set(songFile('a'), 'garbage 2');
+    store = t.open();
+    await store.loadSong('a');
+    const kept = quarantined(t.files).map((k) => t.files.get(k));
+    expect(kept).toEqual(expect.arrayContaining(['garbage 1', 'garbage 2']));
+  });
+
   it('gives null with neither, and the rest of the library still lists', async () => {
     const t = setup();
     await t.store.saveSong(makeSong('a', 'A', 1));
