@@ -40,11 +40,12 @@ export interface Store {
 const dirname = (path: string) => path.slice(0, path.lastIndexOf('/'));
 const stripSuffix = (name: string, suffix: string) => name.slice(0, -suffix.length);
 
+/** A whole file the app wrote: every file the store writes is a JSON object or array. */
 function isCompleteJson(text: string | null): text is string {
   if (text === null) return false;
   try {
-    JSON.parse(text);
-    return true;
+    const parsed: unknown = JSON.parse(text);
+    return typeof parsed === 'object' && parsed !== null;
   } catch {
     return false;
   }
@@ -89,15 +90,28 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
    * The old copy is never removed before the new one is in place. It becomes
    * `.bak`, the previous good copy until the next save replaces it.
    */
-  function writeSafe(path: string, text: string): void {
+  function writeSafe(path: string, text: string, old: 'keep' | 'quarantine' = 'keep'): void {
     fs.mkdirp(dirname(path));
     fs.writeText(`${path}.tmp`, text);
-    if (fs.readText(path) !== null) fs.move(path, `${path}.bak`);
+    retire(path, old);
     fs.move(`${path}.tmp`, path);
   }
 
-  /** Sets a bad file aside. Never deleted: it may be all that is left of someone's words. */
-  function quarantine(path: string, name: string): void {
+  /**
+   * Moves the file at `path` out of the way of a complete new copy. A good
+   * file becomes `.bak`; a damaged one (or one being healed) is quarantined,
+   * so it never replaces a good `.bak`.
+   */
+  function retire(path: string, old: 'keep' | 'quarantine'): void {
+    const text = fs.readText(path);
+    if (text === null) return;
+    if (old === 'keep' && isCompleteJson(text)) fs.move(path, `${path}.bak`);
+    else quarantine(path);
+  }
+
+  /** Sets a bad file aside under its path's name. Never deleted: it may be all that is left of someone's words. */
+  function quarantine(path: string): void {
+    const name = path.slice(base.length + 1).split('/').join('__');
     fs.mkdirp(quarantineDir);
     let dest = `${quarantineDir}/${name}.${now()}`;
     for (let n = 1; fs.readText(dest) !== null; n++) dest = `${quarantineDir}/${name}.${now()}-${n}`;
@@ -128,7 +142,7 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
     for (const tmp of tmps) {
       const target = stripSuffix(tmp, '.tmp');
       if (isCompleteJson(fs.readText(tmp))) {
-        if (fs.readText(target) !== null) fs.move(target, `${target}.bak`);
+        retire(target, 'keep');
         fs.move(tmp, target);
       } else {
         fs.remove(tmp);
@@ -153,31 +167,35 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
       if (text === null) continue;
       const parsed = parseVersion(text, id);
       if (parsed.ok) versions.push(parsed.value);
-      else if (parsed.kind !== 'newer') quarantine(`${dir}/${name}`, `versions__${songId}__${id}.json`);
+      else if (parsed.kind !== 'newer') quarantine(`${dir}/${name}`);
     }
     return versions.sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1));
   }
 
   // ---- reading songs ----
 
-  /** The song file was unreadable and is set aside: try the backup, then the newest version. */
+  /**
+   * The song file is unreadable: replace it from the backup, then the newest
+   * version. The replacement is written before the bad file is set aside, so
+   * a kill in between never leaves the song with no file and no `.bak`.
+   */
   function heal(id: ID): Song | null {
     const path = songPath(id);
-    quarantine(path, `songs__${id}.json`);
     const bakText = fs.readText(`${path}.bak`);
     const bak = bakText === null ? null : parseStoredSong(bakText, id);
     if (bak?.ok && !isTombstone(bak.value)) {
-      writeSafe(path, JSON.stringify(bak.value));
+      writeSafe(path, JSON.stringify(bak.value), 'quarantine');
       return bak.value;
     }
     // A tombstone backup means the bad file was a delete being undone: words beat the delete.
     const newest = readVersions(id)[0];
     if (newest) {
       const rebuilt = songFromVersion(id, newest);
-      writeSafe(path, JSON.stringify(rebuilt));
+      writeSafe(path, JSON.stringify(rebuilt), 'quarantine');
       return rebuilt;
     }
-    if (bak?.ok) writeSafe(path, JSON.stringify(bak.value));
+    if (bak?.ok) writeSafe(path, JSON.stringify(bak.value), 'quarantine');
+    else quarantine(path);
     return null;
   }
 

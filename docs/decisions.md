@@ -17,6 +17,7 @@ From [`concept-v0.3.md`](concept-v0.3.md), after Nava's feedback on the prototyp
 Three store decisions left open by #8, made in #11:
 - **Tombstone.** Deleting a song replaces `songs/<id>.json` with `{ id, deleted: true, updatedAt, schemaVersion }`, so another device does not bring it back. The library index leaves it out. The song's versions stay, so Undo (which saves the song again over the tombstone) brings back its history too.
 - **A `.bak` of the previous copy.** A save writes `<path>.tmp`, moves the old file to `<path>.bak`, then moves the temp file into place. The old copy is never removed before the new one is in place, and it stays until the next good save. Neither platform fsyncs, so a power cut can leave a just-saved file empty. When a song file won't parse, the store quarantines it and falls back to the `.bak`, then to the song's newest version. It costs one extra move per save and one extra small file per song.
+- **When in doubt, words win over a delete.** If a song file is damaged and its `.bak` is the song, the store restores the song, even though the damaged file may have been a tombstone (a power cut right after a delete). The store can't tell which it was, and a deleted song that comes back can be deleted again; lost words can't be brought back.
 - **Sections no longer played are kept**, not garbage-collected on save. Naming counts them so "Verse 2" never repeats after a delete, and they are small. We revisit if songs grow noticeably.
 
 ### 2026-11-30: Songs are stored as one JSON file per song, with a library index

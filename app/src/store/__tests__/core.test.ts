@@ -337,6 +337,85 @@ describe('kill at every step', () => {
     );
   });
 
+  /** Kills a fresh launch's first op at every step, then launches again and checks. */
+  async function killFreshLaunchAtEveryStep(
+    arrange: (t: ReturnType<typeof setup>) => Promise<void>,
+    op: (store: Store) => Promise<unknown>,
+    check: (t: ReturnType<typeof setup>, fresh: Store) => Promise<void>,
+  ) {
+    const probe = setup();
+    await arrange(probe);
+    const before = probe.steps();
+    await op(probe.open());
+    const total = probe.steps() - before;
+    expect(total).toBeGreaterThan(0);
+    for (let n = 1; n <= total; n++) {
+      const t = setup();
+      await arrange(t);
+      t.killAt(t.steps() + n);
+      await expect(op(t.open()), `kill at step ${n}`).rejects.toBeInstanceOf(Killed);
+      t.killAt(null);
+      await check(t, t.open());
+      expect(leftoverTmp(t.files), `tmp left after kill at step ${n}`).toEqual([]);
+    }
+  }
+
+  it('healing a damaged song from its .bak', async () => {
+    await killFreshLaunchAtEveryStep(
+      async (t) => {
+        await t.store.saveSong(oldA);
+        await t.store.saveSong(newA);
+        t.files.set(songFile('a'), ''); // a power cut emptied the new copy
+      },
+      (s) => s.loadSong('a'),
+      async (t, fresh) => {
+        expect(await fresh.loadSong('a')).toEqual(oldA);
+        expect(quarantined(t.files).length).toBeLessThanOrEqual(2);
+      },
+    );
+  });
+
+  it('healing a damaged song with no .bak from its newest version', async () => {
+    await killFreshLaunchAtEveryStep(
+      async (t) => {
+        await t.store.saveSong(oldA);
+        await t.store.saveVersion('a', makeVer(newA, 'v1', 300));
+        t.files.set(songFile('a'), '{"id":"a","ti');
+      },
+      (s) => s.loadSong('a'),
+      async (_t, fresh) => {
+        expect(await fresh.loadSong('a')).toMatchObject({ id: 'a', title: 'New title', updatedAt: 300 });
+        expect((await fresh.rescan()).map((e) => e.id)).toEqual(['a']);
+      },
+    );
+  });
+
+  it('launch recovery itself, killed and run again', async () => {
+    await killFreshLaunchAtEveryStep(
+      async (t) => {
+        await t.store.saveSong(oldA);
+        t.files.set(`${songFile('a')}.tmp`, JSON.stringify(newA)); // a save killed before its swap
+        t.files.set(`${ROOT}/index.json.tmp`, '[{"id":"a"'); // and a truncated index write
+      },
+      (s) => s.listSongs(),
+      async (t, fresh) => {
+        expect(await fresh.loadSong('a')).toEqual(newA);
+        expect(JSON.parse(t.files.get(`${songFile('a')}.bak`)!)).toEqual(oldA);
+        expect(await fresh.rescan()).toEqual([{ id: 'a', title: 'New title', updatedAt: 200 }]);
+      },
+    );
+  });
+
+  it('a damaged file never replaces a good .bak', async () => {
+    const t = setup();
+    await t.store.saveSong(oldA);
+    await t.store.saveSong({ ...oldA, title: 'Middle', updatedAt: 150 });
+    t.files.set(songFile('a'), ''); // damaged, not read yet
+    await t.store.saveSong(newA);
+    expect(JSON.parse(t.files.get(`${songFile('a')}.bak`)!)).toEqual(oldA);
+    expect(quarantined(t.files)).toHaveLength(1);
+  });
+
   it('a kill during the index write alone leaves the library listing', async () => {
     const t = setup();
     await t.store.saveSong(oldA);
