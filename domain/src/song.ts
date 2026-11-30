@@ -1,0 +1,178 @@
+/**
+ * Songs and sections: making them, adding sections, and applying line edits
+ * inside a section. Ported from prototype/index.html: `newSong`, `isBlank`,
+ * `addSection`, `repeatChorus`, `withLines`, `withLine`, and the song-level
+ * halves of `onText` and `onKey`.
+ *
+ * Edits return a new song and never stamp `updatedAt`. The caller does that
+ * once per committed change, with `touch`.
+ */
+import { isBlankLine, joinLines, setLineText, splitLine } from './anchors';
+import { newId } from './ids';
+import type { ID, IdFactory, LyricLine, Section, SectionKind, Song } from './types';
+
+/** The schema version written into every song. Bump it with a migration. */
+export const SCHEMA_VERSION = 1;
+
+/** Shown wherever a song has no title (library, delete toast, ChordPro). */
+export const UNTITLED = 'Untitled song';
+
+const KIND_LABEL: Record<SectionKind, string> = {
+  verse: 'Verse',
+  chorus: 'Chorus',
+  bridge: 'Bridge',
+  intro: 'Intro',
+  outro: 'Outro',
+  custom: 'Section',
+};
+
+export function emptyLine(makeId: IdFactory = newId): LyricLine {
+  return { id: makeId(), text: '', chords: [] };
+}
+
+/** A new song: no title, one "Verse 1" with one empty line. */
+export function createSong(now: number, makeId: IdFactory = newId): Song {
+  const section: Section = { id: makeId(), kind: 'verse', name: 'Verse 1', lines: [emptyLine(makeId)] };
+  return {
+    id: makeId(),
+    title: '',
+    sections: { [section.id]: section },
+    arrangement: [{ id: makeId(), sectionId: section.id }],
+    key: '',
+    bpm: null,
+    updatedAt: now,
+    schemaVersion: SCHEMA_VERSION,
+  };
+}
+
+/** Stamps a committed change. */
+export function touch(song: Song, now: number): Song {
+  return { ...song, updatedAt: now };
+}
+
+/** The title to show: the trimmed title, or "Untitled song". */
+export function displayTitle(song: Pick<Song, 'title'>): string {
+  return song.title.trim() || UNTITLED;
+}
+
+/**
+ * A song nobody has written anything in: no title, no sound text, and every
+ * line in the arrangement blank. Blank songs left untouched are thrown away
+ * when the songwriter leaves them.
+ */
+export function isBlankSong(song: Song): boolean {
+  return (
+    !song.title.trim() &&
+    !(song.sound ?? '').trim() &&
+    song.arrangement.every((o) => (song.sections[o.sectionId]?.lines ?? []).every(isBlankLine))
+  );
+}
+
+/** How many times a section is played: more than one means it is linked. */
+export function occurrenceCount(song: Song, sectionId: ID): number {
+  return song.arrangement.filter((o) => o.sectionId === sectionId).length;
+}
+
+/**
+ * The default name for a new section of a kind: verses count up from
+ * "Verse 1"; other kinds start bare ("Chorus") and count from 2. Sections no
+ * longer in the arrangement still count, so names never repeat after a delete.
+ */
+export function nextSectionName(song: Song, kind: SectionKind): string {
+  const n = Object.values(song.sections).filter((s) => s.kind === kind).length;
+  const label = KIND_LABEL[kind];
+  if (kind === 'verse') return `${label} ${n + 1}`;
+  return n ? `${label} ${n + 1}` : label;
+}
+
+/** Adds a new section with one empty line at the end of the song. */
+export function addSection(song: Song, kind: SectionKind, makeId: IdFactory = newId, name?: string): { song: Song; occurrenceId: ID; lineId: ID } {
+  const line = emptyLine(makeId);
+  const section: Section = { id: makeId(), kind, name: name?.trim() || nextSectionName(song, kind), lines: [line] };
+  const occurrenceId = makeId();
+  return {
+    song: {
+      ...song,
+      sections: { ...song.sections, [section.id]: section },
+      arrangement: [...song.arrangement, { id: occurrenceId, sectionId: section.id }],
+    },
+    occurrenceId,
+    lineId: line.id,
+  };
+}
+
+/**
+ * Repeat chorus: plays the first chorus again at the end, linked to it
+ * ("Chorus repeated. It stays linked."). With no chorus yet, adds a new one.
+ */
+export function repeatChorus(song: Song, makeId: IdFactory = newId): { song: Song; occurrenceId: ID; linked: boolean } {
+  const first = song.arrangement.find((o) => song.sections[o.sectionId]?.kind === 'chorus');
+  if (!first) {
+    const added = addSection(song, 'chorus', makeId);
+    return { song: added.song, occurrenceId: added.occurrenceId, linked: false };
+  }
+  const occurrenceId = makeId();
+  return { song: { ...song, arrangement: [...song.arrangement, { id: occurrenceId, sectionId: first.sectionId }] }, occurrenceId, linked: true };
+}
+
+/** Replaces a section's lines. Unknown section ids leave the song as it is. */
+export function updateLines(song: Song, sectionId: ID, fn: (lines: LyricLine[]) => LyricLine[]): Song {
+  const section = song.sections[sectionId];
+  if (!section) return song;
+  return { ...song, sections: { ...song.sections, [sectionId]: { ...section, lines: fn(section.lines) } } };
+}
+
+/** Replaces one line with zero or more lines. */
+function replaceLine(song: Song, sectionId: ID, lineId: ID, fn: (line: LyricLine) => LyricLine[]): Song {
+  return updateLines(song, sectionId, (lines) => lines.flatMap((l) => (l.id === lineId ? fn(l) : [l])));
+}
+
+/** Applies one line-level change (place, nudge, swap, remove a chord). */
+export function updateLine(song: Song, sectionId: ID, lineId: ID, fn: (line: LyricLine) => LyricLine): Song {
+  return replaceLine(song, sectionId, lineId, (l) => [fn(l)]);
+}
+
+/**
+ * Typing or pasting into a line. Pasting several lines splits them into
+ * separate lyric lines, each keeping its chords (`setLineText`). Returns the
+ * id of the last line so the editor can put the cursor there.
+ */
+export function editLineText(song: Song, sectionId: ID, lineId: ID, text: string, makeId: IdFactory = newId): { song: Song; lastLineId: ID } {
+  let lastLineId = lineId;
+  const next = replaceLine(song, sectionId, lineId, (l) => {
+    const parts = setLineText(l, text, makeId);
+    lastLineId = parts[parts.length - 1]?.id ?? lineId;
+    return parts;
+  });
+  return { song: next, lastLineId };
+}
+
+/** Enter in a line: splits it at the cursor. Returns the new line's id. */
+export function splitLineAt(song: Song, sectionId: ID, lineId: ID, at: number, makeId: IdFactory = newId): { song: Song; newLineId: ID | null } {
+  let newLineId: ID | null = null;
+  const next = replaceLine(song, sectionId, lineId, (l) => {
+    const pair = splitLine(l, at, makeId);
+    newLineId = pair[1].id;
+    return pair;
+  });
+  return { song: next, newLineId };
+}
+
+/**
+ * Backspace at the start of a line: joins it onto the line before. The first
+ * line of a section has nothing to join and is left alone. Returns the
+ * joined line's id and the cursor position (the first line's old length).
+ */
+export function joinWithPrevious(song: Song, sectionId: ID, lineId: ID): { song: Song; lineId: ID; cursor: number } | null {
+  const lines = song.sections[sectionId]?.lines ?? [];
+  const i = lines.findIndex((l) => l.id === lineId);
+  const prev = lines[i - 1];
+  const cur = lines[i];
+  if (i < 1 || !prev || !cur) return null;
+  const joined = joinLines(prev, cur);
+  return {
+    song: updateLines(song, sectionId, (ls) => [...ls.slice(0, i - 1), joined, ...ls.slice(i + 1)]),
+    lineId: joined.id,
+    cursor: prev.text.length,
+  };
+}
