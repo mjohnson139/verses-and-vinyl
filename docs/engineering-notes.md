@@ -9,7 +9,7 @@ The current architecture map and the invariants that are easy to break. Read the
 | Workspace | Root `package.json` declares npm workspaces `domain` and `app` with one lockfile. `npm run verify` at the root runs both packages' verify, domain first. |
 | Domain | `domain/` (`@verses-and-vinyl/domain`): the song model and every editing rule, in plain TypeScript with Vitest tests in `src/__tests__/`. No React, React Native, Expo or platform APIs (ESLint `no-restricted-imports`); it must run on Hermes. Shipped as TypeScript source (`main: src/index.ts`); Metro and `tsc` read it directly, so there is no build step. |
 | App | `app/`: the Expo app (SDK in `app/package.json`). It depends on the domain as `"@verses-and-vinyl/domain": "*"` through the workspace symlink. Today it is a placeholder screen that imports the domain so the web export proves the workspace resolves. |
-| Platform adapters (to come) | `app/src/store/` (local files, Phase 1), `app/src/backup/` (cloud storage, Phase 1). Thin wrappers over Expo and cloud APIs; the rules around them (queue, merge, status) are pure and tested. |
+| Platform adapters (to come) | `app/src/store/` (one JSON file per song plus a library index, crash-safe temp-then-swap writes; design in [the store spike](solutions/spikes/local-store-json-files-vs-sqlite.md), Phase 1), `app/src/backup/` (cloud storage, Phase 1). Thin wrappers over Expo and cloud APIs; the rules around them (queue, merge, status) are pure and tested. |
 | Prototype | `prototype/index.html`: the behaviour reference. Read-only; never imported. |
 
 ## The song model
