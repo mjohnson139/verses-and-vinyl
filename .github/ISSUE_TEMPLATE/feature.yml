@@ -1,0 +1,15 @@
+name: Feature
+description: A change or a new feature
+title: "feat: "
+labels: [feat]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters
