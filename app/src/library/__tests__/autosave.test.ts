@@ -115,6 +115,20 @@ describe('autosave', () => {
     expect(statuses).toEqual(['saving', 'error', 'saving', 'saved']);
   });
 
+  it('keeps a failed copy readable, and one song saving does not hide another failing', async () => {
+    const other = createSong(0);
+    const { auto } = setup(async (s) => {
+      if (s.id === song.id) throw new Error('disk full');
+    });
+    auto.queue(titled(song, 'mine'));
+    await auto.flush(song.id);
+    expect(auto.latest(song.id)?.title).toBe('mine');
+    auto.queue(titled(other, 'fine'));
+    await auto.flush(other.id);
+    expect(auto.latest(other.id)).toBeUndefined();
+    expect(auto.status()).toBe('error');
+  });
+
   it('discard drops an unsaved copy, so nothing is written', async () => {
     const { auto, writes, advance } = setup();
     auto.queue(titled(song, ''));

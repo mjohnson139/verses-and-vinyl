@@ -56,3 +56,13 @@ test('a blank song is discarded on back', async ({ page }) => {
   await expect(page.getByTestId('library')).toBeVisible();
   await expect(page.getByTestId('song-row')).toHaveCount(0);
 });
+
+test('typing then going straight back keeps the words', async ({ page }) => {
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('section-text').first().fill('Only a line, no title');
+  await page.getByTestId('back').click();
+  await expect(page.getByTestId('song-row')).toContainText('Untitled song');
+  await page.reload();
+  await page.getByTestId('song-row').click();
+  await expect(page.getByTestId('section-text').first()).toHaveValue('Only a line, no title');
+});

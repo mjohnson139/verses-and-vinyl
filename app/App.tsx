@@ -35,6 +35,11 @@ export default function App() {
   const [now, setNow] = useState(() => Date.now());
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const entriesRef = useRef(entries);
+  // The editor's newest copy (Back reads this, not the copy it opened with), and a guard so a leave runs once.
+  const editing = useRef<Song | null>(null);
+  const leaving = useRef(false);
+  // Bumped by every list change the songwriter makes, so a slow launch rescan can't undo one.
+  const edits = useRef(0);
   useEffect(() => {
     entriesRef.current = entries;
   }, [entries]);
@@ -49,8 +54,9 @@ export default function App() {
       if (!live) return;
       setEntries(first);
       setLoaded(true);
+      const before = edits.current;
       const fresh = await store.rescan();
-      if (live && !sameEntries(entriesRef.current, fresh)) setEntries(fresh);
+      if (live && edits.current === before && !sameEntries(entriesRef.current, fresh)) setEntries(fresh);
     })();
     return () => {
       live = false;
@@ -66,7 +72,11 @@ export default function App() {
   }, [autosave]);
 
   const goLibrary = useCallback(
-    async (song: Song) => {
+    async (fromEditor: Song) => {
+      if (leaving.current) return;
+      leaving.current = true;
+      edits.current++;
+      const song = editing.current ?? fromEditor;
       if (!isBlankSong(song)) {
         await autosave.flush(song.id);
         setEntries((list) => upsertEntry(list, song));
@@ -77,7 +87,9 @@ export default function App() {
         setEntries((list) => removeEntry(list, song.id));
       }
       setNow(Date.now());
+      editing.current = null;
       setOpen(null);
+      leaving.current = false;
     },
     [autosave],
   );
@@ -98,34 +110,55 @@ export default function App() {
     if (d) toastTimer.current = setTimeout(() => setDeleted(null), TOAST_MS);
   };
 
+  const edit = (song: Song) => {
+    editing.current = song;
+    setOpen(song);
+  };
   const onNew = () => {
     showToast(null);
-    setOpen(createSong(Date.now()));
+    edit(createSong(Date.now()));
   };
   const onOpen = async (id: ID) => {
     showToast(null);
     await autosave.flush(id);
-    const song = await store.loadSong(id);
-    if (song) setOpen(song);
+    // A copy that has not reached the disk yet (a save failed) is newer than the file.
+    const song = autosave.latest(id) ?? (await store.loadSong(id).catch(() => null));
+    if (song) edit(song);
     else setEntries((list) => removeEntry(list, id));
   };
   const onDelete = async (id: ID) => {
-    await autosave.discard(id);
-    const song = await store.loadSong(id);
-    setEntries((list) => removeEntry(list, id));
-    await store.deleteSong(id);
-    if (song) showToast({ song, text: deletedToast(song) });
+    edits.current++;
+    try {
+      const song = autosave.latest(id) ?? (await store.loadSong(id));
+      await autosave.discard(id);
+      await store.deleteSong(id);
+      setEntries((list) => removeEntry(list, id));
+      if (song) showToast({ song, text: deletedToast(song) });
+    } catch {
+      setStatus('error');
+    }
   };
   const onUndo = async () => {
     if (!deleted) return;
     const { song } = deleted;
-    showToast(null);
-    await store.saveSong(song);
-    setEntries((list) => upsertEntry(list, song));
+    edits.current++;
+    try {
+      await store.saveSong(song);
+      showToast(null);
+      setEntries((list) => upsertEntry(list, song));
+    } catch {
+      setStatus('error');
+    }
   };
 
-  // Each editor change: the domain re-stamps updatedAt; save it on the debounce.
-  const onChange = useCallback((song: Song) => autosave.queue(song), [autosave]);
+  // Each editor change: the editor stamps updatedAt; keep the newest copy and save it on the debounce.
+  const onChange = useCallback(
+    (song: Song) => {
+      editing.current = song;
+      autosave.queue(song);
+    },
+    [autosave],
+  );
 
   return (
     <SafeAreaProvider>

@@ -40,6 +40,8 @@ export interface Autosave {
    * caller knows whether there is a file to delete).
    */
   discard(id: ID): Promise<boolean>;
+  /** The newest copy not yet written (a save is waiting or failed), if any. */
+  latest(id: ID): Song | undefined;
   status(): SaveStatus;
 }
 
@@ -57,7 +59,7 @@ export function createAutosave(options: AutosaveOptions): Autosave {
   const timer = new Map<ID, unknown>();
   const running = new Map<ID, Promise<void>>();
   const saved = new Set<ID>();
-  let failed = false;
+  const failed = new Set<ID>();
   let current: SaveStatus = 'saved';
 
   function setStatus(next: SaveStatus) {
@@ -66,7 +68,7 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     onStatus?.(next);
   }
   function settle() {
-    if (failed) setStatus('error');
+    if (failed.size) setStatus('error');
     else if (pending.size === 0 && running.size === 0) setStatus('saved');
   }
   function cancelTimer(id: ID) {
@@ -91,9 +93,9 @@ export function createAutosave(options: AutosaveOptions): Autosave {
         await save(song);
         saved.add(id);
         if (pending.get(id) === song) pending.delete(id);
-        failed = false;
+        failed.delete(id);
       } catch {
-        failed = true;
+        failed.add(id);
         if (pending.get(id) === song) schedule(id, retryMs);
         break;
       }
@@ -129,10 +131,12 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     async discard(id) {
       cancelTimer(id);
       pending.delete(id);
+      failed.delete(id);
       settle();
       await running.get(id);
       return saved.has(id);
     },
+    latest: (id) => pending.get(id),
     status: () => current,
   };
 }
