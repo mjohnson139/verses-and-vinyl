@@ -1,0 +1,302 @@
+/**
+ * The local store's rules, over the small `Fs` port. Pure: no React, no Expo.
+ *
+ * Songs and versions are JSON files, one per song and per version. Every
+ * write goes through `writeSafe` on a single queue, and launch recovery
+ * (run once, before the first read) finishes or discards half-done writes,
+ * so a kill at any step never corrupts or loses a song. A file that will not
+ * parse is moved to `quarantine/`, never deleted. The design is in
+ * docs/solutions/spikes/local-store-json-files-vs-sqlite.md.
+ */
+import { addVersion, isTombstone, makeTombstone, parseStoredSong, parseVersion, songFromVersion } from '@verses-and-vinyl/domain';
+import type { ID, Song, Version } from '@verses-and-vinyl/domain';
+import type { Fs } from './fs';
+
+export interface SongEntry {
+  id: ID;
+  title: string;
+  updatedAt: number;
+}
+export interface StoreOptions {
+  now?: () => number;
+}
+export interface Store {
+  /** The library list, newest updatedAt first. Reads index.json; rebuilds it by scanning songs/ if missing or unparsable. */
+  listSongs(): Promise<SongEntry[]>;
+  /** Scans songs/, rewrites index.json if it differs, returns the fresh list. The app calls this in the background after launch. */
+  rescan(): Promise<SongEntry[]>;
+  /** The song, or null if missing, deleted (tombstone) or from a newer app. */
+  loadSong(id: ID): Promise<Song | null>;
+  /** Writes songs/<id>.json, then the index. Overwrites a tombstone (undo of a delete). */
+  saveSong(song: Song): Promise<void>;
+  /** Replaces the song with a tombstone and drops it from the index. Versions stay. */
+  deleteSong(id: ID): Promise<void>;
+  /** The song's versions, newest `at` first. */
+  listVersions(songId: ID): Promise<Version[]>;
+  /** Writes the version, then deletes the files of the versions that fall off (domain `addVersion`, latest 60). */
+  saveVersion(songId: ID, version: Version): Promise<void>;
+}
+
+const dirname = (path: string) => path.slice(0, path.lastIndexOf('/'));
+const stripSuffix = (name: string, suffix: string) => name.slice(0, -suffix.length);
+
+/** A whole file the app wrote: every file the store writes is a JSON object or array. */
+function isCompleteJson(text: string | null): text is string {
+  if (text === null) return false;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return typeof parsed === 'object' && parsed !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** What reading a song file found. `healed`: the file was bad, so it was set aside and maybe replaced. */
+interface Loaded {
+  song: Song | null;
+  healed: boolean;
+}
+
+function isEntryList(x: unknown): x is SongEntry[] {
+  return (
+    Array.isArray(x) &&
+    x.every(
+      (e: unknown) =>
+        typeof e === 'object' &&
+        e !== null &&
+        typeof (e as SongEntry).id === 'string' &&
+        typeof (e as SongEntry).title === 'string' &&
+        typeof (e as SongEntry).updatedAt === 'number',
+    )
+  );
+}
+
+const newestFirst = (a: SongEntry, b: SongEntry) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1);
+const entryOf = (song: Song): SongEntry => ({ id: song.id, title: song.title, updatedAt: song.updatedAt });
+
+export function createStore(fs: Fs, root: string, options: StoreOptions = {}): Store {
+  const now = options.now ?? Date.now;
+  const base = root.endsWith('/') ? root.slice(0, -1) : root;
+  const songsDir = `${base}/songs`;
+  const indexPath = `${base}/index.json`;
+  const quarantineDir = `${base}/quarantine`;
+  const songPath = (id: ID) => `${songsDir}/${id}.json`;
+  const versionsDir = (songId: ID) => `${base}/versions/${songId}`;
+  const versionPath = (songId: ID, id: ID) => `${versionsDir(songId)}/${id}.json`;
+
+  // ---- writing ----
+
+  /**
+   * The old copy is never removed before the new one is in place. It becomes
+   * `.bak`, the previous good copy until the next save replaces it.
+   */
+  function writeSafe(path: string, text: string, old: 'keep' | 'quarantine' = 'keep'): void {
+    fs.mkdirp(dirname(path));
+    fs.writeText(`${path}.tmp`, text);
+    retire(path, old);
+    fs.move(`${path}.tmp`, path);
+  }
+
+  /**
+   * Moves the file at `path` out of the way of a complete new copy. A good
+   * file becomes `.bak`; a damaged one (or one being healed) is quarantined,
+   * so it never replaces a good `.bak`.
+   */
+  function retire(path: string, old: 'keep' | 'quarantine'): void {
+    const text = fs.readText(path);
+    if (text === null) return;
+    if (old === 'keep' && isCompleteJson(text)) fs.move(path, `${path}.bak`);
+    else quarantine(path);
+  }
+
+  /** Sets a bad file aside under its path's name. Never deleted: it may be all that is left of someone's words. */
+  function quarantine(path: string): void {
+    const name = path.slice(base.length + 1).split('/').join('__');
+    fs.mkdirp(quarantineDir);
+    let dest = `${quarantineDir}/${name}.${now()}`;
+    for (let n = 1; fs.readText(dest) !== null; n++) dest = `${quarantineDir}/${name}.${now()}-${n}`;
+    fs.move(path, dest);
+  }
+
+  // ---- launch recovery ----
+
+  function walk(dir: string, tmps: string[], baks: string[]): void {
+    for (const name of fs.list(dir)) {
+      const path = `${dir}/${name}`;
+      if (name.endsWith('.tmp')) tmps.push(path);
+      else if (name.endsWith('.bak')) baks.push(path);
+      else if (!name.includes('.')) walk(path, tmps, baks); // a folder
+    }
+  }
+
+  /**
+   * Finishes or discards half-done writes. The test is "is it complete
+   * JSON", not "is it a valid song", so index, version and later files
+   * recover the same way and a song from a newer app is kept; validation
+   * happens when a file is read.
+   */
+  function recover(): void {
+    const tmps: string[] = [];
+    const baks: string[] = [];
+    walk(base, tmps, baks);
+    for (const tmp of tmps) {
+      const target = stripSuffix(tmp, '.tmp');
+      if (isCompleteJson(fs.readText(tmp))) {
+        retire(target, 'keep');
+        fs.move(tmp, target);
+      } else {
+        fs.remove(tmp);
+      }
+    }
+    // A backup with no file beside it: the file was lost mid-write. Put it back.
+    for (const bak of baks) {
+      const target = stripSuffix(bak, '.bak');
+      if (fs.readText(target) === null && fs.readText(bak) !== null) fs.move(bak, target);
+    }
+  }
+
+  // ---- versions ----
+
+  function readVersions(songId: ID): Version[] {
+    const dir = versionsDir(songId);
+    const versions: Version[] = [];
+    for (const name of fs.list(dir)) {
+      if (!name.endsWith('.json')) continue; // .bak and .tmp are not versions
+      const id = stripSuffix(name, '.json');
+      const text = fs.readText(`${dir}/${name}`);
+      if (text === null) continue;
+      const parsed = parseVersion(text, id);
+      if (parsed.ok) versions.push(parsed.value);
+      else if (parsed.kind !== 'newer') quarantine(`${dir}/${name}`);
+    }
+    return versions.sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1));
+  }
+
+  // ---- reading songs ----
+
+  /**
+   * The song file is unreadable: replace it from the backup, then the newest
+   * version. The replacement is written before the bad file is set aside, so
+   * a kill in between never leaves the song with no file and no `.bak`.
+   */
+  function heal(id: ID): Song | null {
+    const path = songPath(id);
+    const bakText = fs.readText(`${path}.bak`);
+    const bak = bakText === null ? null : parseStoredSong(bakText, id);
+    if (bak?.ok && !isTombstone(bak.value)) {
+      writeSafe(path, JSON.stringify(bak.value), 'quarantine');
+      return bak.value;
+    }
+    // A tombstone backup means the bad file was a delete being undone: words beat the delete.
+    const newest = readVersions(id)[0];
+    if (newest) {
+      const rebuilt = songFromVersion(id, newest);
+      writeSafe(path, JSON.stringify(rebuilt), 'quarantine');
+      return rebuilt;
+    }
+    if (bak?.ok) writeSafe(path, JSON.stringify(bak.value), 'quarantine');
+    else quarantine(path);
+    return null;
+  }
+
+  function readSong(id: ID): Loaded {
+    const text = fs.readText(songPath(id));
+    if (text === null) return { song: null, healed: false };
+    const parsed = parseStoredSong(text, id);
+    // A repaired song is not rewritten now; it is written on the next save.
+    if (parsed.ok) return { song: isTombstone(parsed.value) ? null : parsed.value, healed: false };
+    if (parsed.kind === 'newer') return { song: null, healed: false }; // from a newer app: leave it alone
+    return { song: heal(id), healed: true };
+  }
+
+  // ---- the index: a cache, never the source of truth ----
+
+  function readIndex(): SongEntry[] | null {
+    const text = fs.readText(indexPath);
+    if (text === null) return null;
+    try {
+      const parsed: unknown = JSON.parse(text);
+      return isEntryList(parsed) ? parsed.slice().sort(newestFirst) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function scanSongs(): SongEntry[] {
+    const entries: SongEntry[] = [];
+    for (const name of fs.list(songsDir)) {
+      if (!name.endsWith('.json')) continue;
+      const { song } = readSong(stripSuffix(name, '.json'));
+      if (song) entries.push(entryOf(song));
+    }
+    return entries.sort(newestFirst);
+  }
+
+  const writeIndex = (entries: SongEntry[]) => writeSafe(indexPath, JSON.stringify(entries));
+
+  function updateIndex(change: (entries: SongEntry[]) => SongEntry[]): void {
+    writeIndex(change(readIndex() ?? scanSongs()).sort(newestFirst));
+  }
+
+  function rebuildIndex(): SongEntry[] {
+    const fresh = scanSongs();
+    writeIndex(fresh);
+    return fresh;
+  }
+
+  // ---- the queue ----
+
+  let queue: Promise<unknown> = Promise.resolve();
+  let recovered = false;
+
+  /** One promise chain: a failed op rejects its own caller and never blocks the next. */
+  function run<T>(op: () => T): Promise<T> {
+    const result = queue.then(() => {
+      if (!recovered) {
+        recover();
+        recovered = true;
+      }
+      return op();
+    });
+    queue = result.catch(() => undefined);
+    return result;
+  }
+
+  return {
+    listSongs: () => run(() => readIndex() ?? rebuildIndex()),
+    rescan: () =>
+      run(() => {
+        const fresh = scanSongs();
+        const current = readIndex();
+        if (!current || JSON.stringify(current) !== JSON.stringify(fresh)) writeIndex(fresh);
+        return fresh;
+      }),
+    loadSong: (id) =>
+      run(() => {
+        const { song, healed } = readSong(id);
+        if (healed) rebuildIndex();
+        return song;
+      }),
+    saveSong: (song) =>
+      run(() => {
+        writeSafe(songPath(song.id), JSON.stringify(song));
+        updateIndex((entries) => [...entries.filter((e) => e.id !== song.id), entryOf(song)]);
+      }),
+    deleteSong: (id) =>
+      run(() => {
+        writeSafe(songPath(id), JSON.stringify(makeTombstone(id, now())));
+        updateIndex((entries) => entries.filter((e) => e.id !== id));
+      }),
+    listVersions: (songId) => run(() => readVersions(songId)),
+    saveVersion: (songId, version) =>
+      run(() => {
+        const existing = readVersions(songId).filter((v) => v.id !== version.id);
+        writeSafe(versionPath(songId, version.id), JSON.stringify(version));
+        for (const gone of addVersion(existing, version).dropped) {
+          // Backup first: a .bak with no file beside it would be "restored" by recovery.
+          fs.remove(`${versionPath(songId, gone.id)}.bak`);
+          fs.remove(versionPath(songId, gone.id));
+        }
+      }),
+  };
+}
