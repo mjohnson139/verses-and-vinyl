@@ -24,6 +24,12 @@
     "web": {
       "favicon": "./assets/favicon.png",
       "output": "single"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "b071e15b-b00f-44de-a810-8f8d81b0f42a"
+      }
+    },
+    "owner": "mjohnson139"
   }
 }
