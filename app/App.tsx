@@ -1,27 +1,182 @@
-import { SCHEMA_VERSION } from '@verses-and-vinyl/domain';
+import { createSong, isBlankSong } from '@verses-and-vinyl/domain';
+import type { ID, Song } from '@verses-and-vinyl/domain';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, BackHandler, StyleSheet, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { createAutosave } from './src/library/autosave';
+import type { SaveStatus } from './src/library/autosave';
+import { deletedToast, leaveAction, removeEntry, sameEntries, upsertEntry } from './src/library/library';
+import { EditorScreen } from './src/screens/EditorScreen';
+import { LibraryScreen } from './src/screens/LibraryScreen';
+import { store } from './src/store';
+import type { SongEntry } from './src/store';
+import { Toast } from './src/ui/Toast';
+import { color } from './src/ui/theme';
 
-// A placeholder until the Phase 1 library lands. It imports the domain package
-// so the web export proves the workspace resolves through Metro.
+const TOAST_MS = 4500;
+
+interface Deleted {
+  song: Song;
+  text: string;
+}
+
+/**
+ * The Phase 1 app: the library and the plain editor, with no router. The
+ * rules (autosave, blank-song discard, the list) live in src/library; this
+ * file only wires them to the store and the screens.
+ */
 export default function App() {
+  const [entries, setEntries] = useState<SongEntry[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [status, setStatus] = useState<SaveStatus>('saved');
+  const [open, setOpen] = useState<Song | null>(null);
+  const [deleted, setDeleted] = useState<Deleted | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const entriesRef = useRef(entries);
+  // The editor's newest copy (Back reads this, not the copy it opened with), and a guard so a leave runs once.
+  const editing = useRef<Song | null>(null);
+  const leaving = useRef(false);
+  // Bumped by every list change the songwriter makes, so a slow launch rescan can't undo one.
+  const edits = useRef(0);
+  useEffect(() => {
+    entriesRef.current = entries;
+  }, [entries]);
+
+  const autosave = useMemo(() => createAutosave({ save: (song) => store.saveSong(song), onStatus: setStatus }), []);
+
+  // Launch: show the index, then rescan in the background (covers a kill between a song write and the index write).
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const first = await store.listSongs();
+      if (!live) return;
+      setEntries(first);
+      setLoaded(true);
+      const before = edits.current;
+      const fresh = await store.rescan();
+      if (live && edits.current === before && !sameEntries(entriesRef.current, fresh)) setEntries(fresh);
+    })();
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // Going to the background saves now.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') void autosave.flushAll();
+    });
+    return () => sub.remove();
+  }, [autosave]);
+
+  const goLibrary = useCallback(
+    async (fromEditor: Song) => {
+      if (leaving.current) return;
+      leaving.current = true;
+      edits.current++;
+      const song = editing.current ?? fromEditor;
+      if (!isBlankSong(song)) {
+        await autosave.flush(song.id);
+        setEntries((list) => upsertEntry(list, song));
+      } else {
+        const inLibrary = entriesRef.current.some((e) => e.id === song.id);
+        const written = (await autosave.discard(song.id)) || inLibrary;
+        if (leaveAction(song, written) === 'delete') await store.deleteSong(song.id);
+        setEntries((list) => removeEntry(list, song.id));
+      }
+      setNow(Date.now());
+      editing.current = null;
+      setOpen(null);
+      leaving.current = false;
+    },
+    [autosave],
+  );
+
+  // Android back in the editor goes to the library.
+  useEffect(() => {
+    if (!open) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      void goLibrary(open);
+      return true;
+    });
+    return () => sub.remove();
+  }, [open, goLibrary]);
+
+  const showToast = (d: Deleted | null) => {
+    clearTimeout(toastTimer.current);
+    setDeleted(d);
+    if (d) toastTimer.current = setTimeout(() => setDeleted(null), TOAST_MS);
+  };
+
+  const edit = (song: Song) => {
+    editing.current = song;
+    setOpen(song);
+  };
+  const onNew = () => {
+    showToast(null);
+    edit(createSong(Date.now()));
+  };
+  const onOpen = async (id: ID) => {
+    showToast(null);
+    await autosave.flush(id);
+    // A copy that has not reached the disk yet (a save failed) is newer than the file.
+    const song = autosave.latest(id) ?? (await store.loadSong(id).catch(() => null));
+    if (song) edit(song);
+    else setEntries((list) => removeEntry(list, id));
+  };
+  const onDelete = async (id: ID) => {
+    edits.current++;
+    try {
+      const song = autosave.latest(id) ?? (await store.loadSong(id));
+      await autosave.discard(id);
+      await store.deleteSong(id);
+      setEntries((list) => removeEntry(list, id));
+      if (song) showToast({ song, text: deletedToast(song) });
+    } catch {
+      setStatus('error');
+    }
+  };
+  const onUndo = async () => {
+    if (!deleted) return;
+    const { song } = deleted;
+    edits.current++;
+    try {
+      await store.saveSong(song);
+      showToast(null);
+      setEntries((list) => upsertEntry(list, song));
+    } catch {
+      setStatus('error');
+    }
+  };
+
+  // Each editor change: the editor stamps updatedAt; keep the newest copy and save it on the debounce.
+  const onChange = useCallback(
+    (song: Song) => {
+      editing.current = song;
+      autosave.queue(song);
+    },
+    [autosave],
+  );
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Verses & Vinyl</Text>
-      <Text style={styles.sub}>Song format v{SCHEMA_VERSION}</Text>
-      <StatusBar style="auto" />
-    </View>
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
+        {open ? (
+          <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} />
+        ) : (
+          <View style={styles.root}>
+            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} />
+            {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : null}
+          </View>
+        )}
+        <StatusBar style="dark" />
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  title: { fontSize: 28, fontWeight: '800' },
-  sub: { fontSize: 15, color: '#666' },
+  root: { flex: 1, backgroundColor: color.page },
 });

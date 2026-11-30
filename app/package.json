@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "export:web": "expo export -p web",
-    "verify": "npm run typecheck && npm run lint && npm test && npm run export:web"
+    "verify": "npm run typecheck && npm run lint && npm test && npm run export:web",
+    "e2e": "playwright test --trace off"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
@@ -23,9 +24,11 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
     "react-native-web": "~0.21.4"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@types/react": "~19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~58.0.4",

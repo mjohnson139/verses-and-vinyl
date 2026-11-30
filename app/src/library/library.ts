@@ -1,0 +1,77 @@
+/**
+ * The library's rules, kept out of the screens: the list it shows, what
+ * happens to a song when the songwriter leaves it, and the words under the
+ * heading. Ported from the prototype's `goLibrary`, `deleteSong`,
+ * `undoDelete`, `ago` and `libSub`.
+ */
+import { displayTitle, isBlankSong } from '@verses-and-vinyl/domain';
+import type { ID, Song } from '@verses-and-vinyl/domain';
+import type { SongEntry } from '../store';
+import type { SaveStatus } from './autosave';
+
+const newestFirst = (a: SongEntry, b: SongEntry) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1);
+
+/** The song's row as the library shows it, newest edit first. */
+export function upsertEntry(list: SongEntry[], song: Pick<Song, 'id' | 'title' | 'updatedAt'>): SongEntry[] {
+  const entry = { id: song.id, title: song.title, updatedAt: song.updatedAt };
+  return [...list.filter((e) => e.id !== song.id), entry].sort(newestFirst);
+}
+
+export function removeEntry(list: SongEntry[], id: ID): SongEntry[] {
+  return list.filter((e) => e.id !== id);
+}
+
+/** True when two lists show the same rows in the same order (after a rescan). */
+export function sameEntries(a: SongEntry[], b: SongEntry[]): boolean {
+  return a.length === b.length && a.every((e, i) => e.id === b[i]!.id && e.title === b[i]!.title && e.updatedAt === b[i]!.updatedAt);
+}
+
+/**
+ * Leaving the editor (`goLibrary`). A blank song is thrown away: dropped if it
+ * was never written, deleted with no toast if it was. Anything else is kept.
+ */
+export type LeaveAction = 'keep' | 'drop' | 'delete';
+export function leaveAction(song: Song, written: boolean): LeaveAction {
+  if (!isBlankSong(song)) return 'keep';
+  return written ? 'delete' : 'drop';
+}
+
+/** The toast after a delete. */
+export function deletedToast(song: Pick<Song, 'title'>): string {
+  return `Deleted “${displayTitle(song)}”`;
+}
+
+/** How long ago, in the prototype's words (`ago`). */
+export function ago(t: number, now: number): string {
+  const m = Math.round((now - t) / 6e4);
+  if (m < 1) return 'just now';
+  if (m < 60) return m + ' min ago';
+  const h = Math.round(m / 60);
+  if (h < 24) return h + ' h ago';
+  const d = Math.round(h / 24);
+  return d === 1 ? 'yesterday' : d + ' days ago';
+}
+
+/** The line under "My Songs" (`libSub`): the count, then where songs are kept. */
+export function librarySubtitle(count: number, status: SaveStatus): string {
+  const where = { saved: 'saved on this device', saving: 'saving on this device…', error: "couldn't save. Will retry" }[status];
+  return (count ? count + (count === 1 ? ' song · ' : ' songs · ') : '') + where;
+}
+
+/** The first letter or digit of the title for the cover, or a note. */
+export function coverLetter(song: Pick<Song, 'title'>): string {
+  return (displayTitle(song).match(/[A-Za-z0-9]/) ?? ['♪'])[0].toUpperCase();
+}
+
+const COVERS: [string, string][] = [
+  ['#D6246A', '#FFFFFF'],
+  ['#6A4BF0', '#FFFFFF'],
+  ['#FFC93C', '#2A1438'],
+  ['#17855F', '#FFFFFF'],
+];
+/** The cover's colors and tilt, fixed per song id (prototype `libHTML`). */
+export function coverStyle(id: ID): { bg: string; fg: string; tilt: number } {
+  const h = Array.from(id).reduce((a, c) => a + c.charCodeAt(0), 0);
+  const [bg, fg] = COVERS[h % COVERS.length]!;
+  return { bg, fg, tilt: h % 2 ? 3 : -3 };
+}
