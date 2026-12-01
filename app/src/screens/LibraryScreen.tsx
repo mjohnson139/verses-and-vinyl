@@ -83,12 +83,13 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
           </Text>
           {/* Left alone, the new version installs the next time the app starts. */}
           {updateReady ? (
-            <Text style={styles.build} testID="update-ready">
-              New version ready ·{' '}
-              <Text style={styles.install} onPress={onInstallUpdate} accessibilityRole="button" testID="install-update" suppressHighlighting>
-                Install
-              </Text>
-            </Text>
+            <View style={styles.ready} testID="update-ready">
+              <Text style={styles.build}>New version ready · </Text>
+              {/* A finger-sized target around small text. */}
+              <Pressable onPress={onInstallUpdate} hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} accessibilityRole="button" testID="install-update">
+                {({ pressed }) => <Text style={[styles.build, styles.install, pressed && styles.installPressed]}>Install</Text>}
+              </Pressable>
+            </View>
           ) : null}
         </View>
       }
@@ -180,6 +181,8 @@ const styles = StyleSheet.create({
   foot: { marginTop: 28, marginBottom: 24, gap: 6 },
   build: { fontSize: 11, color: color.faint, textAlign: 'center' },
   install: { color: color.pink, fontWeight: '800' },
+  ready: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
+  installPressed: { opacity: 0.5 },
   empty: {
     borderWidth: 2,
     borderStyle: 'dashed',
