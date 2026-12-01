@@ -1,5 +1,5 @@
 import type { IdFactory, LyricLine, Song } from '@verses-and-vinyl/domain';
-import { backspace, enter, typeText, typedBreakAt } from '../lineEdit';
+import { backspace, enter, typeText, typedBreakAt, withEditableLines } from '../lineEdit';
 
 function counter(prefix = 'n'): IdFactory {
   let n = 0;
@@ -128,5 +128,17 @@ describe('typeText', () => {
   it('leaves the song alone for an unknown line', () => {
     const before = song();
     expect(typeText(before, 'v', 'zz', 'x').song).toBe(before);
+  });
+});
+
+describe('withEditableLines', () => {
+  it('gives a played section with no lines one empty line', () => {
+    const empty = { ...song(), sections: { v: { ...song().sections.v!, lines: [] } } };
+    expect(lines(withEditableLines(empty, counter()))).toEqual([{ id: 'n1', text: '', chords: [] }]);
+  });
+
+  it('returns the same song when every section has a line', () => {
+    const s = song();
+    expect(withEditableLines(s, counter())).toBe(s);
   });
 });

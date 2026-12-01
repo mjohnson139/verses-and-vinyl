@@ -5,7 +5,7 @@ import type { TextStyle } from 'react-native';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LineField } from '../editor/LineField';
 import type { LineFieldHandle } from '../editor/LineField';
-import { backspace, enter, typeText } from '../editor/lineEdit';
+import { backspace, enter, typeText, withEditableLines } from '../editor/lineEdit';
 import type { LineEdit } from '../editor/lineEdit';
 import type { SaveStatus } from '../library/autosave';
 import { COLUMN, color } from '../ui/theme';
@@ -41,7 +41,7 @@ const TAG: Record<SectionKind, [string, string]> = {
  * by `editor/lineEdit`; this screen applies the result and moves focus.
  */
 export function EditorScreen({ initial, status, onChange, onBack }: Props) {
-  const [song, setSong] = useState(initial);
+  const [song, setSong] = useState(() => withEditableLines(initial));
   // The latest song, so two quick keys never edit a stale copy.
   const latest = useRef(song);
   const commit = (next: Song) => {
@@ -59,11 +59,10 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   // Focus stays in the occurrence the key was pressed in.
   useLayoutEffect(() => {
     const p = pending.current;
-    const handle = p && handles.current.get(p.key);
-    if (p && handle) {
-      handle.focusAt(p.at);
-      pending.current = null;
-    }
+    if (!p) return;
+    // Cleared either way: a caret for a line that didn't mount must not steal focus later.
+    pending.current = null;
+    handles.current.get(p.key)?.focusAt(p.at);
   });
   const focusFirstLine = () => {
     const occ = song.arrangement[0];

@@ -8,7 +8,7 @@
  * docs/solutions/ui-patterns/line-editor-keys-in-react-native.md); these
  * functions don't care which path delivered them.
  */
-import { editLineText, joinWithPrevious, newId, splitLineAt } from '@verses-and-vinyl/domain';
+import { editLineText, emptyLine, joinWithPrevious, newId, splitLineAt, updateLines } from '@verses-and-vinyl/domain';
 import type { ID, IdFactory, Song } from '@verses-and-vinyl/domain';
 
 /** Where to put the caret after an edit: a line and an offset in it. */
@@ -79,4 +79,18 @@ export function typeText(song: Song, sectionId: ID, lineId: ID, text: string, ma
   const { song: next, lastLineId } = editLineText(song, sectionId, lineId, text, makeId);
   if (lastLineId === lineId) return { song: next, caret: null };
   return { song: next, caret: { lineId: lastLineId, at: lineText(next, sectionId, lastLineId)?.length ?? 0 } };
+}
+
+/**
+ * Every played section gets at least one line to type in. Songs made in the
+ * app always have one, but an imported or repaired song can hold a section
+ * with no lines, which would show no field at all. Returns the same song when
+ * nothing is missing.
+ */
+export function withEditableLines(song: Song, makeId: IdFactory = newId): Song {
+  let next = song;
+  for (const occ of song.arrangement) {
+    if (next.sections[occ.sectionId]?.lines.length === 0) next = updateLines(next, occ.sectionId, () => [emptyLine(makeId)]);
+  }
+  return next;
 }
