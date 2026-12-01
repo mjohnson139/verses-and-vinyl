@@ -1,5 +1,6 @@
 import { cleanSymbol, MAX_CHORD_SYMBOL } from '../anchors';
-import { COMMON_CHORDS, keyChords, NOTE_NAMES } from '../chords';
+import { COMMON_CHORDS, keyChords } from '../chords';
+import { NOTES } from '../details';
 
 describe('keyChords', () => {
   it('gives the diatonic chords and colours of a major key', () => {
@@ -22,7 +23,7 @@ describe('keyChords', () => {
   });
 
   it('gives twelve distinct chords that survive cleanSymbol for every key', () => {
-    for (const note of NOTE_NAMES) {
+    for (const note of NOTES) {
       for (const mode of ['major', 'minor']) {
         const chords = keyChords(`${note} ${mode}`);
         expect(chords).toHaveLength(12);
