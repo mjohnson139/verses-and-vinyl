@@ -112,6 +112,15 @@ describe('parseStoredSong', () => {
   });
 });
 
+describe('key repair', () => {
+  it('keeps a known key and repairs an unknown one to empty', () => {
+    expect(song(parseStoredSong(json({ ...paperPlanets(), key: 'G major' }), 'demo')).key).toBe('G major');
+    const r = parseStoredSong(json({ ...paperPlanets(), key: 'H major' }), 'demo');
+    expect(song(r).key).toBe('');
+    expect(r).toMatchObject({ repaired: true });
+  });
+});
+
 describe('tombstones', () => {
   it('make, detect and round-trip', () => {
     const t = makeTombstone('abc', 9);

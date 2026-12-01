@@ -147,3 +147,32 @@ test('a long line wraps and its field grows', async ({ page }) => {
     .poll(async () => (await field.boundingBox())?.height ?? 0)
     .toBeGreaterThan(120);
 });
+
+test('key and tempo show under the title and survive a reload', async ({ page }) => {
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('song-title').fill('Morning Light');
+  await page.getByTestId('lyric-line').first().fill('First line');
+
+  await page.getByTestId('details-open').click();
+  await expect(page.getByTestId('details-sheet')).toBeVisible();
+  await page.getByTestId('key-option-G major').click();
+  await page.getByTestId('bpm-input').fill('96');
+  await page.getByTestId('details-done').click();
+  await expect(page.getByTestId('key-tag')).toHaveText('Key of G major');
+  await expect(page.getByTestId('bpm-tag')).toHaveText('96 bpm');
+
+  await page.getByTestId('back').click();
+  await expect(page.getByTestId('library')).toBeVisible();
+  await page.reload();
+  await page.getByTestId('song-row').click();
+  await expect(page.getByTestId('key-tag')).toHaveText('Key of G major');
+  await expect(page.getByTestId('bpm-tag')).toHaveText('96 bpm');
+
+  await page.getByTestId('key-tag').click();
+  await page.getByTestId('key-option-none').click();
+  await page.getByTestId('bpm-input').clear();
+  await page.getByTestId('details-done').click();
+  await expect(page.getByTestId('key-tag')).toHaveCount(0);
+  await expect(page.getByTestId('bpm-tag')).toHaveCount(0);
+  await expect(page.getByTestId('details-open')).toBeVisible();
+});
