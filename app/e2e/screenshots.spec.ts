@@ -37,3 +37,88 @@ test('the details sheet scrolls to Done on a short screen', async ({ page }) => 
   await page.getByTestId('details-done').click();
   await expect(page.getByTestId('details-sheet')).toHaveCount(0);
 });
+
+// Chords mode (#34): written to docs/screenshots/34/ for the PR.
+const chordSizes = [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'tablet', width: 1024, height: 1366 },
+];
+
+const chordSong = () => {
+  const line = (id: string, text: string, chords: [string, number][]) => ({
+    id,
+    text,
+    chords: chords.map(([symbol, offset], i) => ({ id: `${id}c${i}`, symbol, offset })),
+  });
+  const song = {
+    id: 'demo',
+    title: 'Paper Planets',
+    sections: {
+      v: {
+        id: 'v',
+        kind: 'verse',
+        name: 'Verse 1',
+        lines: [
+          line('v1', 'Paper planets on my ceiling', [['Am', 0], ['G', 6], ['C', 14]]),
+          line('v2', 'Dreaming of a wider sky', [['F', 0], ['G', 12]]),
+        ],
+      },
+      c: {
+        id: 'c',
+        kind: 'chorus',
+        name: 'Chorus',
+        lines: [line('c1', 'Hold me through the morning light', [['C', 0], ['F', 8], ['G', 20]])],
+      },
+    },
+    arrangement: [
+      { id: 'o1', sectionId: 'v' },
+      { id: 'o2', sectionId: 'c' },
+    ],
+    key: 'C major',
+    bpm: 96,
+    updatedAt: 1,
+    schemaVersion: 1,
+  };
+  return {
+    '/vv/songs/demo.json': JSON.stringify(song),
+    '/vv/index.json': JSON.stringify([{ id: 'demo', title: song.title, updatedAt: 1 }]),
+  };
+};
+
+for (const { name, width, height } of chordSizes) {
+  test(`chords screenshots at ${name} width`, async ({ page }) => {
+    const dir = '../docs/screenshots/34';
+    await page.setViewportSize({ width, height });
+    await page.addInitScript((files) => {
+      if (!localStorage.getItem('verses-and-vinyl:files')) {
+        localStorage.setItem('verses-and-vinyl:files', JSON.stringify(files));
+      }
+    }, chordSong());
+    await page.goto('/');
+    await page.getByTestId('song-row').click();
+    await expect(page.getByTestId('chord-pill')).toHaveCount(8);
+    await page.screenshot({ path: `${dir}/lyrics-${name}.png` });
+
+    await page.getByTestId('mode-chords').click();
+    // Tap the "r" of "wider" on the second line.
+    const line = page.getByTestId('chord-line').nth(1);
+    const at = await line.evaluate((el, n) => {
+      const text = el.firstChild as Text;
+      const range = document.createRange();
+      range.setStart(text, n);
+      range.setEnd(text, n + 1);
+      const r = range.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2 };
+    }, 17);
+    await line.click({ position: at });
+    await expect(page.getByTestId('chord-picker')).toBeVisible();
+    await page.screenshot({ path: `${dir}/picker-${name}.png` });
+
+    await page.getByLabel('Close', { exact: true }).click();
+    await expect(page.getByTestId('chord-picker')).toHaveCount(0);
+    await page.getByTestId('chord-pill').nth(1).click();
+    await expect(page.getByTestId('chord-edit')).toBeVisible();
+    await page.screenshot({ path: `${dir}/edit-${name}.png` });
+  });
+}
