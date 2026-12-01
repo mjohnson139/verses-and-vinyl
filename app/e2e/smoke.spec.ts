@@ -24,7 +24,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('the library names the build', async ({ page }) => {
-  await expect(page.getByTestId('build-label')).toHaveText('web');
+  await expect(page.getByTestId('build-label')).toHaveText(/^web · [0-9a-f]{7}$/);
 });
 
 test('create a song, reload, reopen', async ({ page }) => {

@@ -10,10 +10,10 @@ export function readBuildInfo(): BuildInfo {
     platform,
     version: null,
     build: null,
+    commit: process.env.EXPO_PUBLIC_GIT_SHA || null,
     channel: null,
     updatesEnabled: false,
     embedded: false,
-    updateId: null,
     updateCreatedAt: null,
   };
   if (platform === 'web') return info;
@@ -23,7 +23,6 @@ export function readBuildInfo(): BuildInfo {
     info.channel = Updates.channel;
     info.updatesEnabled = Updates.isEnabled;
     info.embedded = Updates.isEmbeddedLaunch;
-    info.updateId = Updates.updateId;
     info.updateCreatedAt = Updates.createdAt;
   } catch {
     // keep whatever was read; the label just shows less
