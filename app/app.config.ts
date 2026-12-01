@@ -1,28 +1,26 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 /**
- * app.json holds the app's config; this adds over-the-air updates.
+ * app.json holds the app's config; this adds over-the-air updates for test
+ * builds only (owner decision, 2026-12-01, docs/decisions.md).
  *
- * Owner decision, 2026-12-01 (docs/decisions.md): only test builds take
- * updates. Preview builds check the `preview` channel (eas.json); the
- * production build sets APP_VARIANT=production and has updates off, so the
- * app songwriters install never contacts Expo's update service.
- *
- * Updates are on unless the build says production, not the other way round:
- * `eas update` reads this config without a build profile's env, and the
- * `fingerprint` runtime version hashes it, so a preview build and an update
- * for it must resolve to the same config.
+ * Fails closed: updates are on, with an update URL, only when
+ * APP_VARIANT=preview. The preview build profile sets it (eas.json), and so
+ * does `npm run update:preview`, which must: the `fingerprint` runtime
+ * version hashes this config, so an update published without it would carry
+ * a different runtime version and never reach a preview build. Every other
+ * build (production, a local release build, a new profile) has no update URL
+ * and updates off, so the app songwriters install never contacts Expo's
+ * update service.
  */
-const PROJECT_ID = 'b071e15b-b00f-44de-a810-8f8d81b0f42a';
-
-export default ({ config }: ConfigContext): ExpoConfig => {
-  const production = process.env.APP_VARIANT === 'production';
+export function withUpdates(config: ExpoConfig, variant: string | undefined): ExpoConfig {
+  const projectId = (config.extra?.eas as { projectId?: string } | undefined)?.projectId;
+  const preview = variant === 'preview' && !!projectId;
   return {
-    ...(config as ExpoConfig),
+    ...config,
     runtimeVersion: { policy: 'fingerprint' },
-    updates: {
-      url: `https://u.expo.dev/${PROJECT_ID}`,
-      enabled: !production,
-    },
+    updates: preview ? { url: `https://u.expo.dev/${projectId}`, enabled: true } : { enabled: false },
   };
-};
+}
+
+export default ({ config }: ConfigContext): ExpoConfig => withUpdates(config as ExpoConfig, process.env.APP_VARIANT);
