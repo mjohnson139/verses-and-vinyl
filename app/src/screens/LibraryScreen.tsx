@@ -1,5 +1,6 @@
 import { displayTitle } from '@verses-and-vinyl/domain';
 import type { ID } from '@verses-and-vinyl/domain';
+import { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { readBuildInfo } from '../build/buildInfo';
 import { buildLabel } from '../build/buildLabel';
@@ -18,10 +19,25 @@ interface Props {
   onNew: () => void;
   onOpen: (id: ID) => void;
   onDelete: (id: ID) => void;
+  /** The hidden long-press on the footer line: checks for an update and returns what to say. */
+  onCheckUpdate: () => Promise<string>;
 }
 
+const NOTE_MS = 3000;
+
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
-export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete }: Props) {
+export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate }: Props) {
+  // For a moment after the long-press, the footer says what the check found.
+  const [note, setNote] = useState<string | null>(null);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(noteTimer.current), []);
+  const checkUpdate = async () => {
+    clearTimeout(noteTimer.current);
+    setNote('Checking for an update…');
+    const said = await onCheckUpdate();
+    setNote(said);
+    noteTimer.current = setTimeout(() => setNote(null), NOTE_MS);
+  };
   const header = (
     <View>
       <Text style={styles.h1} accessibilityRole="header">
@@ -50,8 +66,13 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
       ListHeaderComponent={header}
       ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
       ListFooterComponent={
-        <Text style={styles.build} testID="build-label" selectable>
-          {BUILD_LABEL}
+        <Text
+          style={styles.build}
+          testID="build-label"
+          onLongPress={checkUpdate}
+          accessibilityHint="Long-press to check for an update"
+        >
+          {note ?? BUILD_LABEL}
         </Text>
       }
       ListEmptyComponent={

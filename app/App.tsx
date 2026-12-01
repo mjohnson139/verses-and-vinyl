@@ -4,6 +4,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { checkMessage, createUpdater } from './src/build/updater';
+import { realUpdatesPort } from './src/build/updatesPort';
 import { createAutosave } from './src/library/autosave';
 import type { SaveStatus } from './src/library/autosave';
 import { deletedToast, leaveAction, removeEntry, sameEntries, upsertEntry } from './src/library/library';
@@ -63,13 +65,27 @@ export default function App() {
     };
   }, []);
 
-  // Going to the background saves now.
+  // Over-the-air updates (preview builds only): download in the background, run them only on My Songs.
+  const updater = useMemo(() => createUpdater(realUpdatesPort(), Date.now), []);
+  const applyUpdate = useCallback(() => {
+    if (!editing.current && !leaving.current) void updater.applyIfReady(() => autosave.flushAll());
+  }, [updater, autosave]);
+
+  // Going to the background saves now; coming back checks for an update.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
       if (s !== 'active') void autosave.flushAll();
+      else void updater.onForeground().then(applyUpdate);
     });
     return () => sub.remove();
-  }, [autosave]);
+  }, [autosave, updater, applyUpdate]);
+
+  // The hidden long-press on the footer line of My Songs: check now, and run an update at once.
+  const onCheckUpdate = useCallback(async () => {
+    const result = await updater.checkNow();
+    if (result === 'ready') applyUpdate();
+    return checkMessage(result);
+  }, [updater, applyUpdate]);
 
   const goLibrary = useCallback(
     async (fromEditor: Song) => {
@@ -90,8 +106,10 @@ export default function App() {
       editing.current = null;
       setOpen(null);
       leaving.current = false;
+      // Back on My Songs: a safe moment for an update downloaded while writing.
+      applyUpdate();
     },
-    [autosave],
+    [autosave, applyUpdate],
   );
 
   // Android back in the editor goes to the library.
@@ -167,7 +185,7 @@ export default function App() {
           <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} />
         ) : (
           <View style={styles.root}>
-            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} />
+            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} />
             {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : null}
           </View>
         )}
