@@ -1,11 +1,11 @@
 import { charBoundaries } from '@verses-and-vinyl/domain';
 import type { ChordAnchor } from '@verses-and-vinyl/domain';
 import type { ReactNode } from 'react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { GestureResponderEvent, TextStyle } from 'react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { color } from '../ui/theme';
-import { chordOffsets, lineStarts, measureRows, offsetAtPoint, offsetXs, placeChords, usableLines } from './chordLayout';
+import { chordOffsets, letterBox, lineStarts, measureRows, offsetAtPoint, offsetXs, placeChords, usableLines } from './chordLayout';
 import type { ChordSpot, TextLine } from './chordLayout';
 import { LYRIC_BREAK_STRATEGY, LYRIC_LINE_HEIGHT, LYRIC_MIN_HEIGHT, LYRIC_PAD_TOP, lyricFont, lyricText } from './lyricText';
 import { useTextLines } from './textLines';
@@ -18,14 +18,14 @@ interface Props {
   mode: ChordMode;
   /** Lyrics mode: the editable field (`LineField`), drawn under the chords. */
   children?: ReactNode;
-  /** Chords mode: a tap on a letter, or after the last one, as a chord offset. */
-  onTapOffset?: (offset: number) => void;
+  /** Chords mode: a tap on a letter, or after the last one, as a chord offset, with the tap's page y when there is one. */
+  onTapOffset?: (offset: number, pageY?: number) => void;
   /** Chords mode: a tap on a chord's pill. */
-  onTapChord?: (chord: ChordAnchor) => void;
-  /** Debug only (#33): tint the hidden copy of the line so it can be checked against the field. */
-  showMirror?: boolean;
-  /** Called each time the chords have been placed (the spike times a whole song with it). */
-  onPlaced?: () => void;
+  onTapChord?: (chord: ChordAnchor, pageY?: number) => void;
+  /** Chords mode: this chord's pill is drawn selected (dark, with a pink ring). */
+  selectedChordId?: string;
+  /** Chords mode: a pink highlight behind the letter at this offset (the picker's target). */
+  targetOffset?: number;
 }
 
 const PILL_HEIGHT = 21;
@@ -45,7 +45,7 @@ const PILL_GAP = 3;
  * `Text`, now visible, so nothing reflows; it measures every letter boundary,
  * and a tap is turned into an offset from them (`offsetAtPoint`).
  */
-export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChord, showMirror, onPlaced }: Props) {
+export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChord, selectedChordId, targetOffset }: Props) {
   // Each measurement keeps the text it was taken for; a stale one is ignored.
   const [layout, setLayout] = useState<{ text: string; lines: TextLine[] } | null>(null);
   const [rowWidths, setRowWidths] = useState<{ rows: string; widths: number[] } | null>(null);
@@ -60,9 +60,7 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
   if (placed && placedKey !== null && placedKey !== last?.key) setLast({ key: placedKey, spots: placed });
   // Never an old pill for a chord that is gone, and none at all once the line has no layout.
   const spots = placed ?? (lines ? (last?.spots ?? []).filter((p) => chords.some((c) => c.id === p.id)) : []);
-  useEffect(() => {
-    if (placedKey !== null) onPlaced?.();
-  }, [placedKey, onPlaced]);
+  const box = mode === 'chords' && targetOffset !== undefined && lines && xs ? letterBox(text, lines, xs, targetOffset) : null;
 
   const { ref: mirrorRef, onTextLayout: onMirrorLayout } = useTextLines((next) => setLayout({ text, lines: next }), `${mode}\u0000${text}`);
   const { ref: measurerRef, onTextLayout: onMeasurerLayout } = useTextLines(
@@ -73,18 +71,21 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
   const onPressLine = (e: GestureResponderEvent) => {
     if (!lines || !xs || !onTapOffset) return;
     // iOS and Android give locationX/Y in the Text's box; react-native-web passes the DOM click, which has offsetX/Y.
-    const ne = e.nativeEvent as { locationX?: number; locationY?: number; offsetX?: number; offsetY?: number };
+    const ne = e.nativeEvent as { locationX?: number; locationY?: number; offsetX?: number; offsetY?: number; pageY?: number };
     const x = ne.locationX ?? ne.offsetX;
     const y = ne.locationY ?? ne.offsetY;
-    if (x === undefined || y === undefined) return;
+    // An activation with no point (a screen reader's double-tap on Android) adds a chord at the end of the line.
+    if (x === undefined || y === undefined) return onTapOffset(text.length);
     const at = offsetAtPoint(text, lines, xs, x, y - LYRIC_PAD_TOP);
-    if (at !== null) onTapOffset(at);
+    if (at !== null) onTapOffset(at, ne.pageY);
   };
 
   const chordsMode = mode === 'chords';
   return (
     <View style={styles.wrap}>
       {chordsMode ? null : children}
+      {/* Behind the letters: the text is transparent over it. */}
+      {box ? <View style={[styles.target, { ...box, top: box.top + LYRIC_PAD_TOP }]} pointerEvents="none" /> : null}
       <Text
         ref={mirrorRef as never}
         onTextLayout={onMirrorLayout}
@@ -97,7 +98,7 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
         onPress={chordsMode ? onPressLine : undefined}
         suppressHighlighting
         testID={chordsMode ? 'chord-line' : 'lyric-mirror'}
-        style={[lyricText, chordsMode ? styles.shown : [styles.over, showMirror ? styles.tinted : styles.clear]]}
+        style={[lyricText, chordsMode ? styles.shown : [styles.over, styles.clear]]}
       >
         {text}
       </Text>
@@ -117,7 +118,7 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
           const chord = chords.find((c) => c.id === s.id);
           const place = { left: s.x - 3, top: s.baseline - s.capHeight - PILL_GAP - PILL_HEIGHT };
           return chordsMode && chord && onTapChord ? (
-            <Pressable key={s.id} style={[styles.pill, styles.pillBold, place]} onPress={() => onTapChord(chord)} accessibilityRole="button" accessibilityLabel={`Chord ${s.symbol}, tap to edit`} testID="chord-pill">
+            <Pressable key={s.id} style={[styles.pill, styles.pillBold, s.id === selectedChordId && styles.pillSelected, place]} onPress={(e) => onTapChord(chord, e.nativeEvent.pageY)} accessibilityRole="button" accessibilityLabel={`Chord ${s.symbol}, tap to edit`} testID="chord-pill">
               <Text style={[styles.pillText, styles.pillTextBold]}>{s.symbol}</Text>
             </Pressable>
           ) : (
@@ -138,13 +139,14 @@ const styles = StyleSheet.create({
   wrap: { position: 'relative', width: '100%' },
   over: { ...StyleSheet.absoluteFill, pointerEvents: 'none' } as TextStyle,
   clear: { color: 'transparent' },
-  tinted: { color: 'rgba(230, 0, 60, 0.55)' },
   shown: { width: '100%', minHeight: LYRIC_MIN_HEIGHT, color: color.ink },
   measurer: hidden,
   pills: { position: 'absolute', top: LYRIC_PAD_TOP, left: 0, right: 0, height: 0, overflow: 'visible' },
   pill: { position: 'absolute', height: PILL_HEIGHT, paddingHorizontal: 7, borderRadius: 999, justifyContent: 'center' },
   pillSoft: { backgroundColor: '#FFE0EB' },
   pillBold: { backgroundColor: color.pink, shadowColor: color.pinkDeep, shadowOpacity: 1, shadowRadius: 0, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  pillSelected: { backgroundColor: color.ink, boxShadow: `0 0 0 3px ${color.undo}` },
+  target: { position: 'absolute', backgroundColor: color.target, borderRadius: 6 },
   pillText: { fontSize: 13, lineHeight: 15, fontWeight: '800' },
   pillTextSoft: { color: '#A3104A' },
   pillTextBold: { color: '#fff' },

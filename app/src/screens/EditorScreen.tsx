@@ -1,14 +1,23 @@
 import { touch } from '@verses-and-vinyl/domain';
 import type { SectionKind, Song } from '@verses-and-vinyl/domain';
-import { useLayoutEffect, useRef, useState } from 'react';
+import type { ElementRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TextStyle } from 'react-native';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ChordEditSheet } from '../editor/ChordEditSheet';
+import { ChordLine } from '../editor/ChordLine';
+import type { ChordMode } from '../editor/ChordLine';
+import { ChordPicker } from '../editor/ChordPicker';
+import { ModeSwitch } from '../editor/ModeSwitch';
 import { SongDetails } from '../editor/SongDetails';
 import { LineField } from '../editor/LineField';
 import type { LineFieldHandle } from '../editor/LineField';
 import { backspace, enter, typeText, withEditableLines } from '../editor/lineEdit';
 import type { LineEdit } from '../editor/lineEdit';
+import { canNudge, findSelected, letterContext, nudgeSelected, placeFromPicker, removeSelected, scrollForTap, tapLetter, undoRemoval, usedChords } from '../editor/chordMode';
+import type { PickerState, RemovedChord, SelectedChord } from '../editor/chordMode';
 import type { SaveStatus } from '../library/autosave';
+import { Toast } from '../ui/Toast';
 import { COLUMN, color } from '../ui/theme';
 
 interface Props {
@@ -20,6 +29,18 @@ interface Props {
 }
 
 const now = () => Date.now();
+
+/** Prototype `flash`: a message lingers 2.4 s, with an Undo 4.5 s. */
+const TOAST_MS = 2400;
+const TOAST_UNDO_MS = 4500;
+/** Where the toast sits so it clears the edit sheet, or the hint bar. */
+const TOAST_ABOVE_SHEET = 168;
+const TOAST_ABOVE_HINT = 84;
+
+interface ChordToast {
+  text: string;
+  removed?: RemovedChord;
+}
 
 const SAVE_TEXT: Record<SaveStatus, string> = {
   saving: 'Saving…',
@@ -51,6 +72,73 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     setSong(stamped);
     onChange(stamped);
   };
+  const [mode, setMode] = useState<ChordMode>('lyrics');
+  const [picker, setPicker] = useState<PickerState | null>(null);
+  const [selected, setSelected] = useState<SelectedChord | null>(null);
+  const [toast, setToast] = useState<ChordToast | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
+  const flash = (next: ChordToast) => {
+    clearTimeout(toastTimer.current);
+    setToast(next);
+    toastTimer.current = setTimeout(() => setToast(null), next.removed ? TOAST_UNDO_MS : TOAST_MS);
+  };
+  const hideToast = () => {
+    clearTimeout(toastTimer.current);
+    setToast(null);
+  };
+  const changeMode = (next: ChordMode) => {
+    if (next === mode) return;
+    Keyboard.dismiss();
+    setPicker(null);
+    setSelected(null);
+    hideToast();
+    setMode(next);
+  };
+  // Every Chords-mode edit goes through here: the song only changes if the rule changed it.
+  const edit = (next: Song) => {
+    if (next !== latest.current) commit(next);
+  };
+  // Where the song is scrolled, and where its top is on screen, so a tap can bring its letter up clear of the sheets.
+  const doc = useRef<ElementRef<typeof ScrollView>>(null);
+  const docTop = useRef(0);
+  const docScroll = useRef(0);
+  const tapOffset = (sectionId: string, lineId: string, offset: number, pageY?: number) => {
+    const focus = tapLetter(latest.current, { sectionId, lineId }, offset);
+    setPicker('picker' in focus ? focus.picker : null);
+    setSelected('selected' in focus ? focus.selected : null);
+    if (pageY !== undefined) doc.current?.scrollTo({ y: scrollForTap(docScroll.current, pageY, docTop.current), animated: true });
+  };
+  const place = (symbol: string) => {
+    const placed = picker && placeFromPicker(latest.current, picker, symbol);
+    if (placed) edit(placed.song);
+    setPicker(null);
+  };
+  const nudge = (dir: -1 | 1) => {
+    const result = selected && nudgeSelected(latest.current, selected, dir);
+    if (!result) return;
+    if ('song' in result) edit(result.song);
+    else flash({ text: result.message });
+  };
+  const swap = () => {
+    const found = selected && findSelected(latest.current, selected);
+    if (!selected || !found) return;
+    setPicker({ sectionId: selected.sectionId, lineId: selected.lineId, offset: found.chord.offset, replace: selected.chordId });
+    setSelected(null);
+  };
+  const remove = () => {
+    const result = selected && removeSelected(latest.current, selected);
+    if (!result) return;
+    edit(result.song);
+    setSelected(null);
+    flash({ text: 'Chord removed. Undo brings it back.', removed: result.removed });
+  };
+  const undoRemove = () => {
+    const result = toast?.removed ? undoRemoval(latest.current, toast.removed) : null;
+    if (result && 'message' in result) return flash({ text: result.message });
+    if (result) edit(result.song);
+    hideToast();
+  };
   const handles = useRef(new Map<string, LineFieldHandle>());
   const pending = useRef<{ key: string; at: number } | null>(null);
   const apply = ({ song: next, caret }: LineEdit, occId: string) => {
@@ -70,6 +158,9 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     const first = occ && song.sections[occ.sectionId]?.lines[0];
     if (occ && first) handles.current.get(`${occ.id}:${first.id}`)?.focusAt(0);
   };
+  const selectedView = selected ? findSelected(song, selected) : null;
+  const nudgeable = selectedView ? canNudge(selectedView.line, selectedView.chord) : { left: false, right: false };
+  const pickerLine = picker ? song.sections[picker.sectionId]?.lines.find((l) => l.id === picker.lineId) : undefined;
   const isNew = !initial.title && Object.values(initial.sections).every((s) => s.lines.every((l) => !l.text));
 
   return (
@@ -113,9 +204,18 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
             }}
           />
           <Text style={styles.save}>✦ {SAVE_TEXT[status]}</Text>
+          <ModeSwitch mode={mode} onChange={changeMode} />
         </View>
       </View>
-      <ScrollView style={styles.doc} contentContainerStyle={[styles.column, styles.docInner]} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        ref={doc}
+        style={styles.doc}
+        contentContainerStyle={[styles.column, styles.docInner, mode === 'chords' && styles.docChords]}
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={32}
+        onScroll={(e) => (docScroll.current = e.nativeEvent.contentOffset.y)}
+        onLayout={() => doc.current?.measure?.((_x, _y, _w, _h, _px, py) => (docTop.current = py))}
+      >
         {song.arrangement.map((occ) => {
           const section = song.sections[occ.sectionId];
           if (!section) return null;
@@ -128,20 +228,36 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
               <View style={styles.card}>
                 {section.lines.map((line) => {
                   const key = `${occ.id}:${line.id}`;
+                  const here = (p: { sectionId: string; lineId: string } | null) => p?.sectionId === section.id && p.lineId === line.id;
+                  if (mode === 'chords') {
+                    return (
+                      <ChordLine
+                        key={line.id}
+                        mode="chords"
+                        text={line.text}
+                        chords={line.chords}
+                        selectedChordId={here(selected) ? selected?.chordId : undefined}
+                        targetOffset={here(picker) ? picker?.offset : undefined}
+                        onTapOffset={(offset, pageY) => tapOffset(section.id, line.id, offset, pageY)}
+                        onTapChord={(chord, pageY) => tapOffset(section.id, line.id, chord.offset, pageY)}
+                      />
+                    );
+                  }
                   return (
-                    <LineField
-                      key={line.id}
-                      text={line.text}
-                      handleRef={(h) => (h ? handles.current.set(key, h) : handles.current.delete(key))}
-                      onChangeText={(text) => apply(typeText(latest.current, section.id, line.id, text), occ.id)}
-                      onEnter={(at) => apply(enter(latest.current, section.id, line.id, at), occ.id)}
-                      onBackspace={(selection) => {
-                        const edit = backspace(latest.current, section.id, line.id, selection);
-                        if (!edit) return false;
-                        apply(edit, occ.id);
-                        return true;
-                      }}
-                    />
+                    <ChordLine key={line.id} mode="lyrics" text={line.text} chords={line.chords}>
+                      <LineField
+                        text={line.text}
+                        handleRef={(h) => (h ? handles.current.set(key, h) : handles.current.delete(key))}
+                        onChangeText={(text) => apply(typeText(latest.current, section.id, line.id, text), occ.id)}
+                        onEnter={(at) => apply(enter(latest.current, section.id, line.id, at), occ.id)}
+                        onBackspace={(selection) => {
+                          const edited = backspace(latest.current, section.id, line.id, selection);
+                          if (!edited) return false;
+                          apply(edited, occ.id);
+                          return true;
+                        }}
+                      />
+                    </ChordLine>
                   );
                 })}
               </View>
@@ -149,6 +265,38 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
           );
         })}
       </ScrollView>
+      {mode === 'chords' && !picker && !selected ? (
+        <View style={styles.hintWrap} pointerEvents="none">
+          <View style={styles.hint} testID="chord-hint">
+            <Text style={styles.spark}>✦</Text>
+            <Text style={styles.hintText}>Tap any letter to drop a chord. Tap a chord to slide or swap it.</Text>
+          </View>
+        </View>
+      ) : null}
+      {mode === 'chords' && selectedView ? (
+        <ChordEditSheet
+          symbol={selectedView.chord.symbol}
+          context={letterContext(selectedView.line.text, selectedView.chord.offset)}
+          canLeft={nudgeable.left}
+          canRight={nudgeable.right}
+          onNudge={nudge}
+          onSwap={swap}
+          onDelete={remove}
+          onClose={() => setSelected(null)}
+        />
+      ) : null}
+      {picker && pickerLine ? (
+        <ChordPicker
+          key={`${picker.sectionId}:${picker.lineId}:${picker.offset}:${picker.replace ?? ''}`}
+          swapping={picker.replace !== undefined}
+          context={letterContext(pickerLine.text, picker.offset)}
+          used={usedChords(song)}
+          songKey={song.key}
+          onPlace={place}
+          onClose={() => setPicker(null)}
+        />
+      ) : null}
+      {toast ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={selectedView ? TOAST_ABOVE_SHEET : mode === 'chords' && !picker ? TOAST_ABOVE_HINT : undefined} /> : null}
     </KeyboardAvoidingView>
   );
 }
@@ -169,8 +317,14 @@ const styles = StyleSheet.create({
   crumb: { fontSize: 12, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: color.muted },
   title: { ...noOutline, fontSize: 32, lineHeight: 38, fontWeight: '800', color: color.ink, padding: 0 },
   save: { marginTop: 8, fontSize: 12, color: color.muted },
+  hintWrap: { position: 'absolute', left: 12, right: 12, bottom: 14, alignItems: 'center' },
+  hint: { flexDirection: 'row', alignItems: 'center', gap: 12, width: '100%', maxWidth: COLUMN, backgroundColor: color.ink, borderRadius: 22, paddingVertical: 13, paddingHorizontal: 16 },
+  spark: { fontSize: 22, color: color.sparkle },
+  hintText: { flex: 1, fontSize: 14, lineHeight: 19, color: '#fff' },
   doc: { flex: 1 },
   docInner: { paddingTop: 18, paddingHorizontal: 16, paddingBottom: 160 },
+  /** Room under the last line so a tap near the end can scroll it up above the picker. */
+  docChords: { paddingBottom: 560 },
   sec: { marginBottom: 24 },
   sechd: { flexDirection: 'row', marginBottom: 8, marginLeft: 2, minHeight: 36, alignItems: 'center' },
   stag: { fontSize: 14, fontWeight: '800', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, overflow: 'hidden', transform: [{ rotate: '-2deg' }] },

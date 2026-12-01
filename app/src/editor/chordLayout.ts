@@ -215,3 +215,37 @@ export function cells(text: string): Cell[] {
   }
   return out;
 }
+
+/** The highlight behind a letter: a box in the line's own box (like `ChordSpot`). */
+export interface LetterBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** Narrowest highlight: a space at a wrap measures nothing, and the end of the line has no letter. */
+export const MIN_LETTER_WIDTH = 8;
+
+/**
+ * Where the pink highlight goes for the letter at `offset` (the prototype's
+ * `.ch.tgt`): from the letter's measured x to the next tappable letter on the
+ * same visual line, or to the end of that line. The end of the text gets a
+ * minimum-width box after the last letter. `null` while the letter has not
+ * been measured.
+ */
+export function letterBox(text: string, lines: readonly TextLine[], xs: ReadonlyMap<number, number>, offset: number): LetterBox | null {
+  if (!lines.length) return null;
+  const at = clampOffset(text, offset);
+  const left = xs.get(at);
+  if (left === undefined) return null;
+  const starts = lineStarts(text, lines);
+  const index = lineIndexAt(starts, at);
+  const line = lines[index]!;
+  const lineEnd = index === lines.length - 1 ? text.length : starts[index + 1]!;
+  const next = tapStops(text).find((o) => o > at);
+  const nextX = next !== undefined && next < lineEnd ? xs.get(next) : undefined;
+  const x = line.x + left;
+  const right = nextX !== undefined ? line.x + nextX : line.x + line.width;
+  return { left: x, top: line.y, width: Math.max(MIN_LETTER_WIDTH, right - x), height: line.height };
+}

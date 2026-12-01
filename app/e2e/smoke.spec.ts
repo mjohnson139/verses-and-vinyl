@@ -179,3 +179,200 @@ test('key and tempo show under the title and survive a reload', async ({ page })
   await expect(page.getByTestId('bpm-tag')).toHaveCount(0);
   await expect(page.getByTestId('details-open')).toBeVisible();
 });
+
+test.describe('chords', () => {
+  const LINE = 'Paper planets on my ceiling';
+  const pills = (page: Page) => page.getByTestId('chord-pill');
+  const chip = (page: Page, symbol: string) =>
+    page.getByTestId('chord-chip').filter({ hasText: new RegExp(`^${symbol}$`) });
+  const pillX = async (pill: Locator) => (await pill.boundingBox())!.x;
+
+  async function newSong(page: Page, lyrics = LINE) {
+    await page.getByTestId('new-song').click();
+    await expect(page.getByTestId('editor')).toBeVisible();
+    await page.getByTestId('lyric-line').first().fill(lyrics);
+  }
+
+  /** Taps the letter at `offset` in the first chord line, where the browser drew it. */
+  async function tapLetter(page: Page, offset: number) {
+    const line = page.getByTestId('chord-line').first();
+    const at = await line.evaluate((el, n) => {
+      const text = el.firstChild as Text;
+      const range = document.createRange();
+      range.setStart(text, n);
+      range.setEnd(text, n + 1);
+      const r = range.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2 };
+    }, offset);
+    await line.click({ position: at });
+  }
+
+  async function placeAt(page: Page, offset: number, symbol: string) {
+    await tapLetter(page, offset);
+    await chip(page, symbol).first().click();
+    await expect(page.getByTestId('chord-picker')).toHaveCount(0);
+  }
+
+  async function chordsMode(page: Page) {
+    await page.getByTestId('mode-chords').click();
+    await expect(page.getByTestId('chord-line').first()).toBeVisible();
+  }
+
+  test('place a chord on a letter', async ({ page }) => {
+    await newSong(page);
+    await chordsMode(page);
+    await expect(page.getByTestId('chord-hint')).toBeVisible();
+    await tapLetter(page, 0);
+    await expect(page.getByTestId('chord-picker')).toContainText('Common chords');
+    await chip(page, 'G').first().click();
+    await expect(pills(page)).toHaveCount(1);
+    await expect(pills(page)).toHaveText('G');
+    await expect(page.getByTestId('chord-picker')).toHaveCount(0);
+  });
+
+  test('the picker offers the key\'s chords', async ({ page }) => {
+    await newSong(page);
+    await page.getByTestId('details-open').click();
+    await page.getByTestId('key-option-A minor').click();
+    await page.getByTestId('details-done').click();
+    await chordsMode(page);
+    await tapLetter(page, 0);
+    const picker = page.getByTestId('chord-picker');
+    await expect(picker).toContainText('Key of A minor');
+    for (const symbol of ['Am', 'Bdim', 'C']) await expect(chip(page, symbol).first()).toBeVisible();
+  });
+
+  test('build your own chord', async ({ page }) => {
+    await newSong(page);
+    await chordsMode(page);
+    await tapLetter(page, 0);
+    await page.getByTestId('picker-root').filter({ hasText: /^D$/ }).click();
+    await page.getByTestId('picker-quality').filter({ hasText: /^sus4$/ }).click();
+    await expect(page.getByTestId('picker-place')).toHaveText('Place Dsus4');
+    await page.getByTestId('picker-place').click();
+    await expect(pills(page)).toHaveText('Dsus4');
+  });
+
+  test('nudge a chord along the line', async ({ page }) => {
+    await newSong(page);
+    await chordsMode(page);
+    await placeAt(page, 0, 'G');
+    await pills(page).click();
+    await expect(page.getByTestId('chord-edit')).toBeVisible();
+    await expect(page.getByTestId('nudge-left')).toBeDisabled();
+    const x0 = await pillX(pills(page));
+    await page.getByTestId('nudge-right').click();
+    await page.getByTestId('nudge-right').click();
+    await expect.poll(() => pillX(pills(page))).toBeGreaterThan(x0 + 4);
+    await page.getByTestId('nudge-left').click();
+    await page.getByTestId('nudge-left').click();
+    await expect.poll(() => pillX(pills(page))).toBeCloseTo(x0, 0);
+    await expect(page.getByTestId('nudge-left')).toBeDisabled();
+
+    // A letter that already has a chord is not free.
+    await page.getByTestId('chord-edit').getByLabel('Done editing chord').click();
+    await placeAt(page, 3, 'C');
+    await expect(pills(page)).toHaveCount(2);
+    await pills(page).first().click({ position: { x: 3, y: 10 } });
+    for (let i = 0; i < 3; i++) await page.getByTestId('nudge-right').click();
+    await expect(page.getByTestId('toast')).toContainText('Another chord is already there');
+    await expect(pills(page)).toHaveCount(2);
+  });
+
+  test('swap a chord', async ({ page }) => {
+    await newSong(page);
+    await chordsMode(page);
+    await placeAt(page, 6, 'G');
+    const x0 = await pillX(pills(page));
+    await pills(page).click();
+    await page.getByTestId('chord-swap').click();
+    await expect(page.getByTestId('chord-picker')).toContainText('Swap chord');
+    await chip(page, 'C').first().click();
+    await expect(pills(page)).toHaveCount(1);
+    await expect(pills(page)).toHaveText('C');
+    expect(Math.abs((await pillX(pills(page))) - x0)).toBeLessThanOrEqual(2);
+  });
+
+  test('remove a chord and bring it back with Undo', async ({ page }) => {
+    await newSong(page);
+    await chordsMode(page);
+    await placeAt(page, 6, 'G');
+    const x0 = await pillX(pills(page));
+    await pills(page).click();
+    await page.getByTestId('chord-delete').click();
+    await expect(page.getByTestId('toast')).toContainText('Chord removed. Undo brings it back.');
+    await expect(pills(page)).toHaveCount(0);
+    await page.getByTestId('toast-undo').click();
+    await expect(pills(page)).toHaveCount(1);
+    await expect(pills(page)).toHaveText('G');
+    expect(Math.abs((await pillX(pills(page))) - x0)).toBeLessThanOrEqual(2);
+  });
+
+  test('typing before a chord keeps it on its letter, and it survives a reload', async ({ page }) => {
+    await newSong(page);
+    await page.getByTestId('song-title').fill('Planets');
+    await chordsMode(page);
+    await placeAt(page, 6, 'G'); // the "p" of "planets"
+    await page.getByTestId('mode-lyrics').click();
+    await expect(page.getByTestId('lyric-line')).toBeVisible();
+    await expect(pills(page)).toHaveCount(1);
+
+    const field = page.getByTestId('lyric-line').first();
+    await field.click();
+    await page.keyboard.press('Home');
+    await page.keyboard.type('Big ');
+    await expect(field).toHaveValue('Big ' + LINE);
+    // Where the browser draws the "p" of "planets" now (the mirror has the same text and wrap).
+    const letterX = () =>
+      page.getByTestId('lyric-mirror').first().evaluate((el, n) => {
+        const text = el.firstChild as Text;
+        const range = document.createRange();
+        range.setStart(text, n);
+        range.setEnd(text, n + 1);
+        return range.getBoundingClientRect().left;
+      }, 10);
+    await expect.poll(async () => Math.abs((await pillX(pills(page))) + 3 - (await letterX()))).toBeLessThanOrEqual(2);
+
+    await page.getByTestId('back').click();
+    await expect(page.getByTestId('library')).toBeVisible();
+    await page.reload();
+    await page.getByTestId('song-row').click();
+    await chordsMode(page);
+    await expect(pills(page)).toHaveText('G');
+    await pills(page).click();
+    await expect(page.getByTestId('chord-edit')).toContainText('on planets');
+  });
+
+  test('a wrapped line takes a chord on the first letter of its second row', async ({ page }) => {
+    await newSong(
+      page,
+      'Walking down the quiet river road at dawn I carry every little word I never said',
+    );
+    await chordsMode(page);
+    const line = page.getByTestId('chord-line').first();
+    // The first word of the second visual line, found from where the browser drew each letter.
+    const word = await line.evaluate((el) => {
+      const text = el.firstChild as Text;
+      const range = document.createRange();
+      const top = (i: number) => {
+        range.setStart(text, i);
+        range.setEnd(text, i + 1);
+        return range.getBoundingClientRect().top;
+      };
+      const first = top(0);
+      let i = 0;
+      while (i < text.length && top(i) - first < 10) i++;
+      const end = text.data.indexOf(' ', i);
+      return text.data.slice(i, end === -1 ? undefined : end);
+    });
+    expect(word.length).toBeGreaterThan(0);
+    // 4px padding, then one 60px row, then the middle of the second.
+    await line.click({ position: { x: 1, y: 4 + 60 + 30 } });
+    await page.getByTestId('picker-root').filter({ hasText: /^E$/ }).click();
+    await page.getByTestId('picker-place').click();
+    await expect(pills(page)).toHaveText('E');
+    await pills(page).click();
+    await expect(page.getByTestId('chord-edit')).toContainText(`on ${word}`);
+  });
+});
