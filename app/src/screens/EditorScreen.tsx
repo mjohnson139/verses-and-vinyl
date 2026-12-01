@@ -1,8 +1,12 @@
-import { sectionText, setSectionText, touch } from '@verses-and-vinyl/domain';
+import { touch } from '@verses-and-vinyl/domain';
 import type { SectionKind, Song } from '@verses-and-vinyl/domain';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { TextStyle } from 'react-native';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { LineField } from '../editor/LineField';
+import type { LineFieldHandle } from '../editor/LineField';
+import { backspace, enter, typeText, withEditableLines } from '../editor/lineEdit';
+import type { LineEdit } from '../editor/lineEdit';
 import type { SaveStatus } from '../library/autosave';
 import { COLUMN, color } from '../ui/theme';
 
@@ -13,6 +17,8 @@ interface Props {
   onChange: (song: Song) => void;
   onBack: (song: Song) => void;
 }
+
+const now = () => Date.now();
 
 const SAVE_TEXT: Record<SaveStatus, string> = {
   saving: 'Saving…',
@@ -30,15 +36,38 @@ const TAG: Record<SectionKind, [string, string]> = {
 };
 
 /**
- * The plain Phase 1 editor: the title, then one wrapping text field per
- * section in play order. The real line-by-line editor with chords is Phase 2.
+ * The song editor: the title, then each section in play order with one
+ * wrapping text field per lyric line. Enter, Backspace and paste are decided
+ * by `editor/lineEdit`; this screen applies the result and moves focus.
  */
 export function EditorScreen({ initial, status, onChange, onBack }: Props) {
-  const [song, setSong] = useState(initial);
+  const [song, setSong] = useState(() => withEditableLines(initial));
+  // The latest song, so two quick keys never edit a stale copy.
+  const latest = useRef(song);
   const commit = (next: Song) => {
-    const stamped = touch(next, Date.now());
+    const stamped = touch(next, now());
+    latest.current = stamped;
     setSong(stamped);
     onChange(stamped);
+  };
+  const handles = useRef(new Map<string, LineFieldHandle>());
+  const pending = useRef<{ key: string; at: number } | null>(null);
+  const apply = ({ song: next, caret }: LineEdit, occId: string) => {
+    commit(next);
+    if (caret) pending.current = { key: `${occId}:${caret.lineId}`, at: caret.at };
+  };
+  // Focus stays in the occurrence the key was pressed in.
+  useLayoutEffect(() => {
+    const p = pending.current;
+    if (!p) return;
+    // Cleared either way: a caret for a line that didn't mount must not steal focus later.
+    pending.current = null;
+    handles.current.get(p.key)?.focusAt(p.at);
+  });
+  const focusFirstLine = () => {
+    const occ = song.arrangement[0];
+    const first = occ && song.sections[occ.sectionId]?.lines[0];
+    if (occ && first) handles.current.get(`${occ.id}:${first.id}`)?.focusAt(0);
   };
   const isNew = !initial.title && Object.values(initial.sections).every((s) => s.lines.every((l) => !l.text));
 
@@ -56,13 +85,15 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
             testID="song-title"
             style={styles.title}
             value={song.title}
-            onChangeText={(title) => commit({ ...song, title })}
+            onChangeText={(title) => commit({ ...latest.current, title })}
             placeholder="Name your song"
             placeholderTextColor={color.faint}
             accessibilityLabel="Song title"
             autoComplete="off"
             autoFocus={isNew}
             returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={focusFirstLine}
           />
           <Text style={styles.save}>✦ {SAVE_TEXT[status]}</Text>
         </View>
@@ -78,19 +109,24 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
                 <Text style={[styles.stag, { backgroundColor: bg, color: ink }]}>{section.name}</Text>
               </View>
               <View style={styles.card}>
-                <TextInput
-                  testID="section-text"
-                  style={styles.lyrics}
-                  value={sectionText(section)}
-                  onChangeText={(text) => commit(setSectionText(song, section.id, text))}
-                  placeholder="write a line…"
-                  placeholderTextColor={color.faint}
-                  accessibilityLabel={`${section.name} lyrics`}
-                  multiline
-                  scrollEnabled={false}
-                  autoCapitalize="sentences"
-                  textAlignVertical="top"
-                />
+                {section.lines.map((line) => {
+                  const key = `${occ.id}:${line.id}`;
+                  return (
+                    <LineField
+                      key={line.id}
+                      text={line.text}
+                      handleRef={(h) => (h ? handles.current.set(key, h) : handles.current.delete(key))}
+                      onChangeText={(text) => apply(typeText(latest.current, section.id, line.id, text), occ.id)}
+                      onEnter={(at) => apply(enter(latest.current, section.id, line.id, at), occ.id)}
+                      onBackspace={(selection) => {
+                        const edit = backspace(latest.current, section.id, line.id, selection);
+                        if (!edit) return false;
+                        apply(edit, occ.id);
+                        return true;
+                      }}
+                    />
+                  );
+                })}
               </View>
             </View>
           );
@@ -100,7 +136,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   );
 }
 
-/** The web build (tests only) would draw the browser's focus ring around the fields. */
+/** The web build (tests only) would draw the browser's focus ring around the title. */
 const noOutline = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as TextStyle;
 
 const styles = StyleSheet.create({
@@ -133,5 +169,4 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 5 },
     elevation: 2,
   },
-  lyrics: { ...noOutline, minHeight: 120, fontSize: 17, lineHeight: 30, fontWeight: '500', color: color.ink, padding: 0 },
 });
