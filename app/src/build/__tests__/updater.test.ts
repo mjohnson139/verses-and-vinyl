@@ -93,11 +93,57 @@ describe('updater', () => {
   });
 });
 
+describe('offering an update', () => {
+  it('offers a downloaded update until it is dismissed', async () => {
+    const u = createUpdater(port(), () => 0);
+    expect(u.shouldOffer()).toBe(false);
+    await u.onForeground();
+    expect(u.shouldOffer()).toBe(true);
+    u.dismiss();
+    expect(u.shouldOffer()).toBe(false);
+  });
+
+  it('a dismissed update is not offered again on foreground, only when asked', async () => {
+    let t = 0;
+    const p = port();
+    const u = createUpdater(p, () => t);
+    await u.onForeground();
+    u.dismiss();
+    t = 60_000;
+    expect(await u.onForeground()).toBe('ready');
+    expect(u.shouldOffer()).toBe(false);
+    expect(await u.checkNow()).toBe('ready');
+    expect(u.shouldOffer()).toBe(true);
+    expect(p.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('never reloads unless asked to apply', async () => {
+    const p = port();
+    const u = createUpdater(p, () => 0);
+    await u.onForeground();
+    await u.checkNow();
+    expect(p.reload).not.toHaveBeenCalled();
+  });
+
+  it('stops offering once applying', async () => {
+    let finish = () => {};
+    const p = port({ reload: vi.fn(() => new Promise<void>((r) => (finish = r))) });
+    const u = createUpdater(p, () => 0);
+    await u.onForeground();
+    const applied = u.applyIfReady(async () => {});
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(u.shouldOffer()).toBe(false);
+    finish();
+    expect(await applied).toBe(true);
+  });
+});
+
 describe('checkMessage', () => {
   it('says what a long-press found', async () => {
     const { checkMessage } = await import('../updater');
     expect(checkMessage('none')).toBe('Up to date');
-    expect(checkMessage('ready')).toBe('Updating…');
+    expect(checkMessage('ready')).toBe('A new version is ready');
     expect(checkMessage('off')).toBe('Updates are off in this build');
     expect(checkMessage('error')).toBe("Couldn't check for an update");
     expect(checkMessage('busy')).toBe('Checking for an update…');

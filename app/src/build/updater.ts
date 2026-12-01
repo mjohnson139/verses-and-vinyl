@@ -2,9 +2,11 @@
  * Over-the-air updates while the app runs (preview builds only; production
  * has updates off, docs/decisions.md 2026-12-01). expo-updates already checks
  * on a cold start; this also checks whenever the app comes back to the
- * foreground, downloads in the background, and reloads only at a safe moment:
- * on My Songs, never in the middle of writing. A long-press on the footer line
- * asks for a check at once.
+ * foreground and downloads in the background. A ready update is offered on My
+ * Songs (a toast: Update, or dismiss); it never interrupts writing. Dismissed,
+ * it isn't offered again this session, and expo-updates runs it on the next
+ * cold start anyway. A long-press on the footer line checks at once and offers
+ * it again.
  *
  * Pure: the expo-updates calls come in as a port, so the rules are tested in
  * node (`__tests__/updater.test.ts`); `updatesPort.ts` is the real port.
@@ -28,7 +30,11 @@ export interface Updater {
   onForeground(): Promise<CheckResult>;
   /** Check now, ignoring the interval (the hidden long-press). */
   checkNow(): Promise<CheckResult>;
-  /** A safe moment (on My Songs): reload if an update is downloaded. `beforeReload` saves first. */
+  /** Whether to offer the update now: downloaded, not dismissed, not already being applied. */
+  shouldOffer(): boolean;
+  /** The songwriter dismissed the offer: don't offer it again until they ask (`checkNow`). */
+  dismiss(): void;
+  /** The songwriter chose Update: reload if downloaded. `beforeReload` saves first and may refuse by throwing. */
   applyIfReady(beforeReload: () => Promise<void>): Promise<boolean>;
 }
 
@@ -37,6 +43,7 @@ export function createUpdater(port: UpdatesPort, now: () => number, minIntervalM
   let running: Promise<CheckResult> | null = null;
   let lastCheck = -Infinity;
   let applying = false;
+  let dismissed = false;
 
   const run = (): Promise<CheckResult> => {
     if (!port.enabled) return Promise.resolve('off');
@@ -62,7 +69,14 @@ export function createUpdater(port: UpdatesPort, now: () => number, minIntervalM
       if (port.enabled && !ready && !running && now() - lastCheck < minIntervalMs) return Promise.resolve('busy');
       return run();
     },
-    checkNow: run,
+    checkNow() {
+      dismissed = false;
+      return run();
+    },
+    shouldOffer: () => ready && !dismissed && !applying,
+    dismiss() {
+      dismissed = true;
+    },
     async applyIfReady(beforeReload) {
       if (!ready || applying) return false;
       applying = true;
@@ -88,7 +102,7 @@ export function checkMessage(result: CheckResult): string {
     case 'none':
       return 'Up to date';
     case 'ready':
-      return 'Updating…';
+      return 'A new version is ready';
     case 'error':
       return "Couldn't check for an update";
   }

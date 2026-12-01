@@ -66,34 +66,44 @@ export default function App() {
   }, []);
 
   // Over-the-air updates (preview builds only): download in the background, run them only on My Songs.
-  // A reload restarts the app, so it waits for a moment with no song open, opening or closing, and
-  // for every word on disk; checked again after saving, since the songwriter can act meanwhile.
+  // A downloaded update is offered on My Songs (Update, or ✕), never in the editor. Update restarts
+  // the app, so it waits for a moment with no song open, opening or closing, and for every word on
+  // disk; checked again after saving, since the songwriter can act meanwhile.
   const updater = useMemo(() => createUpdater(realUpdatesPort(), Date.now), []);
   const opening = useRef(false);
-  const applyUpdate = useCallback(() => {
+  const [offerUpdate, setOfferUpdate] = useState(false);
+  const refreshOffer = useCallback(() => setOfferUpdate(updater.shouldOffer()), [updater]);
+  const onUpdateNow = useCallback(() => {
     const safe = () => !editing.current && !leaving.current && !opening.current;
     if (!safe()) return;
-    void updater.applyIfReady(async () => {
-      await autosave.flushAll();
-      if (autosave.hasUnsaved() || !safe()) throw new Error('not a safe moment to reload');
-    });
-  }, [updater, autosave]);
+    void updater
+      .applyIfReady(async () => {
+        await autosave.flushAll();
+        if (autosave.hasUnsaved() || !safe()) throw new Error('not a safe moment to reload');
+      })
+      .then(refreshOffer);
+    setOfferUpdate(false);
+  }, [updater, autosave, refreshOffer]);
+  const onUpdateLater = useCallback(() => {
+    updater.dismiss();
+    setOfferUpdate(false);
+  }, [updater]);
 
   // Going to the background saves now; coming back checks for an update.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
       if (s !== 'active') void autosave.flushAll();
-      else void updater.onForeground().then(applyUpdate);
+      else void updater.onForeground().then(refreshOffer);
     });
     return () => sub.remove();
-  }, [autosave, updater, applyUpdate]);
+  }, [autosave, updater, refreshOffer]);
 
-  // The hidden long-press on the footer line of My Songs: check now, and run an update at once.
+  // The hidden long-press on the footer line of My Songs: check now, and offer an update again.
   const onCheckUpdate = useCallback(async () => {
     const result = await updater.checkNow();
-    if (result === 'ready') applyUpdate();
+    refreshOffer();
     return checkMessage(result);
-  }, [updater, applyUpdate]);
+  }, [updater, refreshOffer]);
 
   const goLibrary = useCallback(
     async (fromEditor: Song) => {
@@ -114,10 +124,8 @@ export default function App() {
       editing.current = null;
       setOpen(null);
       leaving.current = false;
-      // Back on My Songs: a safe moment for an update downloaded while writing.
-      applyUpdate();
     },
-    [autosave, applyUpdate],
+    [autosave],
   );
 
   // Android back in the editor goes to the library.
@@ -199,7 +207,11 @@ export default function App() {
         ) : (
           <View style={styles.root}>
             <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} />
-            {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : null}
+            {deleted ? (
+              <Toast text={deleted.text} action={{ label: 'Undo', onPress: onUndo, testID: 'toast-undo' }} />
+            ) : offerUpdate ? (
+              <Toast text="A new version is ready" action={{ label: 'Update', onPress: onUpdateNow, testID: 'toast-update' }} onDismiss={onUpdateLater} />
+            ) : null}
           </View>
         )}
         <StatusBar style="dark" />
