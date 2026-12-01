@@ -4,6 +4,7 @@ import {
   cells,
   chordOffsets,
   lineIndexAt,
+  letterBox,
   lineStarts,
   measureRows,
   offsetAtPoint,
@@ -177,5 +178,33 @@ describe('usableLines', () => {
     const xs = new Map([[0, 0]]);
     expect(offsetAtPoint('', [empty], xs, 50, 30)).toBe(0);
     expect(placeChords('', [empty], [chord('e', 0)], xs)).toHaveLength(1);
+  });
+});
+
+describe('letterBox', () => {
+  const lines = [line('hello ', 0), line('world', 60)];
+  const text = 'hello world';
+  // Ten pixels a letter; a wrapped line starts again at 0.
+  const xs = new Map<number, number>([...Array.from({ length: 6 }, (_, i) => [i, i * 10] as [number, number]), ...Array.from({ length: 6 }, (_, i) => [6 + i, i * 10] as [number, number])]);
+  it('spans from the letter to the next letter', () => {
+    expect(letterBox(text, lines, xs, 2)).toEqual({ left: 20, top: 0, width: 10, height: 60 });
+  });
+  it('sits on the wrapped line for the first letter of it', () => {
+    expect(letterBox(text, lines, xs, 6)).toEqual({ left: 0, top: 60, width: 10, height: 60 });
+  });
+  it('runs to the end of the visual line for its last letter', () => {
+    expect(letterBox(text, lines, xs, 5)).toEqual({ left: 50, top: 0, width: 10, height: 60 });
+  });
+  it('gives the end of the text a minimum-width box', () => {
+    expect(letterBox(text, lines, xs, 11)).toEqual({ left: 50, top: 60, width: 8, height: 60 });
+  });
+  it('is null while the letter is unmeasured or there is no layout', () => {
+    expect(letterBox(text, lines, new Map(), 2)).toBeNull();
+    expect(letterBox(text, [], xs, 2)).toBeNull();
+  });
+  it('steps over an emoji as one letter', () => {
+    const t = 'a❤️b';
+    const m = new Map<number, number>([[0, 0], [1, 10], [3, 30], [4, 40]]);
+    expect(letterBox(t, [line(t, 0)], m, 1)).toEqual({ left: 10, top: 0, width: 20, height: 60 });
   });
 });

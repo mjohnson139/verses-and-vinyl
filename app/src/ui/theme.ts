@@ -21,6 +21,21 @@ export const color = {
   bridgeBg: '#FFEFC0',
   bridgeInk: '#6E4500',
   otherBg: '#EDE6F2',
+  // Chords mode (prototype .seg .ch.tgt .chip .mini .sheet.dark .sb .hl).
+  segTrack: '#F6E3EC',
+  segInk: '#5E3B6E',
+  lyricsThumb: '#6A4BF0',
+  target: '#FFE0EC',
+  highlight: '#FFD1E2',
+  chip: '#FFF0F5',
+  mini: '#F7EBF1',
+  grab: '#EAD3DE',
+  disabled: '#F2E6EC',
+  darkButton: '#43285A',
+  darkText: '#EADAF0',
+  remove: '#FF9CC0',
+  sparkle: '#FF8DB7',
+  bigShadow: '#8E0C40',
 };
 
 /** The centred column: phone width, and the same column on a tablet for now. */

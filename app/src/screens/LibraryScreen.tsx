@@ -24,14 +24,12 @@ interface Props {
   /** A new version is downloaded: the footer offers to install it. */
   updateReady: boolean;
   onInstallUpdate: () => void;
-  /** The #33 chords spike: a hidden long-press on the heading. Removed by #34. */
-  onOpenSpike?: () => void;
 }
 
 const NOTE_MS = 3000;
 
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
-export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onOpenSpike }: Props) {
+export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate }: Props) {
   // For a moment after the long-press, the footer says what the check found.
   const [note, setNote] = useState<string | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -53,12 +51,9 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
   };
   const header = (
     <View>
-      {/* The #33 chords spike entry: a long-press on the heading, no visible button. Removed by #34. */}
-      <Pressable onLongPress={onOpenSpike} delayLongPress={800} disabled={!onOpenSpike} accessible={false} testID="library-heading">
-        <Text style={styles.h1} accessibilityRole="header">
-          My Songs
-        </Text>
-      </Pressable>
+      <Text style={styles.h1} accessibilityRole="header">
+        My Songs
+      </Text>
       <Text style={styles.sub}>{librarySubtitle(entries.length, status)}</Text>
       <Pressable style={styles.new} onPress={onNew} testID="new-song" accessibilityRole="button">
         <View style={styles.plus}>

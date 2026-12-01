@@ -2,9 +2,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { color } from './theme';
 
 /** The dark pill at the bottom of the library, with an optional Undo (prototype `paintToast`). */
-export function Toast({ text, onUndo }: { text: string; onUndo?: () => void }) {
+/** `bottom` lifts it above something fixed at the bottom of the screen (the Chords edit sheet and hint). */
+export function Toast({ text, onUndo, bottom }: { text: string; onUndo?: () => void; bottom?: number }) {
   return (
-    <View style={styles.wrap} pointerEvents="box-none">
+    <View style={[styles.wrap, bottom !== undefined && { bottom }]} pointerEvents="box-none">
       <View style={styles.pill} testID="toast" accessibilityRole="alert">
         <Text style={styles.text}>{text}</Text>
         {onUndo ? (
