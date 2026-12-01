@@ -24,3 +24,16 @@ for (const { name, width, height } of sizes) {
     await page.screenshot({ path: `e2e/screenshots/library-${name}.png`, fullPage: true });
   });
 }
+
+test('the details sheet scrolls to Done on a short screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto('/');
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('details-open').click();
+  const sheet = await page.getByTestId('details-sheet').boundingBox();
+  expect(sheet?.y ?? -1).toBeGreaterThanOrEqual(0);
+  await page.getByTestId('details-done').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('details-done')).toBeInViewport();
+  await page.getByTestId('details-done').click();
+  await expect(page.getByTestId('details-sheet')).toHaveCount(0);
+});

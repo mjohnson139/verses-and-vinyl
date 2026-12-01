@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KEYS, NOTES, bpmTag, cleanBpm, isKey, keyTag, parseKey, setBpm, setKey } from '../details';
+import { KEYS, NOTES, bpmTag, cleanBpm, isKey, keyTag, parseKey, setBpm, setKey, typeBpm } from '../details';
 import { paperPlanets } from './fixtures';
 
 describe('KEYS', () => {
@@ -98,4 +98,27 @@ describe('tags', () => {
     expect(bpmTag({ bpm: 0 })).toBe('');
     expect(bpmTag({})).toBe('');
   });
+});
+
+describe('typeBpm', () => {
+  const at = (bpm: number | null) => ({ bpm });
+  it('sets a valid tempo', () => expect(typeBpm(at(null), '96').bpm).toBe(96));
+  it('keeps the stored tempo while the field is half-typed or invalid', () => {
+    const s = at(120);
+    expect(typeBpm(s, '12')).toBe(s);
+    expect(typeBpm(s, 'abc')).toBe(s);
+    expect(typeBpm(s, '400')).toBe(s);
+  });
+  it('clears on an empty field', () => {
+    expect(typeBpm(at(120), '').bpm).toBeNull();
+    expect(typeBpm(at(120), '  ').bpm).toBeNull();
+  });
+  it('returns the same object when unchanged', () => {
+    const s = at(96);
+    expect(typeBpm(s, '96')).toBe(s);
+  });
+});
+
+describe('cleanBpm parity with the prototype', () => {
+  it('parses what +v parses', () => expect(cleanBpm('0x60')).toBe(96));
 });

@@ -169,6 +169,9 @@ test('key and tempo show under the title and survive a reload', async ({ page })
   await expect(page.getByTestId('bpm-tag')).toHaveText('96 bpm');
 
   await page.getByTestId('key-tag').click();
+  // A half-typed tempo keeps the stored one.
+  await page.getByTestId('bpm-input').fill('1');
+  await expect(page.getByTestId('bpm-tag')).toHaveText('96 bpm');
   await page.getByTestId('key-option-none').click();
   await page.getByTestId('bpm-input').clear();
   await page.getByTestId('details-done').click();

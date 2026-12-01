@@ -1,8 +1,8 @@
-import { KEYS, bpmTag, keyTag, setBpm, setKey } from '@verses-and-vinyl/domain';
+import { KEYS, bpmTag, keyTag, setKey, typeBpm } from '@verses-and-vinyl/domain';
 import type { Song } from '@verses-and-vinyl/domain';
 import { useState } from 'react';
 import type { TextStyle } from 'react-native';
-import { Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { COLUMN, color } from '../ui/theme';
 
 interface Props {
@@ -42,7 +42,8 @@ export function SongDetails({ song, onChange }: Props) {
       hitSlop={HIT}
       onPress={show}
       accessibilityRole="button"
-      accessibilityLabel={`Key and tempo: ${text}`}
+      accessibilityLabel={text}
+      accessibilityHint="Opens key and tempo"
     >
       <Text style={styles.tagText}>{text}</Text>
     </Pressable>
@@ -73,10 +74,26 @@ export function SongDetails({ song, onChange }: Props) {
         animationType={Platform.OS === 'web' ? 'none' : 'slide'}
         onRequestClose={close}
       >
-        <View style={styles.overlay}>
-          <Pressable style={styles.backdrop} onPress={close} accessibilityLabel="Close details" testID="details-backdrop" />
-          <View style={styles.sheet} testID="details-sheet">
-            <Text style={styles.heading}>Details</Text>
+        <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <Pressable
+            style={styles.backdrop}
+            onPress={close}
+            accessibilityRole="button"
+            accessibilityLabel="Close details"
+            testID="details-backdrop"
+          />
+          {/* Scrolls when a short phone, landscape or the keyboard leaves too little room. */}
+          <ScrollView
+            style={styles.sheet}
+            contentContainerStyle={styles.sheetInner}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            accessibilityViewIsModal
+            testID="details-sheet"
+          >
+            <Text style={styles.heading} accessibilityRole="header">
+              Details
+            </Text>
             <Text style={styles.label}>Tempo</Text>
             <TextInput
               testID="bpm-input"
@@ -84,7 +101,7 @@ export function SongDetails({ song, onChange }: Props) {
               value={draft}
               onChangeText={(text) => {
                 setDraft(text);
-                onChange((latest) => setBpm(latest, text));
+                onChange((latest) => typeBpm(latest, text));
               }}
               onBlur={() => setDraft(stored)}
               keyboardType="number-pad"
@@ -109,8 +126,8 @@ export function SongDetails({ song, onChange }: Props) {
             <Pressable testID="details-done" style={styles.done} onPress={close} accessibilityRole="button">
               <Text style={styles.doneText}>Done</Text>
             </Pressable>
-          </View>
-        </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
     </>
   );
@@ -151,9 +168,10 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderBottomWidth: 0,
     borderColor: color.border,
-    padding: 18,
-    paddingBottom: 28,
+    flexGrow: 0,
+    maxHeight: '90%',
   },
+  sheetInner: { padding: 18, paddingBottom: 28 },
   heading: { fontSize: 22, fontWeight: '800', color: color.ink, marginBottom: 12 },
   label: { fontSize: 13, fontWeight: '700', color: color.muted, marginTop: 8, marginBottom: 6 },
   input: {

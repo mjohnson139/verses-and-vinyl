@@ -20,7 +20,10 @@ export function parseKey(key: string | undefined): { tonic: string; mode: 'major
   return { tonic, mode };
 }
 
-/** A whole tempo from 30 to 300 bpm (rounded), else null. Takes a number or field text. */
+/**
+ * A whole tempo from 30 to 300 bpm (rounded), else null. Takes a number or field text.
+ * Like the prototype it uses `+v`, so '1e2' or '0x60' also parse; harmless, and kept for parity with stored files.
+ */
 export function cleanBpm(v: unknown): number | null {
   const n = Math.round(+(v as number));
   return Number.isFinite(n) && n >= 30 && n <= 300 ? n : null;
@@ -36,6 +39,16 @@ export function setKey<S extends Pick<Song, 'key'>>(song: S, key: string): S {
 export function setBpm<S extends Pick<Song, 'bpm'>>(song: S, raw: unknown): S {
   const next = cleanBpm(raw);
   return (song.bpm ?? null) === next ? song : { ...song, bpm: next };
+}
+
+/**
+ * The Tempo field, typed into. Unlike the prototype (whose Undo coalesced it), a
+ * half-typed tempo ('12' on the way from 120 to 125) keeps the stored one; only an
+ * empty field clears it. Same object when nothing changes.
+ */
+export function typeBpm<S extends Pick<Song, 'bpm'>>(song: S, text: string): S {
+  if (!text.trim()) return setBpm(song, null);
+  return cleanBpm(text) === null ? song : setBpm(song, text);
 }
 
 /** 'Key of G major', or '' when no key is set. */
