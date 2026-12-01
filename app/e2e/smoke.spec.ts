@@ -123,6 +123,14 @@ test('write lines with Enter, join with Backspace, paste lines', async ({ page }
   await expectLines(page, four);
 });
 
+test('tapping "My Songs" in the editor goes back too', async ({ page }) => {
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('lyric-line').first().fill('A line to keep');
+  await page.getByTestId('back').getByText('My Songs').click();
+  await expect(page.getByTestId('library')).toBeVisible();
+  await expect(page.getByTestId('song-row')).toHaveCount(1);
+});
+
 test('a long line wraps and its field grows', async ({ page }) => {
   await page.getByTestId('new-song').click();
   await expect(page.getByTestId('editor')).toBeVisible();
