@@ -14,6 +14,10 @@ interface Props {
 // The prototype's `.tag` pill (prototype/index.html, line 31).
 const TAG_INK = '#5E3B6E';
 const TAG_BG = '#F7E4ED';
+// Slim pills, with the touch area grown to 44pt.
+const HIT = { top: 10, bottom: 10, left: 4, right: 4 };
+const MAJORS = KEYS.filter((k) => k.endsWith('major'));
+const MINORS = KEYS.filter((k) => k.endsWith('minor'));
 
 /** The key and tempo pills under the title, and the sheet that sets them. */
 export function SongDetails({ song, onChange }: Props) {
@@ -35,6 +39,7 @@ export function SongDetails({ song, onChange }: Props) {
     <Pressable
       testID={testID}
       style={styles.tag}
+      hitSlop={HIT}
       onPress={show}
       accessibilityRole="button"
       accessibilityLabel={`Key and tempo: ${text}`}
@@ -52,6 +57,7 @@ export function SongDetails({ song, onChange }: Props) {
           <Pressable
             testID="details-open"
             style={[styles.tag, styles.quiet]}
+            hitSlop={HIT}
             onPress={show}
             accessibilityRole="button"
             accessibilityLabel="Key and tempo"
@@ -63,7 +69,8 @@ export function SongDetails({ song, onChange }: Props) {
       <Modal
         visible={open}
         transparent
-        animationType={Platform.OS === 'web' ? 'fade' : 'slide'}
+        // The web build is for tests only: no animation, so screenshots catch the sheet settled.
+        animationType={Platform.OS === 'web' ? 'none' : 'slide'}
         onRequestClose={close}
       >
         <View style={styles.overlay}>
@@ -87,10 +94,16 @@ export function SongDetails({ song, onChange }: Props) {
               accessibilityLabel="Tempo"
             />
             <Text style={styles.label}>Key</Text>
-            <View style={styles.chips} accessibilityRole="radiogroup">
-              <Chip label="Not set" testID="key-option-none" checked={!song.key} onPress={() => onChange((s) => setKey(s, ''))} />
-              {KEYS.map((k) => (
-                <Chip key={k} label={k} testID={`key-option-${k}`} checked={song.key === k} onPress={() => onChange((s) => setKey(s, k))} />
+            <View accessibilityRole="radiogroup" style={styles.groups}>
+              <View style={styles.chips}>
+                <Chip label="Not set" testID="key-option-none" checked={!song.key} onPress={() => onChange((s) => setKey(s, ''))} />
+              </View>
+              {[MAJORS, MINORS].map((group) => (
+                <View key={group[0]} style={styles.chips}>
+                  {group.map((k) => (
+                    <Chip key={k} label={k} testID={`key-option-${k}`} checked={song.key === k} onPress={() => onChange((s) => setKey(s, k))} />
+                  ))}
+                </View>
               ))}
             </View>
             <Pressable testID="details-done" style={styles.done} onPress={close} accessibilityRole="button">
@@ -121,10 +134,10 @@ function Chip({ label, testID, checked, onPress }: { label: string; testID: stri
 const noOutline = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as TextStyle;
 
 const styles = StyleSheet.create({
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
-  tag: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 9, borderRadius: 999, backgroundColor: TAG_BG },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  tag: { minHeight: 26, justifyContent: 'center', paddingHorizontal: 9, borderRadius: 999, backgroundColor: TAG_BG },
   tagText: { fontSize: 12, fontWeight: '700', color: TAG_INK },
-  quiet: { backgroundColor: 'transparent', borderWidth: 2, borderColor: color.border, paddingHorizontal: 12 },
+  quiet: { backgroundColor: 'transparent', borderWidth: 2, borderColor: color.border, borderStyle: 'dashed', paddingHorizontal: 10 },
   quietText: { color: color.muted },
   overlay: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(42, 20, 56, 0.45)' },
@@ -154,6 +167,7 @@ const styles = StyleSheet.create({
     borderColor: color.border,
     borderRadius: 14,
   },
+  groups: { gap: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     minHeight: 44,

@@ -112,12 +112,11 @@ describe('parseStoredSong', () => {
   });
 });
 
-describe('key repair', () => {
-  it('keeps a known key and repairs an unknown one to empty', () => {
+describe('key on load', () => {
+  it('keeps any key string, listed or not, and drops a non-string', () => {
     expect(song(parseStoredSong(json({ ...paperPlanets(), key: 'G major' }), 'demo')).key).toBe('G major');
-    const r = parseStoredSong(json({ ...paperPlanets(), key: 'H major' }), 'demo');
-    expect(song(r).key).toBe('');
-    expect(r).toMatchObject({ repaired: true });
+    expect(song(parseStoredSong(json({ ...paperPlanets(), key: 'G' }), 'demo')).key).toBe('G');
+    expect(song(parseStoredSong(json({ ...paperPlanets(), key: 7 }), 'demo')).key).toBe('');
   });
 });
 

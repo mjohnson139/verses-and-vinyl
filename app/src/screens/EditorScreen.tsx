@@ -105,7 +105,13 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
             submitBehavior="submit"
             onSubmitEditing={focusFirstLine}
           />
-          <SongDetails song={song} onChange={(edit) => commit(edit(latest.current))} />
+          <SongDetails
+            song={song}
+            onChange={(edit) => {
+              const next = edit(latest.current);
+              if (next !== latest.current) commit(next);
+            }}
+          />
           <Text style={styles.save}>✦ {SAVE_TEXT[status]}</Text>
         </View>
       </View>

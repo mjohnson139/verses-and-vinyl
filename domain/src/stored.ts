@@ -6,7 +6,7 @@
  * The song repair is ported from prototype/index.html `norm` and `cleanBpm`.
  * Functions are pure, never mutate their input and never throw.
  */
-import { cleanBpm, isKey } from './details';
+import { cleanBpm } from './details';
 import { newId } from './ids';
 import { SCHEMA_VERSION } from './song';
 import type { ChordAnchor, ID, IdFactory, LyricLine, Section, SectionKind, Song, SongSnapshot, Version } from './types';
@@ -107,7 +107,8 @@ function cleanContent(x: Obj, makeId: IdFactory): SongSnapshot | null {
     title: String(x.title || ''),
     sections,
     arrangement,
-    key: isKey(x.key) ? x.key : '',
+    // Any string is kept: a key the picker doesn't list is shown as-is, never dropped (parseKey returns null for it).
+    key: typeof x.key === 'string' ? x.key : '',
     bpm: cleanBpm(x.bpm),
     schemaVersion: SCHEMA_VERSION,
   };
