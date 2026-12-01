@@ -1,10 +1,14 @@
 import { displayTitle } from '@verses-and-vinyl/domain';
 import type { ID } from '@verses-and-vinyl/domain';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { readBuildInfo } from '../build/buildInfo';
+import { buildLabel } from '../build/buildLabel';
 import type { SaveStatus } from '../library/autosave';
 import { ago, coverLetter, coverStyle, librarySubtitle } from '../library/library';
 import type { SongEntry } from '../store';
 import { COLUMN, color } from '../ui/theme';
+
+const BUILD_LABEL = buildLabel(readBuildInfo());
 
 interface Props {
   entries: SongEntry[];
@@ -45,6 +49,11 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
       keyExtractor={(e) => e.id}
       ListHeaderComponent={header}
       ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
+      ListFooterComponent={
+        <Text style={styles.build} testID="build-label" selectable>
+          {BUILD_LABEL}
+        </Text>
+      }
       ListEmptyComponent={
         loaded ? (
           <View style={styles.empty}>
@@ -130,6 +139,7 @@ const styles = StyleSheet.create({
   t3: { fontSize: 12, color: '#7A5A88' },
   del: { width: 52, borderLeftWidth: 2, borderLeftColor: color.border, alignItems: 'center', justifyContent: 'center' },
   delText: { color: color.danger, fontSize: 18, fontWeight: '700' },
+  build: { fontSize: 11, color: color.faint, textAlign: 'center', marginTop: 28, marginBottom: 24 },
   empty: {
     borderWidth: 2,
     borderStyle: 'dashed',
