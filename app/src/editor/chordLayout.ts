@@ -183,6 +183,20 @@ export function tapStops(text: string): number[] {
   return charBoundaries(text).filter((o) => o === 0 || o === text.length || !(JOINS_BEFORE.test(text.slice(o, o + 2)) || text[o - 1] === '\u200D'));
 }
 
+/**
+ * The layout to use for a line: what `onTextLayout` reported, or, for an
+ * empty line (iOS and Android may report no lines at all), one empty visual
+ * line built from the type, so a chord after nothing can still be placed and
+ * tapped. `null` if the reported lines are not for this text (a late event
+ * for the text before an edit): their texts must add up to it, ignoring
+ * spaces a platform may trim at a break.
+ */
+export function usableLines(text: string, reported: readonly TextLine[], empty: TextLine): TextLine[] | null {
+  if (!reported.length) return text ? null : [empty];
+  const squash = (t: string) => t.replace(/\s+/gu, '');
+  return squash(reported.map((l) => l.text).join('')) === squash(text) ? reported.slice() : null;
+}
+
 /** One tappable letter in Chords mode. */
 export interface Cell {
   ch: string;

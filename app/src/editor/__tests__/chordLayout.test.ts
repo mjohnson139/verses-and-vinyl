@@ -10,6 +10,7 @@ import {
   offsetXs,
   placeChords,
   tapStops,
+  usableLines,
 } from '../chordLayout';
 import type { TextLine } from '../chordLayout';
 
@@ -155,5 +156,26 @@ describe('cells', () => {
       { ch: ' ', offset: 3, space: true },
       { ch: 'b', offset: 4, space: false },
     ]);
+  });
+});
+
+describe('usableLines', () => {
+  const empty: TextLine = { text: '', x: 0, y: 0, width: 0, height: 60, ascender: 36, capHeight: 12 };
+  it('stands in one empty line for an empty text with no layout', () => {
+    expect(usableLines('', [], empty)).toEqual([empty]);
+  });
+  it('waits when a non-empty text has no layout yet', () => {
+    expect(usableLines('hi', [], empty)).toBeNull();
+  });
+  it('drops a late layout for the text before an edit', () => {
+    expect(usableLines('hello world', [line('hello ', 0), line('word', 60)], empty)).toBeNull();
+  });
+  it('keeps a layout whose lines add up to the text, even with a trimmed space at a break', () => {
+    expect(usableLines('hello world', [line('hello', 0), line('world', 60)], empty)).toHaveLength(2);
+  });
+  it('lets an empty line be tapped and hold a chord', () => {
+    const xs = new Map([[0, 0]]);
+    expect(offsetAtPoint('', [empty], xs, 50, 30)).toBe(0);
+    expect(placeChords('', [empty], [chord('e', 0)], xs)).toHaveLength(1);
   });
 });

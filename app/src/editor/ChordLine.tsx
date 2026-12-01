@@ -5,9 +5,9 @@ import { useEffect, useState } from 'react';
 import type { GestureResponderEvent, TextStyle } from 'react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { color } from '../ui/theme';
-import { chordOffsets, lineStarts, measureRows, offsetAtPoint, offsetXs, placeChords } from './chordLayout';
+import { chordOffsets, lineStarts, measureRows, offsetAtPoint, offsetXs, placeChords, usableLines } from './chordLayout';
 import type { ChordSpot, TextLine } from './chordLayout';
-import { LYRIC_BREAK_STRATEGY, LYRIC_MIN_HEIGHT, LYRIC_PAD_TOP, lyricFont, lyricText } from './lyricText';
+import { LYRIC_BREAK_STRATEGY, LYRIC_LINE_HEIGHT, LYRIC_MIN_HEIGHT, LYRIC_PAD_TOP, lyricFont, lyricText } from './lyricText';
 import { useTextLines } from './textLines';
 
 export type ChordMode = 'lyrics' | 'chords';
@@ -29,6 +29,8 @@ interface Props {
 }
 
 const PILL_HEIGHT = 21;
+/** An empty line reports no layout on iOS and Android: this stands in for it (baseline and cap height estimated from the type). */
+const EMPTY_LINE: TextLine = { text: '', x: 0, y: 0, width: 0, height: LYRIC_LINE_HEIGHT, ascender: LYRIC_LINE_HEIGHT / 2 + 6, capHeight: 12 };
 /** Space between a pill and the tops of the capitals under it. */
 const PILL_GAP = 3;
 
@@ -47,7 +49,7 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
   // Each measurement keeps the text it was taken for; a stale one is ignored.
   const [layout, setLayout] = useState<{ text: string; lines: TextLine[] } | null>(null);
   const [rowWidths, setRowWidths] = useState<{ rows: string; widths: number[] } | null>(null);
-  const lines = layout?.text === text ? layout.lines : null;
+  const lines = layout?.text === text ? usableLines(text, layout.lines, EMPTY_LINE) : null;
   const offsets = mode === 'chords' ? charBoundaries(text) : chordOffsets(chords);
   const rows = lines ? measureRows(text, lineStarts(text, lines), offsets) : null;
   const xs = rows && rowWidths?.rows === rows ? offsetXs(offsets, rowWidths.widths) : null;
@@ -56,14 +58,15 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
   const [last, setLast] = useState<{ key: string; spots: ChordSpot[] } | null>(null);
   const placedKey = placed ? JSON.stringify(placed) : null;
   if (placed && placedKey !== null && placedKey !== last?.key) setLast({ key: placedKey, spots: placed });
-  const spots = placed ?? last?.spots ?? [];
+  // Never an old pill for a chord that is gone, and none at all once the line has no layout.
+  const spots = placed ?? (lines ? (last?.spots ?? []).filter((p) => chords.some((c) => c.id === p.id)) : []);
   useEffect(() => {
     if (placedKey !== null) onPlaced?.();
   }, [placedKey, onPlaced]);
 
   const { ref: mirrorRef, onTextLayout: onMirrorLayout } = useTextLines((next) => setLayout({ text, lines: next }), `${mode}\u0000${text}`);
   const { ref: measurerRef, onTextLayout: onMeasurerLayout } = useTextLines(
-    (next) => rows !== null && setRowWidths({ rows, widths: next.map((l) => l.width) }),
+    (next) => rows !== null && next.length === offsets.length + 1 && setRowWidths({ rows, widths: next.map((l) => l.width) }),
     rows ?? '',
   );
 
@@ -88,6 +91,8 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
         textBreakStrategy={LYRIC_BREAK_STRATEGY}
         android_hyphenationFrequency="none"
         accessible={chordsMode}
+        importantForAccessibility={chordsMode ? 'auto' : 'no-hide-descendants'}
+        accessibilityElementsHidden={!chordsMode}
         accessibilityHint={chordsMode ? 'Tap a letter to add a chord' : undefined}
         onPress={chordsMode ? onPressLine : undefined}
         suppressHighlighting
@@ -107,7 +112,7 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
           {rows}
         </Text>
       ) : null}
-      <View style={styles.pills} pointerEvents="box-none">
+      <View style={styles.pills} pointerEvents="box-none" importantForAccessibility={chordsMode ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={!chordsMode}>
         {spots.map((s) => {
           const chord = chords.find((c) => c.id === s.id);
           const place = { left: s.x - 3, top: s.baseline - s.capHeight - PILL_GAP - PILL_HEIGHT };
@@ -126,8 +131,8 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
   );
 }
 
-/** The measuring rows never wrap and are never seen. */
-const hidden = { position: 'absolute', left: 0, top: 0, width: 100000, opacity: 0, pointerEvents: 'none' } as TextStyle;
+/** The measuring rows never wrap (a row is at most one visual line, and the column is 560 wide) and are never seen. */
+const hidden = { position: 'absolute', left: 0, top: 0, width: 4000, opacity: 0, pointerEvents: 'none' } as TextStyle;
 
 const styles = StyleSheet.create({
   wrap: { position: 'relative', width: '100%' },

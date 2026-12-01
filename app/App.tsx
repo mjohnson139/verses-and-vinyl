@@ -2,8 +2,9 @@ import { createSong, isBlankSong } from '@verses-and-vinyl/domain';
 import type { ID, Song } from '@verses-and-vinyl/domain';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, BackHandler, StyleSheet, View } from 'react-native';
+import { AppState, BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { readBuildInfo } from './src/build/buildInfo';
 import { checkMessage, createUpdater } from './src/build/updater';
 import { realUpdatesPort } from './src/build/updatesPort';
 import { createAutosave } from './src/library/autosave';
@@ -18,6 +19,8 @@ import { Toast } from './src/ui/Toast';
 import { color } from './src/ui/theme';
 
 const TOAST_MS = 4500;
+/** The #33 spike screen opens only in test builds (preview channel, development, the e2e web build), never in production. Removed by #34. */
+const SPIKE_ENTRY = __DEV__ || Platform.OS === 'web' || readBuildInfo().channel === 'preview';
 
 interface Deleted {
   song: Song;
@@ -218,7 +221,7 @@ export default function App() {
           <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} />
         ) : (
           <View style={styles.root}>
-            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onOpenSpike={() => setSpike(true)} />
+            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onOpenSpike={SPIKE_ENTRY ? () => setSpike(true) : undefined} />
             {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : null}
           </View>
         )}
