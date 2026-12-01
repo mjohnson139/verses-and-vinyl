@@ -30,11 +30,19 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
   // For a moment after the long-press, the footer says what the check found.
   const [note, setNote] = useState<string | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(noteTimer.current), []);
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+      clearTimeout(noteTimer.current);
+    },
+    [],
+  );
   const checkUpdate = async () => {
     clearTimeout(noteTimer.current);
     setNote('Checking for an update…');
     const said = await onCheckUpdate();
+    if (!mounted.current) return;
     setNote(said);
     noteTimer.current = setTimeout(() => setNote(null), NOTE_MS);
   };

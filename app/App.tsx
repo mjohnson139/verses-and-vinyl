@@ -66,9 +66,17 @@ export default function App() {
   }, []);
 
   // Over-the-air updates (preview builds only): download in the background, run them only on My Songs.
+  // A reload restarts the app, so it waits for a moment with no song open, opening or closing, and
+  // for every word on disk; checked again after saving, since the songwriter can act meanwhile.
   const updater = useMemo(() => createUpdater(realUpdatesPort(), Date.now), []);
+  const opening = useRef(false);
   const applyUpdate = useCallback(() => {
-    if (!editing.current && !leaving.current) void updater.applyIfReady(() => autosave.flushAll());
+    const safe = () => !editing.current && !leaving.current && !opening.current;
+    if (!safe()) return;
+    void updater.applyIfReady(async () => {
+      await autosave.flushAll();
+      if (autosave.hasUnsaved() || !safe()) throw new Error('not a safe moment to reload');
+    });
   }, [updater, autosave]);
 
   // Going to the background saves now; coming back checks for an update.
@@ -138,11 +146,16 @@ export default function App() {
   };
   const onOpen = async (id: ID) => {
     showToast(null);
-    await autosave.flush(id);
-    // A copy that has not reached the disk yet (a save failed) is newer than the file.
-    const song = autosave.latest(id) ?? (await store.loadSong(id).catch(() => null));
-    if (song) edit(song);
-    else setEntries((list) => removeEntry(list, id));
+    opening.current = true;
+    try {
+      await autosave.flush(id);
+      // A copy that has not reached the disk yet (a save failed) is newer than the file.
+      const song = autosave.latest(id) ?? (await store.loadSong(id).catch(() => null));
+      if (song) edit(song);
+      else setEntries((list) => removeEntry(list, id));
+    } finally {
+      opening.current = false;
+    }
   };
   const onDelete = async (id: ID) => {
     edits.current++;
