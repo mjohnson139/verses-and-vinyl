@@ -11,7 +11,7 @@ for (const { name, width, height } of sizes) {
     await page.goto('/');
     await page.getByTestId('new-song').click();
     await page.getByTestId('song-title').fill('Morning Light');
-    await page.getByTestId('section-text').first().fill('First line\nSecond line');
+    await page.getByTestId('lyric-line').first().fill('First line\nSecond line');
     await page.screenshot({ path: `e2e/screenshots/editor-${name}.png`, fullPage: true });
     await page.getByTestId('back').click();
     await expect(page.getByTestId('song-row')).toContainText('Morning Light');
