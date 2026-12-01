@@ -7,3 +7,4 @@ export * from './arrange';
 export * from './export';
 export * from './versions';
 export * from './stored';
+export * from './details';

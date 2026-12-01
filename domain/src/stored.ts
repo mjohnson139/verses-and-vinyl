@@ -6,6 +6,7 @@
  * The song repair is ported from prototype/index.html `norm` and `cleanBpm`.
  * Functions are pure, never mutate their input and never throw.
  */
+import { cleanBpm } from './details';
 import { newId } from './ids';
 import { SCHEMA_VERSION } from './song';
 import type { ChordAnchor, ID, IdFactory, LyricLine, Section, SectionKind, Song, SongSnapshot, Version } from './types';
@@ -68,11 +69,6 @@ function migrate(raw: unknown): Migrated {
   return { ok: true, obj, migrated };
 }
 
-function cleanBpm(v: unknown): number | null {
-  const n = Math.round(+(v as number));
-  return Number.isFinite(n) && n >= 30 && n <= 300 ? n : null;
-}
-
 function cleanChords(chords: unknown, text: string, makeId: IdFactory): ChordAnchor[] {
   if (!Array.isArray(chords)) return [];
   const seen = new Set<number>();
@@ -111,6 +107,7 @@ function cleanContent(x: Obj, makeId: IdFactory): SongSnapshot | null {
     title: String(x.title || ''),
     sections,
     arrangement,
+    // Any string is kept: a key the picker doesn't list is shown as-is, never dropped (parseKey returns null for it).
     key: typeof x.key === 'string' ? x.key : '',
     bpm: cleanBpm(x.bpm),
     schemaVersion: SCHEMA_VERSION,

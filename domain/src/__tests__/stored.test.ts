@@ -112,6 +112,14 @@ describe('parseStoredSong', () => {
   });
 });
 
+describe('key on load', () => {
+  it('keeps any key string, listed or not, and drops a non-string', () => {
+    expect(song(parseStoredSong(json({ ...paperPlanets(), key: 'G major' }), 'demo')).key).toBe('G major');
+    expect(song(parseStoredSong(json({ ...paperPlanets(), key: 'G' }), 'demo')).key).toBe('G');
+    expect(song(parseStoredSong(json({ ...paperPlanets(), key: 7 }), 'demo')).key).toBe('');
+  });
+});
+
 describe('tombstones', () => {
   it('make, detect and round-trip', () => {
     const t = makeTombstone('abc', 9);
