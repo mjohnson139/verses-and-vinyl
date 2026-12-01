@@ -13,14 +13,17 @@
     "lint": "eslint . --max-warnings 0",
     "export:web": "expo export -p web",
     "verify": "npm run typecheck && npm run lint && npm test && npm run export:web",
-    "e2e": "playwright test --trace off"
+    "e2e": "playwright test --trace off",
+    "update:preview": "APP_VARIANT=preview eas update --channel preview --non-interactive"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
     "@verses-and-vinyl/domain": "*",
     "expo": "~58.1.0",
+    "expo-application": "~58.1.2",
     "expo-file-system": "~58.0.15",
     "expo-status-bar": "~58.0.5",
+    "expo-updates": "~58.0.23",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",

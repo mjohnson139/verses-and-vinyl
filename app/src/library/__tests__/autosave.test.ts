@@ -53,6 +53,21 @@ function setup(save?: (s: Song) => Promise<void>) {
 describe('autosave', () => {
   const song = createSong(0);
 
+  it('hasUnsaved: true until a copy is on disk, and still true after a flush that failed', async () => {
+    const ok = setup();
+    expect(ok.auto.hasUnsaved()).toBe(false);
+    ok.auto.queue(titled(song, 'a'));
+    expect(ok.auto.hasUnsaved()).toBe(true);
+    await ok.auto.flushAll();
+    expect(ok.auto.hasUnsaved()).toBe(false);
+
+    // flushAll resolves even when the disk refuses, so a caller about to reload must ask hasUnsaved.
+    const bad = setup(async () => Promise.reject(new Error('disk full')));
+    bad.auto.queue(titled(song, 'b'));
+    await bad.auto.flushAll();
+    expect(bad.auto.hasUnsaved()).toBe(true);
+  });
+
   it('saves the newest copy 700 ms after the last change', async () => {
     const { auto, writes, advance } = setup();
     auto.queue(titled(song, 'a'));

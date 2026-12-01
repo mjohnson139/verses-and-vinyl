@@ -23,6 +23,10 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('library')).toBeVisible();
 });
 
+test('the library names the build', async ({ page }) => {
+  await expect(page.getByTestId('build-label')).toHaveText(/^web · [0-9a-f]{7}$/);
+});
+
 test('create a song, reload, reopen', async ({ page }) => {
   await expect(page.getByText('No songs yet')).toBeVisible();
   await createSong(page, 'Morning Light', 'First line\nSecond line');
@@ -117,6 +121,14 @@ test('write lines with Enter, join with Backspace, paste lines', async ({ page }
   await page.reload();
   await page.getByTestId('song-row').click();
   await expectLines(page, four);
+});
+
+test('tapping "My Songs" in the editor goes back too', async ({ page }) => {
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('lyric-line').first().fill('A line to keep');
+  await page.getByTestId('back').getByText('My Songs').click();
+  await expect(page.getByTestId('library')).toBeVisible();
+  await expect(page.getByTestId('song-row')).toHaveCount(1);
 });
 
 test('a long line wraps and its field grows', async ({ page }) => {

@@ -75,10 +75,19 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined} testID="editor">
       <View style={styles.hdr}>
         <View style={[styles.column, styles.padded, styles.row]}>
-          <Pressable style={styles.back} onPress={() => onBack(song)} testID="back" accessibilityRole="button" accessibilityLabel="Back to My Songs">
-            <Text style={styles.backText}>‹</Text>
+          {/* The arrow and "My Songs" are one button. */}
+          <Pressable
+            style={({ pressed }) => [styles.backRow, pressed && styles.pressed]}
+            onPress={() => onBack(song)}
+            testID="back"
+            accessibilityRole="button"
+            accessibilityLabel="Back to My Songs"
+          >
+            <View style={styles.back}>
+              <Text style={styles.backText}>‹</Text>
+            </View>
+            <Text style={styles.crumb}>My Songs</Text>
           </Pressable>
-          <Text style={styles.crumb}>My Songs</Text>
         </View>
         <View style={[styles.column, styles.padded]}>
           <TextInput
@@ -145,6 +154,8 @@ const styles = StyleSheet.create({
   hdr: { paddingTop: 10, paddingBottom: 12, borderBottomWidth: 2, borderBottomColor: color.border, gap: 10 },
   padded: { paddingHorizontal: 16 },
   row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 6 },
+  backRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 12, minHeight: 44, borderRadius: 14 },
+  pressed: { opacity: 0.6 },
   back: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   backText: { fontSize: 34, lineHeight: 38, color: color.ink, fontWeight: '600' },
   crumb: { fontSize: 12, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: color.muted },

@@ -4,6 +4,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { checkMessage, createUpdater } from './src/build/updater';
+import { realUpdatesPort } from './src/build/updatesPort';
 import { createAutosave } from './src/library/autosave';
 import type { SaveStatus } from './src/library/autosave';
 import { deletedToast, leaveAction, removeEntry, sameEntries, upsertEntry } from './src/library/library';
@@ -63,13 +65,42 @@ export default function App() {
     };
   }, []);
 
-  // Going to the background saves now.
+  // Over-the-air updates (preview builds only): download in the background, run them only on My Songs.
+  // A downloaded update is offered in the footer of My Songs ("New version ready · Install"); left
+  // alone, expo-updates installs it on the next cold start. Install restarts
+  // the app, so it waits for a moment with no song open, opening or closing, and for every word on
+  // disk; checked again after saving, since the songwriter can act meanwhile.
+  const updater = useMemo(() => createUpdater(realUpdatesPort(), Date.now), []);
+  const opening = useRef(false);
+  const [offerUpdate, setOfferUpdate] = useState(false);
+  const refreshOffer = useCallback(() => setOfferUpdate(updater.shouldOffer()), [updater]);
+  const onUpdateNow = useCallback(() => {
+    const safe = () => !editing.current && !leaving.current && !opening.current;
+    if (!safe()) return;
+    void updater
+      .applyIfReady(async () => {
+        await autosave.flushAll();
+        if (autosave.hasUnsaved() || !safe()) throw new Error('not a safe moment to reload');
+      })
+      .then(refreshOffer);
+    setOfferUpdate(false);
+  }, [updater, autosave, refreshOffer]);
+
+  // Going to the background saves now; coming back checks for an update.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
       if (s !== 'active') void autosave.flushAll();
+      else void updater.onForeground().then(refreshOffer);
     });
     return () => sub.remove();
-  }, [autosave]);
+  }, [autosave, updater, refreshOffer]);
+
+  // The hidden long-press on the footer line of My Songs: check now, and offer an update again.
+  const onCheckUpdate = useCallback(async () => {
+    const result = await updater.checkNow();
+    refreshOffer();
+    return checkMessage(result);
+  }, [updater, refreshOffer]);
 
   const goLibrary = useCallback(
     async (fromEditor: Song) => {
@@ -120,11 +151,16 @@ export default function App() {
   };
   const onOpen = async (id: ID) => {
     showToast(null);
-    await autosave.flush(id);
-    // A copy that has not reached the disk yet (a save failed) is newer than the file.
-    const song = autosave.latest(id) ?? (await store.loadSong(id).catch(() => null));
-    if (song) edit(song);
-    else setEntries((list) => removeEntry(list, id));
+    opening.current = true;
+    try {
+      await autosave.flush(id);
+      // A copy that has not reached the disk yet (a save failed) is newer than the file.
+      const song = autosave.latest(id) ?? (await store.loadSong(id).catch(() => null));
+      if (song) edit(song);
+      else setEntries((list) => removeEntry(list, id));
+    } finally {
+      opening.current = false;
+    }
   };
   const onDelete = async (id: ID) => {
     edits.current++;
@@ -167,7 +203,7 @@ export default function App() {
           <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} />
         ) : (
           <View style={styles.root}>
-            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} />
+            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} />
             {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : null}
           </View>
         )}

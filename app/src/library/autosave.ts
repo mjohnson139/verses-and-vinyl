@@ -43,6 +43,8 @@ export interface Autosave {
   /** The newest copy not yet written (a save is waiting or failed), if any. */
   latest(id: ID): Song | undefined;
   status(): SaveStatus;
+  /** True while any copy is waiting, saving or failed: not everything is on disk. */
+  hasUnsaved(): boolean;
 }
 
 export const SAVE_DELAY_MS = 700;
@@ -138,5 +140,8 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     },
     latest: (id) => pending.get(id),
     status: () => current,
+    hasUnsaved() {
+      return pending.size > 0 || running.size > 0;
+    },
   };
 }
