@@ -11,7 +11,7 @@ const base: BuildInfo = {
   updateId: null,
   updateCreatedAt: null,
 };
-const uuid = '3f9a2c1d-aaaa-bbbb-cccc-1234567890ab';
+const uuid = '01a22f36-3bf4-767f-aab1-bbc10b484f71'; // a real EAS (UUIDv7) id
 const downloaded = { ...base, embedded: false, updateId: uuid, updateCreatedAt: new Date(2026, 11, 1, 12) };
 
 describe('buildLabel', () => {
@@ -22,13 +22,14 @@ describe('buildLabel', () => {
     expect(buildLabel(base)).toBe('v0.1.0 (12) · preview · built-in');
   });
   it('shows a downloaded update with id and date', () => {
-    expect(buildLabel(downloaded)).toBe('v0.1.0 (12) · preview · update 3f9a2c1 · Dec 1');
+    expect(buildLabel(downloaded)).toBe('v0.1.0 (12) · preview · update b484f71 · Dec 1');
   });
-  it('removes the dashes of a UUID before taking 7 characters', () => {
-    expect(buildLabel({ ...downloaded, updateId: 'ab-cd-ef12-3456' })).toContain('update abcdef1');
+  it('takes the last 7 characters, dashes removed: the start of a UUIDv7 is a shared timestamp', () => {
+    expect(buildLabel({ ...downloaded, updateId: 'ab-cd-ef12-3456' })).toContain('update f123456');
+    expect(buildLabel({ ...downloaded, updateId: '01a22f36-3bf4-79d4-85f3-34f9c46147d2' })).toContain('update 46147d2');
   });
   it('shows a downloaded update with no date', () => {
-    expect(buildLabel({ ...downloaded, updateCreatedAt: null })).toBe('v0.1.0 (12) · preview · update 3f9a2c1');
+    expect(buildLabel({ ...downloaded, updateCreatedAt: null })).toBe('v0.1.0 (12) · preview · update b484f71');
   });
   it('says built-in when updates are on but there is no update id', () => {
     expect(buildLabel({ ...base, embedded: false })).toBe('v0.1.0 (12) · preview · built-in');

@@ -11,7 +11,7 @@ export interface BuildInfo {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** One muted line naming the exact code a build is running, e.g. `v0.1.0 (12) · preview · update 3f9a2c1 · Dec 1`. */
+/** One muted line naming the exact code a build is running, e.g. `v0.1.0 (12) · preview · update 4f71a2c · Dec 1`. */
 export function buildLabel(info: BuildInfo): string {
   if (info.platform === 'web') return 'web';
   const parts = [`v${info.version ?? '?'}${info.build ? ` (${info.build})` : ''}`];
@@ -20,7 +20,9 @@ export function buildLabel(info: BuildInfo): string {
     if (info.embedded || !info.updateId) {
       parts.push('built-in');
     } else {
-      parts.push(`update ${info.updateId.replace(/-/g, '').slice(0, 7)}`);
+      // EAS update ids are UUIDv7: the start is a timestamp shared by updates
+      // made close together, so the distinguishing part is the end.
+      parts.push(`update ${info.updateId.replace(/-/g, '').slice(-7)}`);
       if (info.updateCreatedAt) {
         parts.push(`${MONTHS[info.updateCreatedAt.getMonth()]} ${info.updateCreatedAt.getDate()}`);
       }
