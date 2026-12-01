@@ -96,7 +96,7 @@ test('write lines with Enter, join with Backspace, paste lines', async ({ page }
   await page.keyboard.press('Backspace');
   await expectLines(page, ['First lineSecond line']);
   await expect(lines.first()).toBeFocused();
-  expect(await caret(lines.first())).toBe(10);
+  await expect.poll(() => caret(lines.first())).toBe(10);
 
   await page.keyboard.press('End');
   await page.keyboard.press('Enter');
@@ -104,7 +104,7 @@ test('write lines with Enter, join with Backspace, paste lines', async ({ page }
   const four = ['First lineSecond line', 'One', 'Two', 'Three'];
   await expectLines(page, four);
   await expect(lines.nth(3)).toBeFocused();
-  expect(await caret(lines.nth(3))).toBe(5);
+  await expect.poll(() => caret(lines.nth(3))).toBe(5);
 
   // Backspace at the start of a section's first line does nothing.
   await lines.first().click();
@@ -123,6 +123,9 @@ test('a long line wraps and its field grows', async ({ page }) => {
   await page.getByTestId('new-song').click();
   await expect(page.getByTestId('editor')).toBeVisible();
   const field = page.getByTestId('lyric-line').first();
+  // One line of text is one 60px line, not more.
+  await field.fill('A short line');
+  await expect.poll(async () => (await field.boundingBox())?.height ?? 0).toBeLessThan(70);
   await field.fill(
     'Walking down the quiet river road at dawn I carry every little word I never said, ' +
       'and the morning light keeps humming back the melody of everything we used to be, ' +
@@ -130,5 +133,5 @@ test('a long line wraps and its field grows', async ({ page }) => {
   );
   await expect
     .poll(async () => (await field.boundingBox())?.height ?? 0)
-    .toBeGreaterThan(100);
+    .toBeGreaterThan(120);
 });

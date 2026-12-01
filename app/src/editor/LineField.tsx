@@ -23,6 +23,8 @@ interface Props {
 
 const MIN_HEIGHT = 64;
 const isWeb = Platform.OS === 'web';
+/** A web textarea defaults to two rows, which fitLyric can't shrink below. Not on Android: there `rows` caps the lines. */
+const webRows = isWeb ? { rows: 1 } : {};
 
 /** On web the TextInput ref is the textarea itself. */
 type WebArea = HTMLTextAreaElement;
@@ -42,9 +44,13 @@ export function LineField({ text, handleRef, onChangeText, onEnter, onBackspace 
     focusAt(at) {
       input.current?.focus();
       place(at);
-      // The native text update can land after the first call. Not on web: the
+      // The native text update can land after the first call, so place it once
+      // more, unless the caret moved meanwhile (a fast key). Not on web: the
       // textarea is already updated, and a late call would undo fast typing.
-      if (!isWeb) requestAnimationFrame(() => place(at));
+      if (!isWeb)
+        requestAnimationFrame(() => {
+          if (caret.current.start === at && caret.current.end === at) place(at);
+        });
     },
   });
   useLayoutEffect(() => {
@@ -106,6 +112,7 @@ export function LineField({ text, handleRef, onChangeText, onEnter, onBackspace 
       autoCapitalize="sentences"
       autoComplete="off"
       textAlignVertical="top"
+      {...webRows}
     />
   );
 }
