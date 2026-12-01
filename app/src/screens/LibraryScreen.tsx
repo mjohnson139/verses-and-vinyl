@@ -21,12 +21,15 @@ interface Props {
   onDelete: (id: ID) => void;
   /** The hidden long-press on the footer line: checks for an update and returns what to say. */
   onCheckUpdate: () => Promise<string>;
+  /** A new version is downloaded: the footer offers to install it. */
+  updateReady: boolean;
+  onInstallUpdate: () => void;
 }
 
 const NOTE_MS = 3000;
 
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
-export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate }: Props) {
+export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate }: Props) {
   // For a moment after the long-press, the footer says what the check found.
   const [note, setNote] = useState<string | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -74,14 +77,20 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
       ListHeaderComponent={header}
       ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
       ListFooterComponent={
-        <Text
-          style={styles.build}
-          testID="build-label"
-          onLongPress={checkUpdate}
-          accessibilityHint="Long-press to check for an update"
-        >
-          {note ?? BUILD_LABEL}
-        </Text>
+        <View style={styles.foot}>
+          <Text style={styles.build} testID="build-label" onLongPress={checkUpdate} accessibilityHint="Long-press to check for an update">
+            {note ?? BUILD_LABEL}
+          </Text>
+          {/* Left alone, the new version installs the next time the app starts. */}
+          {updateReady ? (
+            <Text style={styles.build} testID="update-ready">
+              New version ready ·{' '}
+              <Text style={styles.install} onPress={onInstallUpdate} accessibilityRole="button" testID="install-update" suppressHighlighting>
+                Install
+              </Text>
+            </Text>
+          ) : null}
+        </View>
       }
       ListEmptyComponent={
         loaded ? (
@@ -168,7 +177,9 @@ const styles = StyleSheet.create({
   t3: { fontSize: 12, color: '#7A5A88' },
   del: { width: 52, borderLeftWidth: 2, borderLeftColor: color.border, alignItems: 'center', justifyContent: 'center' },
   delText: { color: color.danger, fontSize: 18, fontWeight: '700' },
-  build: { fontSize: 11, color: color.faint, textAlign: 'center', marginTop: 28, marginBottom: 24 },
+  foot: { marginTop: 28, marginBottom: 24, gap: 6 },
+  build: { fontSize: 11, color: color.faint, textAlign: 'center' },
+  install: { color: color.pink, fontWeight: '800' },
   empty: {
     borderWidth: 2,
     borderStyle: 'dashed',

@@ -1,30 +1,15 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { color } from './theme';
 
-export interface ToastAction {
-  label: string;
-  onPress: () => void;
-  testID?: string;
-}
-
-/**
- * The dark pill at the bottom of the library (prototype `paintToast`), with an
- * optional action (Undo after a delete, Update for a new version) and an
- * optional ✕ to dismiss it.
- */
-export function Toast({ text, action, onDismiss }: { text: string; action?: ToastAction; onDismiss?: () => void }) {
+/** The dark pill at the bottom of the library, with an optional Undo (prototype `paintToast`). */
+export function Toast({ text, onUndo }: { text: string; onUndo?: () => void }) {
   return (
     <View style={styles.wrap} pointerEvents="box-none">
-      <View style={[styles.pill, onDismiss ? styles.withDismiss : null]} testID="toast" accessibilityRole="alert">
+      <View style={styles.pill} testID="toast" accessibilityRole="alert">
         <Text style={styles.text}>{text}</Text>
-        {action ? (
-          <Pressable style={styles.action} onPress={action.onPress} testID={action.testID ?? 'toast-action'} accessibilityRole="button">
-            <Text style={styles.actionText}>{action.label}</Text>
-          </Pressable>
-        ) : null}
-        {onDismiss ? (
-          <Pressable style={styles.dismiss} onPress={onDismiss} testID="toast-dismiss" accessibilityRole="button" accessibilityLabel="Dismiss">
-            <Text style={styles.dismissText}>✕</Text>
+        {onUndo ? (
+          <Pressable style={styles.undo} onPress={onUndo} testID="toast-undo" accessibilityRole="button">
+            <Text style={styles.undoText}>Undo</Text>
           </Pressable>
         ) : null}
       </View>
@@ -50,10 +35,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 6,
   },
-  withDismiss: { gap: 8 },
   text: { color: '#fff', fontWeight: '700', fontSize: 14 },
-  action: { height: 34, paddingHorizontal: 14, borderRadius: 999, backgroundColor: color.undo, justifyContent: 'center' },
-  actionText: { color: color.ink, fontWeight: '800', fontSize: 13 },
-  dismiss: { width: 34, height: 34, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  dismissText: { color: '#fff', fontWeight: '800', fontSize: 14, opacity: 0.8 },
+  undo: { height: 34, paddingHorizontal: 14, borderRadius: 999, backgroundColor: color.undo, justifyContent: 'center' },
+  undoText: { color: color.ink, fontWeight: '800', fontSize: 13 },
 });

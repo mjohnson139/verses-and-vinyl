@@ -66,7 +66,8 @@ export default function App() {
   }, []);
 
   // Over-the-air updates (preview builds only): download in the background, run them only on My Songs.
-  // A downloaded update is offered on My Songs (Update, or ✕), never in the editor. Update restarts
+  // A downloaded update is offered in the footer of My Songs ("New version ready · Install"); left
+  // alone, expo-updates installs it on the next cold start. Install restarts
   // the app, so it waits for a moment with no song open, opening or closing, and for every word on
   // disk; checked again after saving, since the songwriter can act meanwhile.
   const updater = useMemo(() => createUpdater(realUpdatesPort(), Date.now), []);
@@ -84,10 +85,6 @@ export default function App() {
       .then(refreshOffer);
     setOfferUpdate(false);
   }, [updater, autosave, refreshOffer]);
-  const onUpdateLater = useCallback(() => {
-    updater.dismiss();
-    setOfferUpdate(false);
-  }, [updater]);
 
   // Going to the background saves now; coming back checks for an update.
   useEffect(() => {
@@ -206,12 +203,8 @@ export default function App() {
           <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} />
         ) : (
           <View style={styles.root}>
-            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} />
-            {deleted ? (
-              <Toast text={deleted.text} action={{ label: 'Undo', onPress: onUndo, testID: 'toast-undo' }} />
-            ) : offerUpdate ? (
-              <Toast text="A new version is ready" action={{ label: 'Update', onPress: onUpdateNow, testID: 'toast-update' }} onDismiss={onUpdateLater} />
-            ) : null}
+            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} />
+            {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : null}
           </View>
         )}
         <StatusBar style="dark" />

@@ -94,27 +94,15 @@ describe('updater', () => {
 });
 
 describe('offering an update', () => {
-  it('offers a downloaded update until it is dismissed', async () => {
-    const u = createUpdater(port(), () => 0);
+  it('offers a downloaded update, and keeps offering it until it is installed', async () => {
+    let t = 0;
+    const u = createUpdater(port(), () => t);
     expect(u.shouldOffer()).toBe(false);
     await u.onForeground();
     expect(u.shouldOffer()).toBe(true);
-    u.dismiss();
-    expect(u.shouldOffer()).toBe(false);
-  });
-
-  it('a dismissed update is not offered again on foreground, only when asked', async () => {
-    let t = 0;
-    const p = port();
-    const u = createUpdater(p, () => t);
-    await u.onForeground();
-    u.dismiss();
     t = 60_000;
     expect(await u.onForeground()).toBe('ready');
-    expect(u.shouldOffer()).toBe(false);
-    expect(await u.checkNow()).toBe('ready');
     expect(u.shouldOffer()).toBe(true);
-    expect(p.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('never reloads unless asked to apply', async () => {
