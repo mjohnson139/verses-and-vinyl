@@ -6,6 +6,7 @@ Durable investigations, one solved problem per document, organized by category (
 | --- | --- |
 | Local store: JSON files or SQLite, crash-safe writes, library index | [Spike #8: one JSON file per song with an index; temp-then-swap writes with launch recovery](spikes/local-store-json-files-vs-sqlite.md) |
 | Line editor keys: Enter, Backspace at the start, paste, caret and focus | [Enter, Backspace at the start and paste in a one-field-per-line editor](ui-patterns/line-editor-keys-in-react-native.md) |
+| Chords over wrapped lyric lines: positions, taps, Lyrics and Chords mode | [Spike #33: measure a `Text` copy of the line with `onTextLayout`; taps from measured letter edges](spikes/chords-over-wrapped-lyrics.md) |
 | Installing Expo packages in a cloud session | [`npx expo install` fails behind the agent proxy; use `EXPO_OFFLINE=1`](build-issues/expo-install-offline-in-cloud-sessions.md) |
 
 [Engineering notes](../engineering-notes.md) is the current architecture map; this index points to reasoning and evidence.

@@ -1,0 +1,151 @@
+import { charBoundaries } from '@verses-and-vinyl/domain';
+import type { ChordAnchor } from '@verses-and-vinyl/domain';
+import type { ReactNode } from 'react';
+import { useEffect, useState } from 'react';
+import type { GestureResponderEvent, TextStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { color } from '../ui/theme';
+import { chordOffsets, lineStarts, measureRows, offsetAtPoint, offsetXs, placeChords, usableLines } from './chordLayout';
+import type { ChordSpot, TextLine } from './chordLayout';
+import { LYRIC_BREAK_STRATEGY, LYRIC_LINE_HEIGHT, LYRIC_MIN_HEIGHT, LYRIC_PAD_TOP, lyricFont, lyricText } from './lyricText';
+import { useTextLines } from './textLines';
+
+export type ChordMode = 'lyrics' | 'chords';
+
+interface Props {
+  text: string;
+  chords: readonly ChordAnchor[];
+  mode: ChordMode;
+  /** Lyrics mode: the editable field (`LineField`), drawn under the chords. */
+  children?: ReactNode;
+  /** Chords mode: a tap on a letter, or after the last one, as a chord offset. */
+  onTapOffset?: (offset: number) => void;
+  /** Chords mode: a tap on a chord's pill. */
+  onTapChord?: (chord: ChordAnchor) => void;
+  /** Debug only (#33): tint the hidden copy of the line so it can be checked against the field. */
+  showMirror?: boolean;
+  /** Called each time the chords have been placed (the spike times a whole song with it). */
+  onPlaced?: () => void;
+}
+
+const PILL_HEIGHT = 21;
+/** An empty line reports no layout on iOS and Android: this stands in for it (baseline and cap height estimated from the type). */
+const EMPTY_LINE: TextLine = { text: '', x: 0, y: 0, width: 0, height: LYRIC_LINE_HEIGHT, ascender: LYRIC_LINE_HEIGHT / 2 + 6, capHeight: 12 };
+/** Space between a pill and the tops of the capitals under it. */
+const PILL_GAP = 3;
+
+/**
+ * One lyric line with its chords drawn above their letters, in both modes.
+ *
+ * Lyrics mode: the editable field is drawn as it is, and a transparent `Text`
+ * with the same type and width lies exactly on it, so it wraps the same way;
+ * its `onTextLayout` says where each visual line starts and where its baseline
+ * is. A hidden `Text` that never wraps measures the x of each chord
+ * (`chordLayout.measureRows`). Chords mode: the field is swapped for that same
+ * `Text`, now visible, so nothing reflows; it measures every letter boundary,
+ * and a tap is turned into an offset from them (`offsetAtPoint`).
+ */
+export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChord, showMirror, onPlaced }: Props) {
+  // Each measurement keeps the text it was taken for; a stale one is ignored.
+  const [layout, setLayout] = useState<{ text: string; lines: TextLine[] } | null>(null);
+  const [rowWidths, setRowWidths] = useState<{ rows: string; widths: number[] } | null>(null);
+  const lines = layout?.text === text ? usableLines(text, layout.lines, EMPTY_LINE) : null;
+  const offsets = mode === 'chords' ? charBoundaries(text) : chordOffsets(chords);
+  const rows = lines ? measureRows(text, lineStarts(text, lines), offsets) : null;
+  const xs = rows && rowWidths?.rows === rows ? offsetXs(offsets, rowWidths.widths) : null;
+  const placed = lines && xs ? placeChords(text, lines, chords, xs) : null;
+  // The last good spots stay up while a new measurement is on its way, so chords don't blink while typing.
+  const [last, setLast] = useState<{ key: string; spots: ChordSpot[] } | null>(null);
+  const placedKey = placed ? JSON.stringify(placed) : null;
+  if (placed && placedKey !== null && placedKey !== last?.key) setLast({ key: placedKey, spots: placed });
+  // Never an old pill for a chord that is gone, and none at all once the line has no layout.
+  const spots = placed ?? (lines ? (last?.spots ?? []).filter((p) => chords.some((c) => c.id === p.id)) : []);
+  useEffect(() => {
+    if (placedKey !== null) onPlaced?.();
+  }, [placedKey, onPlaced]);
+
+  const { ref: mirrorRef, onTextLayout: onMirrorLayout } = useTextLines((next) => setLayout({ text, lines: next }), `${mode}\u0000${text}`);
+  const { ref: measurerRef, onTextLayout: onMeasurerLayout } = useTextLines(
+    (next) => rows !== null && next.length === offsets.length + 1 && setRowWidths({ rows, widths: next.map((l) => l.width) }),
+    rows ?? '',
+  );
+
+  const onPressLine = (e: GestureResponderEvent) => {
+    if (!lines || !xs || !onTapOffset) return;
+    // iOS and Android give locationX/Y in the Text's box; react-native-web passes the DOM click, which has offsetX/Y.
+    const ne = e.nativeEvent as { locationX?: number; locationY?: number; offsetX?: number; offsetY?: number };
+    const x = ne.locationX ?? ne.offsetX;
+    const y = ne.locationY ?? ne.offsetY;
+    if (x === undefined || y === undefined) return;
+    const at = offsetAtPoint(text, lines, xs, x, y - LYRIC_PAD_TOP);
+    if (at !== null) onTapOffset(at);
+  };
+
+  const chordsMode = mode === 'chords';
+  return (
+    <View style={styles.wrap}>
+      {chordsMode ? null : children}
+      <Text
+        ref={mirrorRef as never}
+        onTextLayout={onMirrorLayout}
+        textBreakStrategy={LYRIC_BREAK_STRATEGY}
+        android_hyphenationFrequency="none"
+        accessible={chordsMode}
+        importantForAccessibility={chordsMode ? 'auto' : 'no-hide-descendants'}
+        accessibilityElementsHidden={!chordsMode}
+        accessibilityHint={chordsMode ? 'Tap a letter to add a chord' : undefined}
+        onPress={chordsMode ? onPressLine : undefined}
+        suppressHighlighting
+        testID={chordsMode ? 'chord-line' : 'lyric-mirror'}
+        style={[lyricText, chordsMode ? styles.shown : [styles.over, showMirror ? styles.tinted : styles.clear]]}
+      >
+        {text}
+      </Text>
+      {rows !== null ? (
+        <Text
+          ref={measurerRef as never}
+          onTextLayout={onMeasurerLayout}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          style={[lyricFont, styles.measurer]}
+        >
+          {rows}
+        </Text>
+      ) : null}
+      <View style={styles.pills} pointerEvents="box-none" importantForAccessibility={chordsMode ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={!chordsMode}>
+        {spots.map((s) => {
+          const chord = chords.find((c) => c.id === s.id);
+          const place = { left: s.x - 3, top: s.baseline - s.capHeight - PILL_GAP - PILL_HEIGHT };
+          return chordsMode && chord && onTapChord ? (
+            <Pressable key={s.id} style={[styles.pill, styles.pillBold, place]} onPress={() => onTapChord(chord)} accessibilityRole="button" accessibilityLabel={`Chord ${s.symbol}, tap to edit`} testID="chord-pill">
+              <Text style={[styles.pillText, styles.pillTextBold]}>{s.symbol}</Text>
+            </Pressable>
+          ) : (
+            <View key={s.id} style={[styles.pill, chordsMode ? styles.pillBold : styles.pillSoft, place]} pointerEvents="none" testID="chord-pill">
+              <Text style={[styles.pillText, chordsMode ? styles.pillTextBold : styles.pillTextSoft]}>{s.symbol}</Text>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/** The measuring rows never wrap (a row is at most one visual line, and the column is 560 wide) and are never seen. */
+const hidden = { position: 'absolute', left: 0, top: 0, width: 4000, opacity: 0, pointerEvents: 'none' } as TextStyle;
+
+const styles = StyleSheet.create({
+  wrap: { position: 'relative', width: '100%' },
+  over: { ...StyleSheet.absoluteFill, pointerEvents: 'none' } as TextStyle,
+  clear: { color: 'transparent' },
+  tinted: { color: 'rgba(230, 0, 60, 0.55)' },
+  shown: { width: '100%', minHeight: LYRIC_MIN_HEIGHT, color: color.ink },
+  measurer: hidden,
+  pills: { position: 'absolute', top: LYRIC_PAD_TOP, left: 0, right: 0, height: 0, overflow: 'visible' },
+  pill: { position: 'absolute', height: PILL_HEIGHT, paddingHorizontal: 7, borderRadius: 999, justifyContent: 'center' },
+  pillSoft: { backgroundColor: '#FFE0EB' },
+  pillBold: { backgroundColor: color.pink, shadowColor: color.pinkDeep, shadowOpacity: 1, shadowRadius: 0, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  pillText: { fontSize: 13, lineHeight: 15, fontWeight: '800' },
+  pillTextSoft: { color: '#A3104A' },
+  pillTextBold: { color: '#fff' },
+});

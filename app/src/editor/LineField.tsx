@@ -4,6 +4,7 @@ import type { NativeSyntheticEvent, TextInputKeyPressEvent, TextInputSelectionCh
 import { Platform, StyleSheet, TextInput } from 'react-native';
 import { color } from '../ui/theme';
 import type { Selection } from './lineEdit';
+import { LYRIC_BREAK_STRATEGY, LYRIC_MIN_HEIGHT, lyricText } from './lyricText';
 
 export interface LineFieldHandle {
   /** Focus the field and put the caret at `at`. */
@@ -21,7 +22,7 @@ interface Props {
   onBackspace: (selection: Selection) => boolean;
 }
 
-const MIN_HEIGHT = 64;
+const MIN_HEIGHT = LYRIC_MIN_HEIGHT;
 const isWeb = Platform.OS === 'web';
 /** A web textarea defaults to two rows, which fitLyric can't shrink below. Not on Android: there `rows` caps the lines. */
 const webRows = isWeb ? { rows: 1 } : {};
@@ -112,6 +113,7 @@ export function LineField({ text, handleRef, onChangeText, onEnter, onBackspace 
       autoCapitalize="sentences"
       autoComplete="off"
       textAlignVertical="top"
+      textBreakStrategy={LYRIC_BREAK_STRATEGY}
       {...webRows}
     />
   );
@@ -121,6 +123,6 @@ export function LineField({ text, handleRef, onChangeText, onEnter, onBackspace 
 const noOutline = (isWeb ? { outlineStyle: 'none' } : {}) as TextStyle;
 
 const styles = StyleSheet.create({
-  // The 60px line height leaves room for chords above the words.
-  line: { ...noOutline, width: '100%', minHeight: MIN_HEIGHT, fontSize: 17, lineHeight: 60, fontWeight: '500', color: color.ink, paddingTop: 4, paddingHorizontal: 0, paddingBottom: 0 },
+  // The type is shared with ChordLine, which must wrap exactly like this field.
+  line: { ...noOutline, ...lyricText, width: '100%', minHeight: MIN_HEIGHT, color: color.ink },
 });
