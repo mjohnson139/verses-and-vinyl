@@ -23,6 +23,10 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('library')).toBeVisible();
 });
 
+test('the library names the build', async ({ page }) => {
+  await expect(page.getByTestId('build-label')).toHaveText('web');
+});
+
 test('create a song, reload, reopen', async ({ page }) => {
   await expect(page.getByText('No songs yet')).toBeVisible();
   await createSong(page, 'Morning Light', 'First line\nSecond line');
