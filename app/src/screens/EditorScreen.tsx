@@ -3,6 +3,7 @@ import type { SectionKind, Song } from '@verses-and-vinyl/domain';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { TextStyle } from 'react-native';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SongDetails } from '../editor/SongDetails';
 import { LineField } from '../editor/LineField';
 import type { LineFieldHandle } from '../editor/LineField';
 import { backspace, enter, typeText, withEditableLines } from '../editor/lineEdit';
@@ -103,6 +104,13 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
             returnKeyType="next"
             submitBehavior="submit"
             onSubmitEditing={focusFirstLine}
+          />
+          <SongDetails
+            song={song}
+            onChange={(edit) => {
+              const next = edit(latest.current);
+              if (next !== latest.current) commit(next);
+            }}
           />
           <Text style={styles.save}>✦ {SAVE_TEXT[status]}</Text>
         </View>
