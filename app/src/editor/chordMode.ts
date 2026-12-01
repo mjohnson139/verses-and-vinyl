@@ -7,8 +7,9 @@
  * line and says what the screen should do next. Every edit returns a new
  * song, or the same object when nothing changed.
  */
-import { changeChordSymbol, charBoundaries, cleanSymbol, newId, nudgeChord, placeChord, removeChord, updateLine } from '@verses-and-vinyl/domain';
+import { changeChordSymbol, charBoundaries, cleanSymbol, newId, placeChord, removeChord, updateLine } from '@verses-and-vinyl/domain';
 import type { ChordAnchor, ID, IdFactory, LyricLine, Song } from '@verses-and-vinyl/domain';
+import { tapStops } from './chordLayout';
 
 export interface LineRef {
   sectionId: ID;
@@ -81,20 +82,34 @@ export function findSelected(song: Song, sel: SelectedChord): { line: LyricLine;
   return line && chord ? { line, chord } : null;
 }
 
+/**
+ * Where a nudge lands: the next letter a tap could also reach (`tapStops`), so
+ * a chord never ends up inside an accented letter or a joined emoji, where no
+ * tap could select it again. `undefined` at either end of the line.
+ */
+function nudgeTarget(line: LyricLine, offset: number, dir: -1 | 1): number | undefined {
+  const stops = tapStops(line.text);
+  return dir > 0 ? stops.find((o) => o > offset) : stops.filter((o) => o < offset).pop();
+}
+
 /** Which way the chord can still move: false at the ends of the line. */
 export function canNudge(line: LyricLine, chord: ChordAnchor): { left: boolean; right: boolean } {
-  const bounds = charBoundaries(line.text);
-  const i = bounds.indexOf(chord.offset);
-  return { left: i > 0, right: i >= 0 && i < bounds.length - 1 };
+  return { left: nudgeTarget(line, chord.offset, -1) !== undefined, right: nudgeTarget(line, chord.offset, 1) !== undefined };
 }
 
 /** Slide the selected chord one letter (prototype `nudge`). A taken letter gives a message; an edge or a missing chord gives `null`. */
 export function nudgeSelected(song: Song, sel: SelectedChord, dir: -1 | 1): { song: Song } | { message: string } | null {
   const found = findSelected(song, sel);
   if (!found) return null;
-  const result = nudgeChord(found.line, sel.chordId, dir);
-  if (result.ok) return { song: updateLine(song, sel.sectionId, sel.lineId, () => result.line) };
-  return result.reason === 'occupied' ? { message: NUDGE_BLOCKED } : null;
+  const to = nudgeTarget(found.line, found.chord.offset, dir);
+  if (to === undefined) return null;
+  if (found.line.chords.some((c) => c.id !== sel.chordId && c.offset === to)) return { message: NUDGE_BLOCKED };
+  return {
+    song: updateLine(song, sel.sectionId, sel.lineId, (l) => ({
+      ...l,
+      chords: l.chords.map((c) => (c.id === sel.chordId ? { ...c, offset: to } : c)).sort((a, b) => a.offset - b.offset),
+    })),
+  };
 }
 
 /** Delete the selected chord (prototype `removeChord`), keeping what Undo needs. */
@@ -114,6 +129,24 @@ export function restoreChord(song: Song, removed: RemovedChord): Song {
   if (!line || chord.offset > line.text.length || !charBoundaries(line.text).includes(chord.offset)) return song;
   if (line.chords.some((c) => c.offset === chord.offset || c.id === chord.id)) return song;
   return updateLine(song, removed.sectionId, removed.lineId, (l) => ({ ...l, chords: l.chords.concat([chord]).sort((a, b) => a.offset - b.offset) }));
+}
+
+/**
+ * The toast's Undo: the chord back, or why not. Another chord placed on its
+ * letter since gives the nudge message; a line that is gone gives `null`.
+ */
+export function undoRemoval(song: Song, removed: RemovedChord): { song: Song } | { message: string } | null {
+  const next = restoreChord(song, removed);
+  if (next !== song) return { song: next };
+  return findLine(song, removed)?.chords.some((c) => c.offset === removed.chord.offset) ? { message: NUDGE_BLOCKED } : null;
+}
+
+/** Space left above a tapped letter when the song scrolls it up, clear of the sheet (prototype `tapChar`: 30 px over the letter's box, which includes its chord row). */
+export const TAP_SCROLL_MARGIN = 60;
+
+/** Where the song scrolls after a tap in Chords mode, so the letter sits near the top, above the picker or the edit sheet. */
+export function scrollForTap(scrollY: number, tapPageY: number, docTopPageY: number): number {
+  return Math.max(0, Math.round(scrollY + tapPageY - docTopPageY - TAP_SCROLL_MARGIN));
 }
 
 /** The picker's "In this song": every symbol once, in play order, each line left to right. */

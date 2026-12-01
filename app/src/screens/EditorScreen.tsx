@@ -1,5 +1,6 @@
 import { touch } from '@verses-and-vinyl/domain';
 import type { SectionKind, Song } from '@verses-and-vinyl/domain';
+import type { ElementRef } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TextStyle } from 'react-native';
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -13,7 +14,7 @@ import { LineField } from '../editor/LineField';
 import type { LineFieldHandle } from '../editor/LineField';
 import { backspace, enter, typeText, withEditableLines } from '../editor/lineEdit';
 import type { LineEdit } from '../editor/lineEdit';
-import { canNudge, findSelected, letterContext, nudgeSelected, placeFromPicker, removeSelected, restoreChord, tapLetter, usedChords } from '../editor/chordMode';
+import { canNudge, findSelected, letterContext, nudgeSelected, placeFromPicker, removeSelected, scrollForTap, tapLetter, undoRemoval, usedChords } from '../editor/chordMode';
 import type { PickerState, RemovedChord, SelectedChord } from '../editor/chordMode';
 import type { SaveStatus } from '../library/autosave';
 import { Toast } from '../ui/Toast';
@@ -98,10 +99,15 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   const edit = (next: Song) => {
     if (next !== latest.current) commit(next);
   };
-  const tapOffset = (sectionId: string, lineId: string, offset: number) => {
+  // Where the song is scrolled, and where its top is on screen, so a tap can bring its letter up clear of the sheets.
+  const doc = useRef<ElementRef<typeof ScrollView>>(null);
+  const docTop = useRef(0);
+  const docScroll = useRef(0);
+  const tapOffset = (sectionId: string, lineId: string, offset: number, pageY?: number) => {
     const focus = tapLetter(latest.current, { sectionId, lineId }, offset);
     setPicker('picker' in focus ? focus.picker : null);
     setSelected('selected' in focus ? focus.selected : null);
+    if (pageY !== undefined) doc.current?.scrollTo({ y: scrollForTap(docScroll.current, pageY, docTop.current), animated: true });
   };
   const place = (symbol: string) => {
     const placed = picker && placeFromPicker(latest.current, picker, symbol);
@@ -128,7 +134,9 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     flash({ text: 'Chord removed. Undo brings it back.', removed: result.removed });
   };
   const undoRemove = () => {
-    if (toast?.removed) edit(restoreChord(latest.current, toast.removed));
+    const result = toast?.removed ? undoRemoval(latest.current, toast.removed) : null;
+    if (result && 'message' in result) return flash({ text: result.message });
+    if (result) edit(result.song);
     hideToast();
   };
   const handles = useRef(new Map<string, LineFieldHandle>());
@@ -199,7 +207,15 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
           <ModeSwitch mode={mode} onChange={changeMode} />
         </View>
       </View>
-      <ScrollView style={styles.doc} contentContainerStyle={[styles.column, styles.docInner]} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        ref={doc}
+        style={styles.doc}
+        contentContainerStyle={[styles.column, styles.docInner, mode === 'chords' && styles.docChords]}
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={32}
+        onScroll={(e) => (docScroll.current = e.nativeEvent.contentOffset.y)}
+        onLayout={() => doc.current?.measure?.((_x, _y, _w, _h, _px, py) => (docTop.current = py))}
+      >
         {song.arrangement.map((occ) => {
           const section = song.sections[occ.sectionId];
           if (!section) return null;
@@ -222,8 +238,8 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
                         chords={line.chords}
                         selectedChordId={here(selected) ? selected?.chordId : undefined}
                         targetOffset={here(picker) ? picker?.offset : undefined}
-                        onTapOffset={(offset) => tapOffset(section.id, line.id, offset)}
-                        onTapChord={(chord) => tapOffset(section.id, line.id, chord.offset)}
+                        onTapOffset={(offset, pageY) => tapOffset(section.id, line.id, offset, pageY)}
+                        onTapChord={(chord, pageY) => tapOffset(section.id, line.id, chord.offset, pageY)}
                       />
                     );
                   }
@@ -307,6 +323,8 @@ const styles = StyleSheet.create({
   hintText: { flex: 1, fontSize: 14, lineHeight: 19, color: '#fff' },
   doc: { flex: 1 },
   docInner: { paddingTop: 18, paddingHorizontal: 16, paddingBottom: 160 },
+  /** Room under the last line so a tap near the end can scroll it up above the picker. */
+  docChords: { paddingBottom: 560 },
   sec: { marginBottom: 24 },
   sechd: { flexDirection: 'row', marginBottom: 8, marginLeft: 2, minHeight: 36, alignItems: 'center' },
   stag: { fontSize: 14, fontWeight: '800', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, overflow: 'hidden', transform: [{ rotate: '-2deg' }] },

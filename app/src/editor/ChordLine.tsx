@@ -18,10 +18,10 @@ interface Props {
   mode: ChordMode;
   /** Lyrics mode: the editable field (`LineField`), drawn under the chords. */
   children?: ReactNode;
-  /** Chords mode: a tap on a letter, or after the last one, as a chord offset. */
-  onTapOffset?: (offset: number) => void;
+  /** Chords mode: a tap on a letter, or after the last one, as a chord offset, with the tap's page y when there is one. */
+  onTapOffset?: (offset: number, pageY?: number) => void;
   /** Chords mode: a tap on a chord's pill. */
-  onTapChord?: (chord: ChordAnchor) => void;
+  onTapChord?: (chord: ChordAnchor, pageY?: number) => void;
   /** Chords mode: this chord's pill is drawn selected (dark, with a pink ring). */
   selectedChordId?: string;
   /** Chords mode: a pink highlight behind the letter at this offset (the picker's target). */
@@ -71,12 +71,13 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
   const onPressLine = (e: GestureResponderEvent) => {
     if (!lines || !xs || !onTapOffset) return;
     // iOS and Android give locationX/Y in the Text's box; react-native-web passes the DOM click, which has offsetX/Y.
-    const ne = e.nativeEvent as { locationX?: number; locationY?: number; offsetX?: number; offsetY?: number };
+    const ne = e.nativeEvent as { locationX?: number; locationY?: number; offsetX?: number; offsetY?: number; pageY?: number };
     const x = ne.locationX ?? ne.offsetX;
     const y = ne.locationY ?? ne.offsetY;
-    if (x === undefined || y === undefined) return;
+    // An activation with no point (a screen reader's double-tap on Android) adds a chord at the end of the line.
+    if (x === undefined || y === undefined) return onTapOffset(text.length);
     const at = offsetAtPoint(text, lines, xs, x, y - LYRIC_PAD_TOP);
-    if (at !== null) onTapOffset(at);
+    if (at !== null) onTapOffset(at, ne.pageY);
   };
 
   const chordsMode = mode === 'chords';
@@ -117,7 +118,7 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
           const chord = chords.find((c) => c.id === s.id);
           const place = { left: s.x - 3, top: s.baseline - s.capHeight - PILL_GAP - PILL_HEIGHT };
           return chordsMode && chord && onTapChord ? (
-            <Pressable key={s.id} style={[styles.pill, styles.pillBold, s.id === selectedChordId && styles.pillSelected, place]} onPress={() => onTapChord(chord)} accessibilityRole="button" accessibilityLabel={`Chord ${s.symbol}, tap to edit`} testID="chord-pill">
+            <Pressable key={s.id} style={[styles.pill, styles.pillBold, s.id === selectedChordId && styles.pillSelected, place]} onPress={(e) => onTapChord(chord, e.nativeEvent.pageY)} accessibilityRole="button" accessibilityLabel={`Chord ${s.symbol}, tap to edit`} testID="chord-pill">
               <Text style={[styles.pillText, styles.pillTextBold]}>{s.symbol}</Text>
             </Pressable>
           ) : (

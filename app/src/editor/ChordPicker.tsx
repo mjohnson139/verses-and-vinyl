@@ -61,13 +61,12 @@ export function ChordPicker({ swapping, context, used, songKey, onPlace, onClose
   );
   return (
     <Modal visible transparent animationType={Platform.OS === 'web' ? 'none' : 'slide'} onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      <View style={styles.overlay} accessibilityViewIsModal>
         <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close chord picker" />
         <ScrollView
           style={styles.sheet}
           contentContainerStyle={styles.sheetInner}
           keyboardShouldPersistTaps="handled"
-          accessibilityViewIsModal
           accessibilityLabel="Chord picker"
           testID="chord-picker"
         >

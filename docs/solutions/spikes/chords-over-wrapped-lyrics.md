@@ -54,7 +54,7 @@ Run with the comparison screen at 360, 390, 768 and 1024 px wide. Screenshots: `
 - **Taps skip the inside of accented letters and most emoji** (`tapStops`: combining marks, variation selectors, skin tones, ZWJ sequences). A flag (two regional indicators) can still be split by a tap; #34 can add that if it matters. Chord offsets themselves follow `charBoundaries`, which is the domain's rule.
 - **An empty line** may report no layout on iOS and Android; `usableLines` stands in one empty line, so a chord can sit on a blank line and a tap there places one.
 - **A late layout event** for the text before an edit is dropped (`usableLines` checks that the lines add up to the text; the measuring rows must match in number).
-- **From review, for #34:** `showMirror` and `onPlaced` on `ChordLine` exist for the spike screen; remove them with it. The keep-the-last-spots rule lives in the component and is untested; move it into `chordLayout.ts` if it grows.
+- **From review, for #34:** `showMirror` and `onPlaced` on `ChordLine` existed for the spike screen; #34 removed them with it. The keep-the-last-spots rule lives in the component and is untested; move it into `chordLayout.ts` if it grows.
 - The pill sits 3 px above the cap height (`PILL_GAP`), from `capHeight`, which iOS and Android report. On web that is estimated.
 - The measuring `Text` is 4000 wide (a row is at most one visual line of a 560-wide column), invisible and absolutely placed.
 

@@ -8,7 +8,9 @@ import {
   placeFromPicker,
   removeSelected,
   restoreChord,
+  scrollForTap,
   tapLetter,
+  undoRemoval,
   usedChords,
 } from '../chordMode';
 
@@ -105,6 +107,21 @@ describe('nudge', () => {
     const empty = lineOf('e', '', [['x', 'C', 0]]);
     expect(canNudge(empty, empty.chords[0]!)).toEqual({ left: false, right: false });
   });
+  it('steps over a whole emoji or accented letter, as a tap would', () => {
+    // "a❤️b": the heart is U+2764 + U+FE0F (offsets 1-3); "e\u0301" is e + a combining accent.
+    for (const text of ['a\u2764\uFE0Fb', 'ae\u0301b', 'a\u{1F468}\u200D\u{1F469}\u200D\u{1F467}b']) {
+      const s2 = songOf([lineOf('l1', text, [['c1', 'G', 1]])]);
+      const right = nudgeSelected(s2, { ...ref, chordId: 'c1' }, 1) as { song: Song };
+      expect(chordsOf(right.song)[0]!.offset).toBe(text.length - 1);
+      const back = nudgeSelected(right.song, { ...ref, chordId: 'c1' }, -1) as { song: Song };
+      expect(chordsOf(back.song)[0]!.offset).toBe(1);
+    }
+  });
+  it('moves a chord stuck inside an emoji out to the next stop either way', () => {
+    const s2 = songOf([lineOf('l1', 'a\u2764\uFE0Fb', [['c1', 'G', 2]])]);
+    expect(chordsOf((nudgeSelected(s2, { ...ref, chordId: 'c1' }, -1) as { song: Song }).song)[0]!.offset).toBe(1);
+    expect(chordsOf((nudgeSelected(s2, { ...ref, chordId: 'c1' }, 1) as { song: Song }).song)[0]!.offset).toBe(3);
+  });
 });
 
 describe('remove and restore', () => {
@@ -130,6 +147,30 @@ describe('remove and restore', () => {
     const r = removeSelected(song, sel)!;
     const shorter = songOf([lineOf('l1', 'hi')]);
     expect(restoreChord(shorter, { ...r.removed, chord: { id: 'c1', symbol: 'G', offset: 6 } })).toBe(shorter);
+  });
+});
+
+describe('undoRemoval', () => {
+  const song = songOf([lineOf('l1', 'hello world', [['c1', 'G', 0]])]);
+  const removed = removeSelected(song, { ...ref, chordId: 'c1' })!;
+  it('puts the chord back', () => {
+    expect((undoRemoval(removed.song, removed.removed) as { song: Song }).song.sections).toEqual(song.sections);
+  });
+  it('says so when another chord took the letter', () => {
+    const taken = placeFromPicker(removed.song, { ...ref, offset: 0 }, 'C', counter())!.song;
+    expect(undoRemoval(taken, removed.removed)).toEqual({ message: 'Another chord is already there' });
+  });
+  it('is null when the line is gone', () => {
+    expect(undoRemoval(songOf([]), removed.removed)).toBeNull();
+  });
+});
+
+describe('scrollForTap', () => {
+  it('brings the tapped letter up to just under the top of the song', () => {
+    expect(scrollForTap(100, 700, 200)).toBe(540);
+  });
+  it('never scrolls above the top', () => {
+    expect(scrollForTap(0, 230, 200)).toBe(0);
   });
 });
 
