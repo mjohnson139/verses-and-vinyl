@@ -1,0 +1,159 @@
+import type { ChordAnchor } from '@verses-and-vinyl/domain';
+import {
+  SENTINEL,
+  cells,
+  chordOffsets,
+  lineIndexAt,
+  lineStarts,
+  measureRows,
+  offsetAtPoint,
+  offsetXs,
+  placeChords,
+  tapStops,
+} from '../chordLayout';
+import type { TextLine } from '../chordLayout';
+
+const chord = (id: string, offset: number, symbol = 'C'): ChordAnchor => ({ id, symbol, offset });
+const line = (text: string, y: number, x = 0): TextLine => ({ text, x, y, width: text.length * 10, height: 60, ascender: 40, capHeight: 12 });
+
+describe('lineStarts', () => {
+  it('adds up the visual lines', () => {
+    expect(lineStarts('hello world again', [{ text: 'hello ' }, { text: 'world ' }, { text: 'again' }])).toEqual([0, 6, 12]);
+  });
+  it('is [0] for one line or none', () => {
+    expect(lineStarts('hi', [{ text: 'hi' }])).toEqual([0]);
+    expect(lineStarts('hi', [])).toEqual([0]);
+  });
+  it('counts UTF-16 units of emoji', () => {
+    expect(lineStarts('I ❤️ 🎸 you', [{ text: 'I ❤️ ' }, { text: '🎸 you' }])).toEqual([0, 5]);
+  });
+  it('finds a line when a platform trims the space before it', () => {
+    expect(lineStarts('hello world', [{ text: 'hello' }, { text: 'world' }])).toEqual([0, 6]);
+  });
+  it('starts a line it cannot find where the last one ended', () => {
+    expect(lineStarts('hello world', [{ text: 'hello ' }, { text: 'xyz' }])).toEqual([0, 6]);
+  });
+});
+
+describe('lineIndexAt', () => {
+  it('puts a letter that starts a wrapped line on that line, and the end on the last', () => {
+    expect(lineIndexAt([0, 6, 12], 0)).toBe(0);
+    expect(lineIndexAt([0, 6, 12], 5)).toBe(0);
+    expect(lineIndexAt([0, 6, 12], 6)).toBe(1);
+    expect(lineIndexAt([0, 6, 12], 17)).toBe(2);
+  });
+});
+
+describe('measureRows', () => {
+  it('measures each offset from the start of its visual line, then the sentinel alone', () => {
+    expect(measureRows('hello world', [0, 6], [0, 2, 6, 8, 11])).toBe('|\nhe|\n|\nwo|\nworld|\n|');
+  });
+  it('keeps a trailing space before the sentinel', () => {
+    expect(measureRows('hello world', [0], [6])).toBe(`hello ${SENTINEL}\n${SENTINEL}`);
+  });
+  it('clamps offsets outside the line', () => {
+    expect(measureRows('abc', [0], [-2, 9])).toBe('|\nabc|\n|');
+  });
+});
+
+describe('chordOffsets', () => {
+  it('sorts by offset, then id, without touching the input', () => {
+    const chords = [chord('b', 4), chord('z', 1), chord('a', 4)];
+    expect(chordOffsets(chords)).toEqual([1, 4, 4]);
+    expect(chords.map((c) => c.id)).toEqual(['b', 'z', 'a']);
+  });
+});
+
+describe('offsetXs', () => {
+  it('takes the sentinel width off every row', () => {
+    expect([...offsetXs([0, 3], [4, 34, 4])!]).toEqual([
+      [0, 0],
+      [3, 30],
+    ]);
+  });
+  it('is null when the widths are for other rows', () => {
+    expect(offsetXs([0, 3], [4, 34])).toBeNull();
+  });
+  it('is never negative', () => {
+    expect(offsetXs([0], [3, 4])!.get(0)).toBe(0);
+  });
+});
+
+describe('placeChords', () => {
+  const lines = [line('hello ', 0, 2), line('world', 60, 2)];
+  const xs = new Map([
+    [1, 10],
+    [7, 10],
+  ]);
+  it('puts a chord on a wrapped line on that line, over its letter, by the baseline', () => {
+    expect(placeChords('hello world', lines, [chord('w', 7, 'G'), chord('h', 1)], xs)).toEqual([
+      { id: 'h', symbol: 'C', offset: 1, line: 0, x: 12, baseline: 40, capHeight: 12 },
+      { id: 'w', symbol: 'G', offset: 7, line: 1, x: 12, baseline: 100, capHeight: 12 },
+    ]);
+  });
+  it('waits while a chord is not measured, or there is no layout', () => {
+    expect(placeChords('hello world', lines, [chord('x', 3)], xs)).toBeNull();
+    expect(placeChords('hello world', [], [], xs)).toBeNull();
+  });
+});
+
+describe('offsetAtPoint', () => {
+  const text = 'hello world';
+  const lines = [line('hello ', 0), line('world', 60)];
+  // 10 px a letter: offsets 0..5 on line 0, 6..11 on line 1.
+  const xs = new Map<number, number>();
+  for (let o = 0; o <= 11; o++) xs.set(o, o < 6 ? o * 10 : (o - 6) * 10);
+  const tap = (x: number, y: number) => offsetAtPoint(text, lines, xs, x, y);
+
+  it('finds the letter under the finger', () => {
+    expect(tap(25, 30)).toBe(2);
+    expect(tap(0, 10)).toBe(0);
+    expect(tap(15, 90)).toBe(7);
+  });
+  it('takes the first letter for a tap left of it', () => {
+    expect(tap(-5, 90)).toBe(6);
+  });
+  it('takes the end of the line right of the very last letter', () => {
+    expect(tap(55, 90)).toBe(11);
+  });
+  it('takes the last letter of a wrapped line right of it, not the next line', () => {
+    expect(tap(300, 30)).toBe(5);
+  });
+  it('takes the last line below the text', () => {
+    expect(tap(15, 500)).toBe(7);
+  });
+  it('waits while a boundary is not measured', () => {
+    const partial = new Map(xs);
+    partial.delete(1);
+    expect(offsetAtPoint(text, lines, partial, 25, 30)).toBeNull();
+  });
+  it('never lands inside an emoji', () => {
+    const t = 'I ❤️ 🎸 x';
+    const l = [line(t, 0)];
+    const all = new Map<number, number>();
+    for (let o = 0; o <= t.length; o++) all.set(o, o * 10);
+    const hits = new Set<number>();
+    for (let x = 0; x < 120; x += 3) hits.add(offsetAtPoint(t, l, all, x, 30)!);
+    expect([...hits].sort((a, b) => a - b)).toEqual([0, 1, 2, 4, 5, 7, 8, 9]);
+  });
+});
+
+describe('tapStops', () => {
+  it('skips the parts of a character', () => {
+    expect(tapStops('a❤️b')).toEqual([0, 1, 3, 4]);
+    expect(tapStops('éx')).toEqual([0, 2, 3]);
+    expect(tapStops('👍🏽!')).toEqual([0, 4, 5]);
+    expect(tapStops('👩‍🎤')).toEqual([0, 5]);
+  });
+});
+
+describe('cells', () => {
+  it('is one cell per code point, with UTF-16 offsets', () => {
+    expect(cells('a😀 b')).toEqual([
+      { ch: 'a', offset: 0, space: false },
+      { ch: '😀', offset: 1, space: false },
+      { ch: ' ', offset: 3, space: true },
+      { ch: 'b', offset: 4, space: false },
+    ]);
+  });
+});

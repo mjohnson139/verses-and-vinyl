@@ -9,6 +9,7 @@ import { realUpdatesPort } from './src/build/updatesPort';
 import { createAutosave } from './src/library/autosave';
 import type { SaveStatus } from './src/library/autosave';
 import { deletedToast, leaveAction, removeEntry, sameEntries, upsertEntry } from './src/library/library';
+import { ChordsSpikeScreen } from './spike/ChordsSpikeScreen';
 import { EditorScreen } from './src/screens/EditorScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { store } from './src/store';
@@ -34,6 +35,8 @@ export default function App() {
   const [status, setStatus] = useState<SaveStatus>('saved');
   const [open, setOpen] = useState<Song | null>(null);
   const [deleted, setDeleted] = useState<Deleted | null>(null);
+  // The #33 chords spike screen, reached by a hidden long-press on "My Songs"; removed by #34.
+  const [spike, setSpike] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const entriesRef = useRef(entries);
@@ -125,6 +128,16 @@ export default function App() {
     [autosave],
   );
 
+  // Android back leaves the #33 spike screen.
+  useEffect(() => {
+    if (!spike) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSpike(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [spike]);
+
   // Android back in the editor goes to the library.
   useEffect(() => {
     if (!open) return;
@@ -199,11 +212,13 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
-        {open ? (
+        {spike && !open ? (
+          <ChordsSpikeScreen onBack={() => setSpike(false)} />
+        ) : open ? (
           <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} />
         ) : (
           <View style={styles.root}>
-            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} />
+            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onOpenSpike={() => setSpike(true)} />
             {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : null}
           </View>
         )}

@@ -69,7 +69,12 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
 
   const onPressLine = (e: GestureResponderEvent) => {
     if (!lines || !xs || !onTapOffset) return;
-    const at = offsetAtPoint(text, lines, xs, e.nativeEvent.locationX, e.nativeEvent.locationY - LYRIC_PAD_TOP);
+    // iOS and Android give locationX/Y in the Text's box; react-native-web passes the DOM click, which has offsetX/Y.
+    const ne = e.nativeEvent as { locationX?: number; locationY?: number; offsetX?: number; offsetY?: number };
+    const x = ne.locationX ?? ne.offsetX;
+    const y = ne.locationY ?? ne.offsetY;
+    if (x === undefined || y === undefined) return;
+    const at = offsetAtPoint(text, lines, xs, x, y - LYRIC_PAD_TOP);
     if (at !== null) onTapOffset(at);
   };
 
