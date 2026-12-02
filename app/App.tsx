@@ -10,7 +10,7 @@ import { createAutosave } from './src/library/autosave';
 import { backUpSongs } from './src/library/backup';
 import { useIncomingFiles } from './src/library/incomingShare';
 import { pickFiles } from './src/library/pickFiles';
-import { restoreSongs } from './src/library/restore';
+import { RESTORE_FAILED, restoreSongs } from './src/library/restore';
 import type { IncomingFile } from './src/library/restore';
 import { shareFile } from './src/library/shareFile';
 import type { SaveStatus } from './src/library/autosave';
@@ -109,31 +109,43 @@ export default function App() {
 
   // "Bring songs back in" (the menu) and files sent from another app: both import the same way.
   const [shareNote, setShareNote] = useState<string | null>(null);
+  // One import at a time: a share can arrive while the menu's import runs.
+  const importing = useRef<Promise<unknown>>(Promise.resolve());
   const bringIn = useCallback(
-    async (files: IncomingFile[]) => {
-      const { message, changed } = await restoreSongs(files, {
-        saveAll: async () => {
-          await autosave.flushAll();
-          return !autosave.hasUnsaved();
-        },
-        exportSongs: () => store.exportSongs(),
-        listVersions: (id) => store.listVersions(id),
-        saveSong: (song) => store.saveSong(song),
-        saveVersion: (id, version) => store.saveVersion(id, version),
-        now: Date.now,
-      });
-      if (changed) {
-        edits.current++;
-        const fresh = await store.listSongs().catch(() => null);
-        if (fresh) setEntries(fresh);
-        setNow(Date.now());
-      }
-      return message;
+    (files: IncomingFile[]) => {
+      const importOnce = async () => {
+        const { message, changed } = await restoreSongs(files, {
+          saveAll: async () => {
+            await autosave.flushAll();
+            return !autosave.hasUnsaved();
+          },
+          exportSongs: () => store.exportSongs(),
+          listVersions: (id) => store.listVersions(id),
+          saveSong: (song) => store.saveSong(song),
+          saveVersion: (id, version) => store.saveVersion(id, version),
+          now: Date.now,
+        });
+        if (changed) {
+          edits.current++;
+          const fresh = await store.listSongs().catch(() => null);
+          if (fresh) setEntries(fresh);
+          setNow(Date.now());
+        }
+        return message;
+      };
+      const run = importing.current.then(importOnce);
+      importing.current = run.catch(() => undefined);
+      return run;
     },
     [autosave],
   );
   const onRestore = useCallback(async () => {
-    const files = await pickFiles().catch(() => null);
+    let files: IncomingFile[] | null;
+    try {
+      files = await pickFiles();
+    } catch {
+      return RESTORE_FAILED;
+    }
     return files ? bringIn(files) : null;
   }, [bringIn]);
   // Going to the background saves now; coming back checks for an update.
@@ -180,8 +192,13 @@ export default function App() {
   useEffect(() => () => clearTimeout(shareTimer.current), []);
   const onShared = useCallback(
     async (files: IncomingFile[]) => {
-      if (editing.current) await goLibrary(editing.current);
-      const text = await bringIn(files);
+      let text: string;
+      try {
+        if (editing.current) await goLibrary(editing.current);
+        text = await bringIn(files);
+      } catch {
+        text = RESTORE_FAILED;
+      }
       clearTimeout(shareTimer.current);
       setShareNote(text);
       shareTimer.current = setTimeout(() => setShareNote(null), TOAST_MS);

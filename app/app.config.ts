@@ -65,7 +65,8 @@ export function withVariant(config: ExpoConfig, raw: string | undefined): ExpoCo
   const variant = appVariant(raw);
   const projectId = (config.extra?.eas as { projectId?: string } | undefined)?.projectId;
   const updatesOn = variant !== 'production' && !!projectId;
-  const bundleId = variant === 'preview' ? PREVIEW_ID : (config.ios?.bundleIdentifier ?? '');
+  const bundleId = variant === 'preview' ? PREVIEW_ID : config.ios?.bundleIdentifier;
+  if (!bundleId) throw new Error('app.json needs ios.bundleIdentifier (the share extension is named after it)');
   const out: ExpoConfig = {
     ...config,
     plugins: [...(config.plugins ?? []), sharingPlugin(bundleId)],
