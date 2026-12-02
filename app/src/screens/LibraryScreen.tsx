@@ -24,12 +24,14 @@ interface Props {
   /** A new version is downloaded: the footer offers to install it. */
   updateReady: boolean;
   onInstallUpdate: () => void;
+  /** "Back up my songs": zips every song and opens the share sheet. Resolves with a line to show, or null. */
+  onBackup: () => Promise<string | null>;
 }
 
 const NOTE_MS = 3000;
 
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
-export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate }: Props) {
+export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup }: Props) {
   // For a moment after the long-press, the footer says what the check found.
   const [note, setNote] = useState<string | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -41,6 +43,21 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
     },
     [],
   );
+  const [backingUp, setBackingUp] = useState(false);
+  const [backupNote, setBackupNote] = useState<string | null>(null);
+  const backupTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(backupTimer.current), []);
+  const backUp = async () => {
+    if (backingUp) return;
+    clearTimeout(backupTimer.current);
+    setBackupNote(null);
+    setBackingUp(true);
+    const said = await onBackup();
+    if (!mounted.current) return;
+    setBackingUp(false);
+    setBackupNote(said);
+    if (said) backupTimer.current = setTimeout(() => setBackupNote(null), NOTE_MS);
+  };
   const checkUpdate = async () => {
     clearTimeout(noteTimer.current);
     setNote('Checking for an update…');
@@ -78,6 +95,23 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
       ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
       ListFooterComponent={
         <View style={styles.foot}>
+          {entries.length ? (
+            <View style={styles.backup}>
+              <Pressable
+                style={({ pressed }) => [styles.backupButton, (pressed || backingUp) && styles.backupPressed]}
+                onPress={backUp}
+                disabled={backingUp}
+                testID="backup"
+                accessibilityRole="button"
+                accessibilityState={{ busy: backingUp }}
+              >
+                <Text style={styles.backupTitle}>{backingUp ? 'Backing up…' : 'Back up my songs'}</Text>
+              </Pressable>
+              <Text style={styles.backupSmall} testID="backup-note">
+                {backupNote ?? 'Every song in one zip, for Files, Drive or email.'}
+              </Text>
+            </View>
+          ) : null}
           <Text style={styles.build} testID="build-label" onLongPress={checkUpdate} accessibilityHint="Long-press to check for an update">
             {note ?? BUILD_LABEL}
           </Text>
@@ -179,6 +213,11 @@ const styles = StyleSheet.create({
   del: { width: 52, borderLeftWidth: 2, borderLeftColor: color.border, alignItems: 'center', justifyContent: 'center' },
   delText: { color: color.danger, fontSize: 18, fontWeight: '700' },
   foot: { marginTop: 28, marginBottom: 24, gap: 6 },
+  backup: { alignItems: 'center', gap: 8, marginBottom: 22 },
+  backupButton: { paddingVertical: 12, paddingHorizontal: 22, borderRadius: 999, borderWidth: 2, borderColor: color.border, backgroundColor: color.card },
+  backupPressed: { opacity: 0.6 },
+  backupTitle: { fontSize: 15, fontWeight: '800', color: color.ink },
+  backupSmall: { fontSize: 13, color: color.muted, textAlign: 'center' },
   build: { fontSize: 11, color: color.faint, textAlign: 'center' },
   install: { color: color.pink, fontWeight: '800' },
   ready: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },

@@ -122,3 +122,19 @@ for (const { name, width, height } of chordSizes) {
     await page.screenshot({ path: `${dir}/edit-${name}.png` });
   });
 }
+
+// Back up my songs (#27): written to docs/screenshots/27/ for the PR.
+for (const { name, width, height } of chordSizes) {
+  test(`backup screenshots at ${name} width`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    for (const [title, line] of [['Morning Light', 'First line'], ['Harbour Song', 'Low tide'], ['Paper Moons', 'Fold it twice']]) {
+      await page.getByTestId('new-song').click();
+      await page.getByTestId('song-title').fill(title!);
+      await page.getByTestId('lyric-line').first().fill(line!);
+      await page.getByTestId('back').click();
+    }
+    await expect(page.getByTestId('backup')).toBeVisible();
+    await page.screenshot({ path: `../docs/screenshots/27/library-${name}.png`, fullPage: true });
+  });
+}

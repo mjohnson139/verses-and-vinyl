@@ -7,6 +7,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { checkMessage, createUpdater } from './src/build/updater';
 import { realUpdatesPort } from './src/build/updatesPort';
 import { createAutosave } from './src/library/autosave';
+import { backUpSongs } from './src/library/backup';
+import { shareFile } from './src/library/shareFile';
 import type { SaveStatus } from './src/library/autosave';
 import { deletedToast, leaveAction, removeEntry, sameEntries, upsertEntry } from './src/library/library';
 import { EditorScreen } from './src/screens/EditorScreen';
@@ -85,6 +87,20 @@ export default function App() {
       .then(refreshOffer);
     setOfferUpdate(false);
   }, [updater, autosave, refreshOffer]);
+
+  // "Back up my songs": saves anything still pending first, so the zip has the newest words.
+  const onBackup = useCallback(
+    () =>
+      backUpSongs({
+        exportSongs: async () => {
+          await autosave.flushAll();
+          return store.exportSongs();
+        },
+        share: shareFile,
+        now: Date.now,
+      }),
+    [autosave],
+  );
 
   // Going to the background saves now; coming back checks for an update.
   useEffect(() => {
@@ -203,7 +219,7 @@ export default function App() {
           <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} />
         ) : (
           <View style={styles.root}>
-            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} />
+            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} />
             {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : null}
           </View>
         )}
