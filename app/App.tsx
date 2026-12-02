@@ -8,6 +8,10 @@ import { checkMessage, createUpdater } from './src/build/updater';
 import { realUpdatesPort } from './src/build/updatesPort';
 import { createAutosave } from './src/library/autosave';
 import { backUpSongs } from './src/library/backup';
+import { useIncomingFiles } from './src/library/incomingShare';
+import { pickFiles } from './src/library/pickFiles';
+import { restoreSongs } from './src/library/restore';
+import type { IncomingFile } from './src/library/restore';
 import { shareFile } from './src/library/shareFile';
 import type { SaveStatus } from './src/library/autosave';
 import { deletedToast, leaveAction, removeEntry, sameEntries, upsertEntry } from './src/library/library';
@@ -103,6 +107,35 @@ export default function App() {
     [autosave],
   );
 
+  // "Bring songs back in" (the menu) and files sent from another app: both import the same way.
+  const [shareNote, setShareNote] = useState<string | null>(null);
+  const bringIn = useCallback(
+    async (files: IncomingFile[]) => {
+      const { message, changed } = await restoreSongs(files, {
+        saveAll: async () => {
+          await autosave.flushAll();
+          return !autosave.hasUnsaved();
+        },
+        exportSongs: () => store.exportSongs(),
+        listVersions: (id) => store.listVersions(id),
+        saveSong: (song) => store.saveSong(song),
+        saveVersion: (id, version) => store.saveVersion(id, version),
+        now: Date.now,
+      });
+      if (changed) {
+        edits.current++;
+        const fresh = await store.listSongs().catch(() => null);
+        if (fresh) setEntries(fresh);
+        setNow(Date.now());
+      }
+      return message;
+    },
+    [autosave],
+  );
+  const onRestore = useCallback(async () => {
+    const files = await pickFiles().catch(() => null);
+    return files ? bringIn(files) : null;
+  }, [bringIn]);
   // Going to the background saves now; coming back checks for an update.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
@@ -141,6 +174,21 @@ export default function App() {
     },
     [autosave],
   );
+
+  // A share from Files, Mail or Drive: close the song (saving it), bring the files in, and say what came in on My Songs.
+  const shareTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(shareTimer.current), []);
+  const onShared = useCallback(
+    async (files: IncomingFile[]) => {
+      if (editing.current) await goLibrary(editing.current);
+      const text = await bringIn(files);
+      clearTimeout(shareTimer.current);
+      setShareNote(text);
+      shareTimer.current = setTimeout(() => setShareNote(null), TOAST_MS);
+    },
+    [bringIn, goLibrary],
+  );
+  useIncomingFiles(onShared);
 
   // Android back in the editor goes to the library.
   useEffect(() => {
@@ -220,8 +268,8 @@ export default function App() {
           <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} />
         ) : (
           <View style={styles.root}>
-            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} />
-            {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : null}
+            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} />
+            {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : shareNote ? <Toast text={shareNote} /> : null}
           </View>
         )}
         <StatusBar style="dark" />

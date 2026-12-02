@@ -140,3 +140,31 @@ for (const { name, width, height } of chordSizes) {
     await page.screenshot({ path: `../docs/screenshots/27/menu-${name}.png` });
   });
 }
+
+// Bring songs back in (#49): written to docs/screenshots/49/ for the PR.
+for (const { name, width, height } of chordSizes) {
+  test(`restore screenshots at ${name} width`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    for (const [title, line] of [['Morning Light', 'First line'], ['Harbour Song', 'Low tide']]) {
+      await page.getByTestId('new-song').click();
+      await page.getByTestId('song-title').fill(title!);
+      await page.getByTestId('lyric-line').first().fill(line!);
+      await page.getByTestId('back').click();
+    }
+    await page.getByTestId('menu').click();
+    const downloading = page.waitForEvent('download');
+    await page.getByTestId('backup').click();
+    const zipPath = await (await downloading).path();
+    await page.getByLabel('Delete Harbour Song').click();
+    await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 10_000 });
+    await page.getByTestId('menu').click();
+    await expect(page.getByTestId('restore')).toBeVisible();
+    await page.screenshot({ path: `../docs/screenshots/49/menu-${name}.png` });
+    const choosing = page.waitForEvent('filechooser');
+    await page.getByTestId('restore').click();
+    await (await choosing).setFiles(zipPath);
+    await expect(page.getByTestId('toast')).toHaveText('Added 1 song');
+    await page.screenshot({ path: `../docs/screenshots/49/result-${name}.png` });
+  });
+}
