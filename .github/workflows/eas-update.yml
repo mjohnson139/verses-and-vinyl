@@ -77,12 +77,10 @@ jobs:
             message="PR #$PR_NUMBER: $PR_TITLE (${SHA:0:7})"
           fi
           npm run --silent "update:$VARIANT" -- --message "$message" --json > update.json
-          group=$(jq -r '.[0].group' update.json)
+          # Each platform has its own runtime version, so each gets its own update group.
           {
             echo "### Published to \`$VARIANT\`"
             echo "$message"
             echo
-            jq -r '.[] | "- \(.platform): runtime \(.runtimeVersion)"' update.json
-            echo
-            echo "https://expo.dev/accounts/mjohnson139/projects/verses-and-vinyl/updates/$group"
+            jq -r '.[] | "- \(.platform): runtime \(.runtimeVersion), https://expo.dev/accounts/mjohnson139/projects/verses-and-vinyl/updates/\(.group)"' update.json
           } >> "$GITHUB_STEP_SUMMARY"
