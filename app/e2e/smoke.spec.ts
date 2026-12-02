@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { strFromU8, unzipSync } from 'fflate';
 
 async function expectLines(page: Page, lines: string[]) {
   const fields = page.getByTestId('lyric-line');
@@ -375,4 +377,27 @@ test.describe('chords', () => {
     await pills(page).click();
     await expect(page.getByTestId('chord-edit')).toContainText(`on ${word}`);
   });
+});
+
+test('back up my songs downloads one zip with a file per song', async ({ page }) => {
+  await page.getByTestId('menu').click();
+  await expect(page.getByTestId('backup')).toBeDisabled();
+  await page.getByLabel('Close menu').click();
+  await expect(page.getByTestId('menu-sheet')).toHaveCount(0);
+  await createSong(page, 'Morning Light', 'First line\nSecond line');
+  await createSong(page, 'AC/DC tribute', 'Loud line');
+
+  await page.getByTestId('menu').click();
+  const downloading = page.waitForEvent('download');
+  await page.getByTestId('backup').click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toMatch(/^My Songs \d{4}-\d{2}-\d{2}\.zip$/);
+
+  const zip = unzipSync(new Uint8Array(readFileSync(await download.path())));
+  const folder = download.suggestedFilename().replace(/\.zip$/, '');
+  expect(Object.keys(zip).sort()).toEqual([`${folder}/AC-DC tribute.json`, `${folder}/Morning Light.json`]);
+  const song = JSON.parse(strFromU8(zip[`${folder}/Morning Light.json`]!));
+  expect(song).toMatchObject({ title: 'Morning Light', schemaVersion: 1 });
+  expect(JSON.stringify(song)).toContain('Second line');
+  await expect(page.getByTestId('menu-sheet')).toHaveCount(0);
 });

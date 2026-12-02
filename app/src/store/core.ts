@@ -17,6 +17,14 @@ export interface SongEntry {
   title: string;
   updatedAt: number;
 }
+/** One song file as a backup carries it: the text the store would write, and what to name it by. */
+export interface ExportedSong {
+  id: ID;
+  title: string;
+  updatedAt: number;
+  /** JSON, the same format as songs/<id>.json. */
+  text: string;
+}
 export interface StoreOptions {
   now?: () => number;
 }
@@ -31,6 +39,13 @@ export interface Store {
   saveSong(song: Song): Promise<void>;
   /** Replaces the song with a tombstone and drops it from the index. Versions stay. */
   deleteSong(id: ID): Promise<void>;
+  /**
+   * Every song on the device as file text, newest updatedAt first, for a
+   * manual backup. Deleted songs are left out. A damaged file is healed the
+   * same way `loadSong` heals it; a song from a newer app is copied as it is,
+   * since a backup must not drop words this app cannot read.
+   */
+  exportSongs(): Promise<ExportedSong[]>;
   /** The song's versions, newest `at` first. */
   listVersions(songId: ID): Promise<Version[]>;
   /** Writes the version, then deletes the files of the versions that fall off (domain `addVersion`, latest 60). */
@@ -209,6 +224,40 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
     return { song: heal(id), healed: true };
   }
 
+  // ---- export ----
+
+  /** The title of a file this app cannot read (from a newer app), or '' if it has none. */
+  function rawTitle(text: string): { title: string; updatedAt: number } {
+    try {
+      const raw: unknown = JSON.parse(text);
+      const o = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+      return { title: typeof o.title === 'string' ? o.title : '', updatedAt: typeof o.updatedAt === 'number' ? o.updatedAt : 0 };
+    } catch {
+      return { title: '', updatedAt: 0 };
+    }
+  }
+
+  function exportAll(): ExportedSong[] {
+    const out: ExportedSong[] = [];
+    let anyHealed = false;
+    for (const name of fs.list(songsDir)) {
+      if (!name.endsWith('.json')) continue;
+      const id = stripSuffix(name, '.json');
+      const { song, healed } = readSong(id);
+      anyHealed ||= healed;
+      if (song) {
+        out.push({ ...entryOf(song), text: JSON.stringify(song) });
+        continue;
+      }
+      const text = fs.readText(songPath(id));
+      if (text === null) continue;
+      const parsed = parseStoredSong(text, id);
+      if (!parsed.ok && parsed.kind === 'newer') out.push({ id, ...rawTitle(text), text });
+    }
+    if (anyHealed) rebuildIndex();
+    return out.sort(newestFirst);
+  }
+
   // ---- the index: a cache, never the source of truth ----
 
   function readIndex(): SongEntry[] | null {
@@ -287,6 +336,7 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
         writeSafe(songPath(id), JSON.stringify(makeTombstone(id, now())));
         updateIndex((entries) => entries.filter((e) => e.id !== id));
       }),
+    exportSongs: () => run(exportAll),
     listVersions: (songId) => run(() => readVersions(songId)),
     saveVersion: (songId, version) =>
       run(() => {

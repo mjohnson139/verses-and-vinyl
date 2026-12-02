@@ -446,3 +446,48 @@ describe('written versions parse', () => {
     expect(parsed.ok && parsed.value).toEqual(v);
   });
 });
+
+describe('exportSongs', () => {
+  it('returns every song as JSON in the stored format, newest first, without deleted songs', async () => {
+    const t = setup();
+    const a = makeSong('a', 'Old', 100);
+    const b = makeSong('b', 'New', 200);
+    const c = makeSong('c', 'Gone', 300);
+    for (const s of [a, b, c]) await t.store.saveSong(s);
+    await t.store.deleteSong('c');
+    const out = await t.store.exportSongs();
+    expect(out.map((e) => e.id)).toEqual(['b', 'a']);
+    expect(out[0]).toMatchObject({ id: 'b', title: 'New', updatedAt: 200 });
+    expect(JSON.parse(out[0]!.text)).toEqual(JSON.parse(t.files.get(songFile('b'))!));
+    expect(JSON.parse(out[1]!.text)).toEqual(a);
+  });
+
+  it('heals a damaged song from its backup copy and exports that', async () => {
+    const t = setup();
+    const v1 = makeSong('a', 'One', 1);
+    await t.store.saveSong(v1);
+    await t.store.saveSong({ ...v1, title: 'Two', updatedAt: 2 });
+    t.files.set(songFile('a'), '{"id":"a","tit');
+    const out = await t.open().exportSongs();
+    expect(out.map((e) => JSON.parse(e.text))).toEqual([v1]);
+    expect(quarantined(t.files)).toHaveLength(1);
+  });
+
+  it('copies a song from a newer app as it is, so the backup keeps it', async () => {
+    const t = setup();
+    await t.store.saveSong(makeSong('a', 'Mine', 100));
+    const newer = JSON.stringify({ id: 'z', title: 'From the future', updatedAt: 50, schemaVersion: 999, shape: 'unknown' });
+    t.files.set(songFile('z'), newer);
+    const out = await t.open().exportSongs();
+    expect(out.map((e) => e.id)).toEqual(['a', 'z']);
+    expect(out[1]).toEqual({ id: 'z', title: 'From the future', updatedAt: 50, text: newer });
+    expect(t.files.get(songFile('z'))).toBe(newer);
+  });
+
+  it('leaves out leftovers that are not song files', async () => {
+    const t = setup();
+    await t.store.saveSong(makeSong('a', 'One', 1));
+    await t.store.saveSong(makeSong('a', 'Two', 2)); // leaves a.json.bak
+    expect((await t.store.exportSongs()).map((e) => e.title)).toEqual(['Two']);
+  });
+});
