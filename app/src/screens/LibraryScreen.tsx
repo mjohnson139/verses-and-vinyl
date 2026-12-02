@@ -8,6 +8,7 @@ import type { SaveStatus } from '../library/autosave';
 import { ago, coverLetter, coverStyle, librarySubtitle } from '../library/library';
 import type { SongEntry } from '../store';
 import { COLUMN, color } from '../ui/theme';
+import { Toast } from '../ui/Toast';
 
 const BUILD_LABEL = buildLabel(readBuildInfo());
 
@@ -43,6 +44,7 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
     },
     [],
   );
+  const [menuOpen, setMenuOpen] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
   const [backupNote, setBackupNote] = useState<string | null>(null);
   const backupTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -50,6 +52,7 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
   // A ref, not the state: two taps in one frame would both see backingUp false.
   const backupBusy = useRef(false);
   const backUp = async () => {
+    setMenuOpen(false);
     if (backupBusy.current) return;
     backupBusy.current = true;
     clearTimeout(backupTimer.current);
@@ -72,9 +75,23 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
   };
   const header = (
     <View>
-      <Text style={styles.h1} accessibilityRole="header">
-        My Songs
-      </Text>
+      <View style={styles.titleRow}>
+        <Text style={styles.h1} accessibilityRole="header">
+          My Songs
+        </Text>
+        <Pressable
+          style={({ pressed }) => [styles.menuButton, (pressed || menuOpen) && styles.menuButtonOn]}
+          onPress={() => setMenuOpen(true)}
+          testID="menu"
+          accessibilityRole="button"
+          accessibilityLabel="Menu"
+          hitSlop={6}
+        >
+          <View style={styles.bar} />
+          <View style={styles.bar} />
+          <View style={styles.bar} />
+        </Pressable>
+      </View>
       <Text style={styles.sub}>{librarySubtitle(entries.length, status)}</Text>
       <Pressable style={styles.new} onPress={onNew} testID="new-song" accessibilityRole="button">
         <View style={styles.plus}>
@@ -89,90 +106,121 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
     </View>
   );
   return (
-    <FlatList
-      testID="library"
-      style={styles.page}
-      contentContainerStyle={styles.column}
-      data={entries}
-      keyExtractor={(e) => e.id}
-      ListHeaderComponent={header}
-      ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
-      ListFooterComponent={
-        <View style={styles.foot}>
-          {entries.length ? (
-            <View style={styles.backup}>
+    <View style={styles.page}>
+      <FlatList
+        testID="library"
+        style={styles.page}
+        contentContainerStyle={styles.column}
+        data={entries}
+        keyExtractor={(e) => e.id}
+        ListHeaderComponent={header}
+        ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
+        ListFooterComponent={
+          <View style={styles.foot}>
+            <Text style={styles.build} testID="build-label" onLongPress={checkUpdate} accessibilityHint="Long-press to check for an update">
+              {note ?? BUILD_LABEL}
+            </Text>
+            {/* Left alone, the new version installs the next time the app starts. */}
+            {updateReady ? (
+              <View style={styles.ready} testID="update-ready">
+                <Text style={styles.build}>New version ready · </Text>
+                {/* A finger-sized target around small text. */}
+                <Pressable onPress={onInstallUpdate} hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} accessibilityRole="button" testID="install-update">
+                  {({ pressed }) => <Text style={[styles.build, styles.install, pressed && styles.installPressed]}>Install</Text>}
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+        }
+        ListEmptyComponent={
+          loaded ? (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>No songs yet</Text>
+              <Text style={styles.emptyText}>Tap New song and write your first line.</Text>
+            </View>
+          ) : undefined
+        }
+        renderItem={({ item }) => {
+          const title = displayTitle(item);
+          const cover = coverStyle(item.id);
+          return (
+            <View style={styles.card} testID="song-row">
+              <Pressable style={styles.open} onPress={() => onOpen(item.id)} accessibilityRole="button" accessibilityLabel={`Open ${title}`}>
+                <View style={[styles.cover, { backgroundColor: cover.bg, transform: [{ rotate: `${cover.tilt}deg` }] }]}>
+                  <Text style={[styles.coverText, { color: cover.fg }]}>{coverLetter(item)}</Text>
+                </View>
+                <View style={styles.txt}>
+                  <Text style={styles.t1} numberOfLines={1}>
+                    {title}
+                  </Text>
+                  <Text style={styles.t3}>Edited {ago(item.updatedAt, now)}</Text>
+                </View>
+              </Pressable>
               <Pressable
-                style={({ pressed }) => [styles.backupButton, (pressed || backingUp) && styles.backupPressed]}
-                onPress={backUp}
-                disabled={backingUp}
-                testID="backup"
+                style={styles.del}
+                onPress={() => onDelete(item.id)}
+                testID="delete-song"
                 accessibilityRole="button"
-                accessibilityState={{ busy: backingUp }}
+                accessibilityLabel={`Delete ${title}`}
               >
-                <Text style={styles.backupTitle}>{backingUp ? 'Backing up…' : 'Back up my songs'}</Text>
-              </Pressable>
-              <Text style={styles.backupSmall} testID="backup-note">
-                {backupNote ?? 'Every song in one zip, for Files, Drive or email.'}
-              </Text>
-            </View>
-          ) : null}
-          <Text style={styles.build} testID="build-label" onLongPress={checkUpdate} accessibilityHint="Long-press to check for an update">
-            {note ?? BUILD_LABEL}
-          </Text>
-          {/* Left alone, the new version installs the next time the app starts. */}
-          {updateReady ? (
-            <View style={styles.ready} testID="update-ready">
-              <Text style={styles.build}>New version ready · </Text>
-              {/* A finger-sized target around small text. */}
-              <Pressable onPress={onInstallUpdate} hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} accessibilityRole="button" testID="install-update">
-                {({ pressed }) => <Text style={[styles.build, styles.install, pressed && styles.installPressed]}>Install</Text>}
+                <Text style={styles.delText}>✕</Text>
               </Pressable>
             </View>
-          ) : null}
+          );
+        }}
+      />
+      {menuOpen ? (
+        <View style={StyleSheet.absoluteFill} testID="menu-sheet">
+          <Pressable style={styles.scrim} onPress={() => setMenuOpen(false)} accessibilityRole="button" accessibilityLabel="Close menu" />
+          <View style={styles.menuColumn} pointerEvents="box-none">
+            <View style={styles.menu} accessibilityRole="menu">
+              <Pressable
+                style={({ pressed }) => [styles.item, pressed && styles.itemPressed, !entries.length && styles.itemOff]}
+                onPress={backUp}
+                disabled={!entries.length}
+                testID="backup"
+                accessibilityRole="menuitem"
+                accessibilityState={{ disabled: !entries.length }}
+              >
+                <Text style={styles.itemTitle}>Back up my songs</Text>
+                <Text style={styles.itemSmall}>{entries.length ? 'One zip of every song, to keep anywhere.' : 'Write a song first.'}</Text>
+              </Pressable>
+            </View>
+          </View>
         </View>
-      }
-      ListEmptyComponent={
-        loaded ? (
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>No songs yet</Text>
-            <Text style={styles.emptyText}>Tap New song and write your first line.</Text>
-          </View>
-        ) : undefined
-      }
-      renderItem={({ item }) => {
-        const title = displayTitle(item);
-        const cover = coverStyle(item.id);
-        return (
-          <View style={styles.card} testID="song-row">
-            <Pressable style={styles.open} onPress={() => onOpen(item.id)} accessibilityRole="button" accessibilityLabel={`Open ${title}`}>
-              <View style={[styles.cover, { backgroundColor: cover.bg, transform: [{ rotate: `${cover.tilt}deg` }] }]}>
-                <Text style={[styles.coverText, { color: cover.fg }]}>{coverLetter(item)}</Text>
-              </View>
-              <View style={styles.txt}>
-                <Text style={styles.t1} numberOfLines={1}>
-                  {title}
-                </Text>
-                <Text style={styles.t3}>Edited {ago(item.updatedAt, now)}</Text>
-              </View>
-            </Pressable>
-            <Pressable
-              style={styles.del}
-              onPress={() => onDelete(item.id)}
-              testID="delete-song"
-              accessibilityRole="button"
-              accessibilityLabel={`Delete ${title}`}
-            >
-              <Text style={styles.delText}>✕</Text>
-            </Pressable>
-          </View>
-        );
-      }}
-    />
+      ) : null}
+      {backingUp || backupNote ? <Toast text={backingUp ? 'Backing up…' : (backupNote ?? '')} /> : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.page },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  menuButton: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  menuButtonOn: { backgroundColor: '#FBE3EC' },
+  bar: { width: 20, height: 2.5, borderRadius: 2, backgroundColor: color.ink },
+  scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(42, 20, 56, 0.12)' },
+  menuColumn: { width: '100%', maxWidth: COLUMN, alignSelf: 'center', alignItems: 'flex-end', paddingTop: 76, paddingHorizontal: 18 },
+  menu: {
+    width: 290,
+    maxWidth: '100%',
+    backgroundColor: color.card,
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: color.border,
+    padding: 6,
+    shadowColor: color.ink,
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
+  },
+  item: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, gap: 3 },
+  itemPressed: { backgroundColor: color.chip },
+  itemOff: { opacity: 0.45 },
+  itemTitle: { fontSize: 16, fontWeight: '800', color: color.ink },
+  itemSmall: { fontSize: 13, lineHeight: 18, color: color.muted },
   column: { width: '100%', maxWidth: COLUMN, alignSelf: 'center', paddingTop: 26, paddingHorizontal: 18, paddingBottom: 120 },
   h1: { fontSize: 40, lineHeight: 44, fontWeight: '800', letterSpacing: -0.8, color: color.ink },
   sub: { marginTop: 8, marginBottom: 22, fontSize: 15, color: color.muted },
@@ -217,11 +265,6 @@ const styles = StyleSheet.create({
   del: { width: 52, borderLeftWidth: 2, borderLeftColor: color.border, alignItems: 'center', justifyContent: 'center' },
   delText: { color: color.danger, fontSize: 18, fontWeight: '700' },
   foot: { marginTop: 28, marginBottom: 24, gap: 6 },
-  backup: { alignItems: 'center', gap: 8, marginBottom: 22 },
-  backupButton: { paddingVertical: 12, paddingHorizontal: 22, borderRadius: 999, borderWidth: 2, borderColor: color.border, backgroundColor: color.card },
-  backupPressed: { opacity: 0.6 },
-  backupTitle: { fontSize: 15, fontWeight: '800', color: color.ink },
-  backupSmall: { fontSize: 13, color: color.muted, textAlign: 'center' },
   build: { fontSize: 11, color: color.faint, textAlign: 'center' },
   install: { color: color.pink, fontWeight: '800' },
   ready: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },

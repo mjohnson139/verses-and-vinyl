@@ -380,10 +380,14 @@ test.describe('chords', () => {
 });
 
 test('back up my songs downloads one zip with a file per song', async ({ page }) => {
-  await expect(page.getByTestId('backup')).toHaveCount(0);
+  await page.getByTestId('menu').click();
+  await expect(page.getByTestId('backup')).toBeDisabled();
+  await page.getByLabel('Close menu').click();
+  await expect(page.getByTestId('menu-sheet')).toHaveCount(0);
   await createSong(page, 'Morning Light', 'First line\nSecond line');
   await createSong(page, 'AC/DC tribute', 'Loud line');
 
+  await page.getByTestId('menu').click();
   const downloading = page.waitForEvent('download');
   await page.getByTestId('backup').click();
   const download = await downloading;
@@ -395,5 +399,5 @@ test('back up my songs downloads one zip with a file per song', async ({ page })
   const song = JSON.parse(strFromU8(zip[`${folder}/Morning Light.json`]!));
   expect(song).toMatchObject({ title: 'Morning Light', schemaVersion: 1 });
   expect(JSON.stringify(song)).toContain('Second line');
-  await expect(page.getByTestId('backup')).toHaveText('Back up my songs');
+  await expect(page.getByTestId('menu-sheet')).toHaveCount(0);
 });

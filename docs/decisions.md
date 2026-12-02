@@ -8,7 +8,7 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 Decided by the session in #27, on the issue's defaults; the owner can overrule.
 - **A zip, not a folder.** The share sheet (`expo-sharing`) takes one file, and Android cannot share a folder at all; a zip is one file the songwriter can save to Files, iCloud Drive, Google Drive or attach to an email, and a laptop opens with a double-click. It is made by `fflate`, a small pure-JavaScript zip library with no native code.
 - **What is in it:** a folder `My Songs <date>/` with one `<title>.json` per song (the store's own song format, so it can be brought back in), named so it opens on macOS, Windows and Drive, and numbered when two songs share a title. Deleted songs and version history are left out; a song from a newer app is copied as it is.
-- **"Back up my songs"** sits at the foot of My Songs, under the list, whenever there is a song. Nothing leaves the device until the songwriter picks a place in the system sheet.
+- **"Back up my songs" lives in a menu** (☰ beside the "My Songs" heading), not as a button on the page. The owner, on testing it on the iPad (2026-12-02): "just having that button down at the bottom like that seems kind of amateur. We need a hamburger menu that has like backup songs in there", and the page should not turn into everything thrown on it. Library-wide actions (backup now, bringing songs back in with #49) go in that menu; the page keeps New song and the songs. Nothing leaves the device until the songwriter picks a place in the system sheet.
 - **Importing the files back** (and prototype songs) is a follow-up `feat(library)` issue.
 
 ### 2026-12-02: Two test apps, one per channel, updated by GitHub Actions

@@ -134,7 +134,9 @@ for (const { name, width, height } of chordSizes) {
       await page.getByTestId('lyric-line').first().fill(line!);
       await page.getByTestId('back').click();
     }
+    await page.screenshot({ path: `../docs/screenshots/27/library-${name}.png` });
+    await page.getByTestId('menu').click();
     await expect(page.getByTestId('backup')).toBeVisible();
-    await page.screenshot({ path: `../docs/screenshots/27/library-${name}.png`, fullPage: true });
+    await page.screenshot({ path: `../docs/screenshots/27/menu-${name}.png` });
   });
 }
