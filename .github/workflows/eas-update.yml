@@ -1,0 +1,86 @@
+name: EAS Update
+
+# Two internal test apps update themselves from here (docs/decisions.md, 2026-12-02):
+# - a merge to main publishes to the `main` channel ("Verses & Vinyl");
+# - a push to an open PR from this repository publishes to the `preview`
+#   channel ("V&V Preview"); the last PR pushed wins.
+# The store build has updates off and never reads either channel.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    # Fork and Dependabot PRs get no EXPO_TOKEN and must never publish.
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The PR's own commit, not GitHub's merge commit, so the footer names a commit the owner can find.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install -g npm@11.21.2
+      - run: npm ci
+      - run: npm run verify
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    env:
+      VARIANT: ${{ github.event_name == 'push' && 'main' || 'preview' }}
+    # One publish per channel at a time; a newer run waiting replaces an older one waiting.
+    concurrency:
+      group: eas-update-${{ github.event_name == 'push' && 'main' || 'preview' }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install -g npm@11.21.2
+      - run: npm ci
+      - uses: expo/expo-github-action@v8
+        with:
+          # Pinned: the summary step parses `eas update --json`. Bump on purpose.
+          eas-version: 27.11.0
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Check the latest build can take this update
+        working-directory: app
+        run: ../.github/scripts/check-runtime-version.sh "$VARIANT"
+      - name: Publish
+        working-directory: app
+        env:
+          # Through env, never inlined: commit messages and PR titles are untrusted text.
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [[ "$VARIANT" == main ]]; then
+            message="$(head -n 1 <<<"$COMMIT_MESSAGE")"
+          else
+            message="PR #$PR_NUMBER: $PR_TITLE (${SHA:0:7})"
+          fi
+          npm run --silent "update:$VARIANT" -- --message "$message" --json > update.json
+          # Each platform has its own runtime version, so each gets its own update group.
+          {
+            echo "### Published to \`$VARIANT\`"
+            echo "$message"
+            echo
+            jq -r '.[] | "- \(.platform): runtime \(.runtimeVersion), https://expo.dev/accounts/mjohnson139/projects/verses-and-vinyl/updates/\(.group)"' update.json
+          } >> "$GITHUB_STEP_SUMMARY"

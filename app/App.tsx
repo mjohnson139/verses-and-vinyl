@@ -65,7 +65,7 @@ export default function App() {
     };
   }, []);
 
-  // Over-the-air updates (preview builds only): download in the background, run them only on My Songs.
+  // Over-the-air updates (test builds only, main and preview): download in the background, run them only on My Songs.
   // A downloaded update is offered in the footer of My Songs ("New version ready · Install"); left
   // alone, expo-updates installs it on the next cold start. Install restarts
   // the app, so it waits for a moment with no song open, opening or closing, and for every word on

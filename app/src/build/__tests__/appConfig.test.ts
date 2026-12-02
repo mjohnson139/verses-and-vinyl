@@ -1,39 +1,110 @@
+/// <reference types="node" />
+import fs from 'node:fs';
+import path from 'node:path';
 import type { ExpoConfig } from 'expo/config';
-import { withUpdates } from '../../../app.config';
+import { PREVIEW_ID, withVariant } from '../../../app.config';
 import appJson from '../../../app.json';
 import easJson from '../../../eas.json';
 import pkg from '../../../package.json';
 
 const base = appJson.expo as unknown as ExpoConfig;
 const URL = 'https://u.expo.dev/b071e15b-b00f-44de-a810-8f8d81b0f42a';
+const appDir = path.resolve(__dirname, '../../..');
 
-describe('app config: over-the-air updates only in preview builds', () => {
-  it('preview builds take updates from the project URL', () => {
-    const c = withUpdates(base, 'preview');
+describe('app config: main variant', () => {
+  const c = withVariant(base, 'main');
+
+  it('takes updates from the project URL with the fingerprint runtime version', () => {
     expect(c.updates).toEqual({ url: URL, enabled: true });
     expect(c.runtimeVersion).toEqual({ policy: 'fingerprint' });
   });
 
-  it.each([undefined, '', 'production', 'development', 'Preview'])('any other variant (%s) has updates off and no URL', (variant) => {
-    const c = withUpdates(base, variant);
-    expect(c.updates).toEqual({ enabled: false });
+  it('is the base app', () => {
+    expect(c.name).toBe('Verses & Vinyl');
+    expect(c.ios?.bundleIdentifier).toBe('app.versesandvinyl');
+    expect(c.android?.package).toBe('app.versesandvinyl');
+    expect(c.scheme).toBe(base.scheme);
+    expect(c.icon).toBe(base.icon);
+  });
+});
+
+describe('app config: preview variant', () => {
+  const c = withVariant(base, 'preview');
+
+  it('takes updates from the same project URL', () => {
+    expect(c.updates).toEqual({ url: URL, enabled: true });
+    expect(c.runtimeVersion).toEqual({ policy: 'fingerprint' });
   });
 
-  it('keeps everything from app.json', () => {
-    const c = withUpdates(base, 'preview');
+  it('is a separate app named V&V Preview', () => {
+    expect(PREVIEW_ID).toBe('app.versesandvinyl.preview');
+    expect(c.name).toBe('V&V Preview');
+    expect(c.ios?.bundleIdentifier).toBe('app.versesandvinyl.preview');
+    expect(c.android?.package).toBe('app.versesandvinyl.preview');
+    expect(c.scheme).toBe('versesandvinyl-preview');
+  });
+
+  it('uses the orange icons and keeps the monochrome image', () => {
+    expect(c.icon).toBe('./assets/icon-preview.png');
+    expect(c.android?.adaptiveIcon).toMatchObject({
+      foregroundImage: './assets/android-icon-foreground-preview.png',
+      backgroundImage: './assets/android-icon-background-preview.png',
+      monochromeImage: base.android?.adaptiveIcon?.monochromeImage,
+    });
+  });
+
+  it('keeps the other ios and android settings from app.json', () => {
+    expect(c.ios?.supportsTablet).toBe(base.ios?.supportsTablet);
+    expect(c.android?.predictiveBackGestureEnabled).toBe(base.android?.predictiveBackGestureEnabled);
+  });
+
+  it('names image files that exist, and the icon differs from the original', () => {
+    const paths = [c.icon, c.android?.adaptiveIcon?.foregroundImage, c.android?.adaptiveIcon?.backgroundImage] as string[];
+    for (const p of paths) expect(fs.existsSync(path.join(appDir, p))).toBe(true);
+    const original = fs.readFileSync(path.join(appDir, 'assets/icon.png'));
+    const preview = fs.readFileSync(path.join(appDir, 'assets/icon-preview.png'));
+    expect(preview.equals(original)).toBe(false);
+  });
+});
+
+describe('app config: every other variant fails closed', () => {
+  it.each([undefined, '', 'production', 'development', 'Preview', 'MAIN', 'main '])('%j has updates off, no URL, and the base app', (variant) => {
+    const c = withVariant(base, variant);
+    expect(c.updates).toEqual({ enabled: false });
+    expect(c.name).toBe(base.name);
+    expect(c.ios?.bundleIdentifier).toBe(base.ios?.bundleIdentifier);
+    expect(c.android?.package).toBe(base.android?.package);
+    expect(c.icon).toBe(base.icon);
+  });
+
+  it.each(['main', 'preview'])('%s has updates off when app.json has no projectId', (variant) => {
+    const noProject = { ...base, extra: {} } as ExpoConfig;
+    expect(withVariant(noProject, variant).updates).toEqual({ enabled: false });
+  });
+
+  it.each([undefined, 'main', 'preview'])('keeps extra and owner from app.json (%s)', (variant) => {
+    const c = withVariant(base, variant);
     expect(c.extra).toEqual(base.extra);
     expect(c.owner).toBe(base.owner);
-    expect(c.ios?.bundleIdentifier).toBe(base.ios?.bundleIdentifier);
+  });
+});
+
+describe('eas.json and npm scripts agree on the variants', () => {
+  it.each(['main', 'preview'] as const)('the %s profile, channel and update script line up', (v) => {
+    const profile = easJson.build[v];
+    expect(profile.env.APP_VARIANT).toBe(v);
+    expect(profile.channel).toBe(v);
+    expect(profile.distribution).toBe('internal');
+    expect(profile.environment).toBe('preview');
+    const script = pkg.scripts[`update:${v}` as 'update:main' | 'update:preview'];
+    expect(script).toMatch(new RegExp(`^APP_VARIANT=${v} eas update --channel ${v} --environment preview\\b`));
+    expect(script).toContain('--non-interactive');
   });
 
-  it('eas.json: the preview profile sets APP_VARIANT=preview on the preview channel; production sets nothing', () => {
-    expect(easJson.build.preview.env.APP_VARIANT).toBe('preview');
-    expect(easJson.build.preview.channel).toBe('preview');
-    expect(JSON.stringify(easJson.build.production)).not.toContain('APP_VARIANT');
-    expect(JSON.stringify(easJson.build.development)).not.toContain('APP_VARIANT');
-  });
-
-  it('the update script publishes with the same variant the preview build has', () => {
-    expect(pkg.scripts['update:preview']).toMatch(/^APP_VARIANT=preview eas update --channel preview\b/);
+  it('production and development builds set neither a variant nor a channel', () => {
+    for (const p of [easJson.build.production, easJson.build.development]) {
+      expect(JSON.stringify(p)).not.toContain('APP_VARIANT');
+      expect(JSON.stringify(p)).not.toContain('channel');
+    }
   });
 });

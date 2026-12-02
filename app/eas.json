@@ -8,12 +8,24 @@
       "developmentClient": true,
       "distribution": "internal"
     },
+    "main": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "channel": "main",
+      "environment": "preview",
+      "env": {
+        "APP_VARIANT": "main"
+      }
+    },
     "preview": {
       "distribution": "internal",
       "android": {
         "buildType": "apk"
       },
       "channel": "preview",
+      "environment": "preview",
       "env": {
         "APP_VARIANT": "preview"
       }
