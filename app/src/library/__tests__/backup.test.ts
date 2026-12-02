@@ -1,6 +1,6 @@
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { BACKUP_FAILED, BACKUP_MIME, NOTHING_TO_BACK_UP, backUpSongs, backupFiles, backupName, songFileName, zipBackup } from '../backup';
+import { UNSAVED_CHANGES, BACKUP_FAILED, BACKUP_MIME, NOTHING_TO_BACK_UP, backUpSongs, backupFiles, backupName, songFileName, zipBackup } from '../backup';
 import type { ExportedSong } from '../../store';
 
 const song = (id: string, title: string, updatedAt = Date.UTC(2026, 10, 1)): ExportedSong => ({
@@ -45,6 +45,8 @@ describe('songFileName', () => {
     expect(songFileName('CON')).toBe('CON (song)');
     expect(songFileName('lpt1')).toBe('lpt1 (song)');
     expect(songFileName('Console')).toBe('Console');
+    expect(songFileName('aux.final')).toBe('aux.final (song)');
+    expect(songFileName('COM¹')).toBe('COM¹ (song)');
   });
 });
 
@@ -59,6 +61,15 @@ describe('backupFiles', () => {
   it('numbers songs that would share a name, ignoring case', () => {
     const paths = backupFiles([song('a', 'Home'), song('b', 'home'), song('c', 'HOME'), song('d', 'Home (2)'), song('e', '')], 'f').map((f) => f.path);
     expect(paths).toEqual(['f/Home.json', 'f/home (2).json', 'f/HOME (3).json', 'f/Home (2) (2).json', 'f/Untitled song.json']);
+  });
+
+  it('numbers names that differ only in how an accent is encoded', () => {
+    const paths = backupFiles([song('a', 'Caf\u00e9'), song('b', 'Cafe\u0301')], 'f').map((f) => f.path);
+    expect(paths).toEqual(['f/Caf\u00e9.json', 'f/Cafe\u0301 (2).json']);
+  });
+  it('numbers titles that only collide after the length cap', () => {
+    const paths = backupFiles([song('a', `${'x'.repeat(80)}one`), song('b', `${'x'.repeat(80)}two`)], 'f').map((f) => f.path);
+    expect(paths).toEqual([`f/${'x'.repeat(80)}.json`, `f/${'x'.repeat(80)} (2).json`]);
   });
 });
 
@@ -83,6 +94,7 @@ describe('backUpSongs', () => {
   it('shares one zip named for the day', async () => {
     const shared: { name: string; bytes: Uint8Array; mime: string }[] = [];
     const said = await backUpSongs({
+      saveAll: async () => true,
       exportSongs: async () => [song('a', 'Morning Light')],
       share: async (name, bytes, mime) => void shared.push({ name, bytes, mime }),
       now,
@@ -95,12 +107,18 @@ describe('backUpSongs', () => {
   });
   it('says so when there is nothing to back up, and shares nothing', async () => {
     let calls = 0;
-    const said = await backUpSongs({ exportSongs: async () => [], share: async () => void calls++, now });
+    const said = await backUpSongs({ saveAll: async () => true, exportSongs: async () => [], share: async () => void calls++, now });
     expect(said).toBe(NOTHING_TO_BACK_UP);
     expect(calls).toBe(0);
   });
+  it('refuses to back up while a change is unsaved, so the zip never misses words', async () => {
+    let exported = 0;
+    const said = await backUpSongs({ saveAll: async () => false, exportSongs: async () => (exported++, [song('a', 'x')]), share: async () => {}, now });
+    expect(said).toBe(UNSAVED_CHANGES);
+    expect(exported).toBe(0);
+  });
   it('turns a failure into a line of copy', async () => {
-    expect(await backUpSongs({ exportSongs: async () => Promise.reject(new Error('disk')), share: async () => {}, now })).toBe(BACKUP_FAILED);
-    expect(await backUpSongs({ exportSongs: async () => [song('a', 'x')], share: async () => Promise.reject(new Error('no sheet')), now })).toBe(BACKUP_FAILED);
+    expect(await backUpSongs({ saveAll: async () => true, exportSongs: async () => Promise.reject(new Error('disk')), share: async () => {}, now })).toBe(BACKUP_FAILED);
+    expect(await backUpSongs({ saveAll: async () => true, exportSongs: async () => [song('a', 'x')], share: async () => Promise.reject(new Error('no sheet')), now })).toBe(BACKUP_FAILED);
   });
 });

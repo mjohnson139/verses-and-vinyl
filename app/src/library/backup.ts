@@ -27,7 +27,8 @@ export function backupName(at: Date): string {
 
 const MAX_NAME = 80;
 // Names Windows will not open as a file, whatever the extension.
-const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
+// Windows reads the part before the first dot, so "aux.final" is reserved too.
+const RESERVED = /^(con|prn|aux|nul|com[\d¹²³]|lpt[\d¹²³])$/i;
 
 /**
  * A file name for a song title that opens on macOS, Windows, Android, iOS
@@ -41,9 +42,12 @@ export function songFileName(title: string): string {
     .replace(/^[\s.]+|[\s.]+$/g, '');
   name = Array.from(name).slice(0, MAX_NAME).join('').replace(/[\s.]+$/, '');
   if (!name) name = displayTitle({ title: '' });
-  if (RESERVED.test(name)) name = `${name} (song)`;
+  if (RESERVED.test(name.split('.')[0]!.trim())) name = `${name} (song)`;
   return name;
 }
+
+// macOS and Windows match names ignoring case, and macOS ignores how accents are encoded.
+const nameKey = (name: string) => name.normalize('NFC').toLowerCase();
 
 /** One file per song, named by title; a second song with the same name (any case) gets " (2)", then " (3)". */
 export function backupFiles(songs: ExportedSong[], folder: string): BackupFile[] {
@@ -51,8 +55,8 @@ export function backupFiles(songs: ExportedSong[], folder: string): BackupFile[]
   return songs.map((song) => {
     const base = songFileName(song.title);
     let name = base;
-    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} (${n})`;
-    taken.add(name.toLowerCase());
+    for (let n = 2; taken.has(nameKey(name)); n++) name = `${base} (${n})`;
+    taken.add(nameKey(name));
     return { path: `${folder}/${name}.json`, text: song.text, modifiedAt: song.updatedAt };
   });
 }
@@ -74,6 +78,8 @@ export function zipBackup(files: BackupFile[], now: number): Uint8Array {
 export const BACKUP_MIME = 'application/zip';
 
 export interface BackupDeps {
+  /** Saves anything still pending; false if a change could not be saved, so the zip would miss it. */
+  saveAll: () => Promise<boolean>;
   exportSongs: () => Promise<ExportedSong[]>;
   /** Hands the file to the share sheet (devices) or the browser's download (web). Resolves when the sheet closes. */
   share: (fileName: string, bytes: Uint8Array, mimeType: string) => Promise<void>;
@@ -84,11 +90,13 @@ export interface BackupDeps {
 export type BackupResult = string | null;
 
 export const NOTHING_TO_BACK_UP = 'No songs to back up yet';
+export const UNSAVED_CHANGES = "Some changes haven't saved yet. Try again in a moment";
 export const BACKUP_FAILED = "Couldn't back up your songs. Try again";
 
 /** Builds the zip of every song and hands it to the share sheet. Never throws: a failure is a line of copy. */
 export async function backUpSongs(deps: BackupDeps): Promise<BackupResult> {
   try {
+    if (!(await deps.saveAll())) return UNSAVED_CHANGES;
     const songs = await deps.exportSongs();
     if (!songs.length) return NOTHING_TO_BACK_UP;
     const now = deps.now();

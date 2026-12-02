@@ -92,10 +92,11 @@ export default function App() {
   const onBackup = useCallback(
     () =>
       backUpSongs({
-        exportSongs: async () => {
+        saveAll: async () => {
           await autosave.flushAll();
-          return store.exportSongs();
+          return !autosave.hasUnsaved();
         },
+        exportSongs: () => store.exportSongs(),
         share: shareFile,
         now: Date.now,
       }),

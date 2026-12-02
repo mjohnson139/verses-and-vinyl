@@ -47,12 +47,16 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
   const [backupNote, setBackupNote] = useState<string | null>(null);
   const backupTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(backupTimer.current), []);
+  // A ref, not the state: two taps in one frame would both see backingUp false.
+  const backupBusy = useRef(false);
   const backUp = async () => {
-    if (backingUp) return;
+    if (backupBusy.current) return;
+    backupBusy.current = true;
     clearTimeout(backupTimer.current);
     setBackupNote(null);
     setBackingUp(true);
     const said = await onBackup();
+    backupBusy.current = false;
     if (!mounted.current) return;
     setBackingUp(false);
     setBackupNote(said);
