@@ -10,14 +10,17 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
   verify:
-    # Fork PRs get no secrets and must never publish.
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    # Fork and Dependabot PRs get no EXPO_TOKEN and must never publish.
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -53,7 +56,8 @@ jobs:
       - run: npm ci
       - uses: expo/expo-github-action@v8
         with:
-          eas-version: latest
+          # Pinned: the summary step parses `eas update --json`. Bump on purpose.
+          eas-version: 27.11.0
           token: ${{ secrets.EXPO_TOKEN }}
       - name: Check the latest build can take this update
         working-directory: app

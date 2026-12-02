@@ -1,5 +1,5 @@
 /**
- * Over-the-air updates while the app runs (preview builds only; production
+ * Over-the-air updates while the app runs (test builds only, main and preview; production
  * has updates off, docs/decisions.md 2026-12-01). expo-updates already checks
  * on a cold start; this also checks whenever the app comes back to the
  * foreground and downloads in the background. A ready update is offered in the
