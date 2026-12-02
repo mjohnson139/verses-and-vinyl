@@ -14,7 +14,8 @@
     "export:web": "expo export -p web",
     "verify": "npm run typecheck && npm run lint && npm test && npm run export:web",
     "e2e": "playwright test --trace off",
-    "update:preview": "APP_VARIANT=preview eas update --channel preview --non-interactive"
+    "update:preview": "APP_VARIANT=preview eas update --channel preview --environment preview --non-interactive",
+    "update:main": "APP_VARIANT=main eas update --channel main --environment preview --non-interactive"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",

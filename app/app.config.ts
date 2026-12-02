@@ -1,26 +1,60 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 /**
- * app.json holds the app's config; this adds over-the-air updates for test
- * builds only (owner decision, 2026-12-01, docs/decisions.md).
+ * app.json holds the app's config; this picks the app variant from
+ * APP_VARIANT (owner decisions, 2026-12-01 and 2026-12-02, docs/decisions.md).
  *
- * Fails closed: updates are on, with an update URL, only when
- * APP_VARIANT=preview. The preview build profile sets it (eas.json), and so
- * does `npm run update:preview`, which must: the `fingerprint` runtime
- * version hashes this config, so an update published without it would carry
- * a different runtime version and never reach a preview build. Every other
- * build (production, a local release build, a new profile) has no update URL
- * and updates off, so the app songwriters install never contacts Expo's
- * update service.
+ * Two internal test apps sit side by side on the owner's devices, each with
+ * its own update channel:
+ * - `main`: "Verses & Vinyl", the base bundle id (`app.versesandvinyl`), the
+ *   `main` channel. Every merge to main reaches it. Same id as the store app,
+ *   so it installs over earlier test builds with the songs kept.
+ * - `preview`: "V&V Preview", `app.versesandvinyl.preview`, an orange icon,
+ *   the `preview` channel. Every push to an open PR reaches it.
+ *
+ * Fails closed: anything else (production, development, a local release
+ * build, a new profile) is the base app with no update URL and updates off,
+ * so the app songwriters install never contacts Expo's update service.
+ *
+ * Updates must be published with the same APP_VARIANT as the build they
+ * target (`npm run update:main` / `update:preview` do): the `fingerprint`
+ * runtime version hashes this config, so each variant has its own.
  */
-export function withUpdates(config: ExpoConfig, variant: string | undefined): ExpoConfig {
+export type AppVariant = 'main' | 'preview' | 'production';
+
+export function appVariant(raw: string | undefined): AppVariant {
+  return raw === 'main' || raw === 'preview' ? raw : 'production';
+}
+
+export const PREVIEW_ID = 'app.versesandvinyl.preview';
+
+export function withVariant(config: ExpoConfig, raw: string | undefined): ExpoConfig {
+  const variant = appVariant(raw);
   const projectId = (config.extra?.eas as { projectId?: string } | undefined)?.projectId;
-  const preview = variant === 'preview' && !!projectId;
-  return {
+  const updatesOn = variant !== 'production' && !!projectId;
+  const out: ExpoConfig = {
     ...config,
     runtimeVersion: { policy: 'fingerprint' },
-    updates: preview ? { url: `https://u.expo.dev/${projectId}`, enabled: true } : { enabled: false },
+    updates: updatesOn ? { url: `https://u.expo.dev/${projectId}`, enabled: true } : { enabled: false },
+  };
+  if (variant !== 'preview') return out;
+  return {
+    ...out,
+    name: 'V&V Preview',
+    scheme: 'versesandvinyl-preview',
+    icon: './assets/icon-preview.png',
+    ios: { ...config.ios, bundleIdentifier: PREVIEW_ID },
+    android: {
+      ...config.android,
+      package: PREVIEW_ID,
+      adaptiveIcon: {
+        ...config.android?.adaptiveIcon,
+        backgroundColor: '#FEEEE6',
+        foregroundImage: './assets/android-icon-foreground-preview.png',
+        backgroundImage: './assets/android-icon-background-preview.png',
+      },
+    },
   };
 }
 
-export default ({ config }: ConfigContext): ExpoConfig => withUpdates(config as ExpoConfig, process.env.APP_VARIANT);
+export default ({ config }: ConfigContext): ExpoConfig => withVariant(config as ExpoConfig, process.env.APP_VARIANT);
