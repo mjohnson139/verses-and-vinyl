@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ExpoConfig } from 'expo/config';
-import { PREVIEW_ID, checkNativeFolders, gradleApplicationId, withVariant, xcodeBundleIds } from '../../../app.config';
+import { PREVIEW_ID, checkNativeFolders, gradleApplicationId, shouldCheckNativeFolders, withVariant, xcodeBundleIds } from '../../../app.config';
 import appJson from '../../../app.json';
 import easJson from '../../../eas.json';
 import pkg from '../../../package.json';
@@ -180,5 +180,19 @@ describe('app config: a native folder from another variant stops the build', () 
 
   it('stops a preview build over a main android folder', () => {
     expect(() => checkNativeFolders(withVariant(base, 'preview'), withAndroid('app.versesandvinyl'))).toThrow(/Delete app\/android/);
+  });
+});
+
+describe('app config: when native folders are checked', () => {
+  const node = ['/usr/bin/node', '/app/node_modules/.bin/expo'];
+  it('checks when eas build reads the config on a computer (expo config)', () => {
+    expect(shouldCheckNativeFolders({}, [...node, 'config', '--json'])).toBe(true);
+  });
+  it('skips on EAS build servers, which start clean', () => {
+    expect(shouldCheckNativeFolders({ EAS_BUILD: 'true' }, [...node, 'config', '--json'])).toBe(false);
+  });
+  it('skips inside expo prebuild and expo run, which write the folders and see the template id half-way', () => {
+    expect(shouldCheckNativeFolders({}, [...node, 'prebuild', '--no-install', '--platform', 'ios'])).toBe(false);
+    expect(shouldCheckNativeFolders({}, [...node, 'run:ios'])).toBe(false);
   });
 });

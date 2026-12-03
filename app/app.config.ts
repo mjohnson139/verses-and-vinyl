@@ -137,8 +137,19 @@ export function checkNativeFolders(config: ExpoConfig, appDir: string): void {
   }
 }
 
+/**
+ * Whether to look at native folders now: not on EAS's build servers (they
+ * start from a clean checkout) and not inside `expo prebuild` or `expo run`,
+ * which write the folders themselves and read this config again half-way,
+ * while app/ios still holds the template's placeholder id.
+ */
+export function shouldCheckNativeFolders(env: Record<string, string | undefined>, argv: string[]): boolean {
+  if (env.EAS_BUILD) return false;
+  return !argv.some((a) => a === 'prebuild' || a.startsWith('run:'));
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   const out = withVariant(config as ExpoConfig, process.env.APP_VARIANT);
-  checkNativeFolders(out, __dirname);
+  if (shouldCheckNativeFolders(process.env, process.argv)) checkNativeFolders(out, __dirname);
   return out;
 };
