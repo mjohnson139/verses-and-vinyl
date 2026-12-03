@@ -28,12 +28,48 @@ export function appVariant(raw: string | undefined): AppVariant {
 
 export const PREVIEW_ID = 'app.versesandvinyl.preview';
 
+/**
+ * iOS shows the share extension only for zips and JSON files (a backup, or
+ * song files), not for every photo or link.
+ */
+export const SHARE_ACTIVATION_RULE =
+  'SUBQUERY(extensionItems, $item, SUBQUERY($item.attachments, $a, ' +
+  'ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.zip-archive" OR ' +
+  'ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.json").@count >= 1).@count >= 1';
+
+/** What a share from Files, Mail or Drive can hand the app on Android. */
+export const SHARE_MIME_TYPES = ['application/zip', 'application/x-zip-compressed', 'application/json'];
+
+/**
+ * "Send to" Verses & Vinyl (expo-sharing's share extension on iOS, a share
+ * intent on Android), so a backup or a song file can come back in from
+ * another app. Each app variant has its own extension and App Group, since
+ * the two test apps sit side by side.
+ */
+export function sharingPlugin(bundleId: string): [string, Record<string, unknown>] {
+  return [
+    'expo-sharing',
+    {
+      ios: {
+        enabled: true,
+        extensionBundleIdentifier: `${bundleId}.ShareExtension`,
+        appGroupId: `group.${bundleId}`,
+        activationRule: SHARE_ACTIVATION_RULE,
+      },
+      android: { enabled: true, singleShareMimeTypes: SHARE_MIME_TYPES, multipleShareMimeTypes: SHARE_MIME_TYPES },
+    },
+  ];
+}
+
 export function withVariant(config: ExpoConfig, raw: string | undefined): ExpoConfig {
   const variant = appVariant(raw);
   const projectId = (config.extra?.eas as { projectId?: string } | undefined)?.projectId;
   const updatesOn = variant !== 'production' && !!projectId;
+  const bundleId = variant === 'preview' ? PREVIEW_ID : config.ios?.bundleIdentifier;
+  if (!bundleId) throw new Error('app.json needs ios.bundleIdentifier (the share extension is named after it)');
   const out: ExpoConfig = {
     ...config,
+    plugins: [...(config.plugins ?? []), sharingPlugin(bundleId)],
     runtimeVersion: { policy: 'fingerprint' },
     updates: updatesOn ? { url: `https://u.expo.dev/${projectId}`, enabled: true } : { enabled: false },
   };

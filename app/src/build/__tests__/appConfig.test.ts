@@ -108,3 +108,36 @@ describe('eas.json and npm scripts agree on the variants', () => {
     }
   });
 });
+
+describe('app config: receiving shares', () => {
+  const sharing = (c: ExpoConfig) => {
+    const entry = c.plugins?.find((p) => Array.isArray(p) && p[0] === 'expo-sharing') as [string, Record<string, Record<string, unknown>>] | undefined;
+    expect(entry).toBeDefined();
+    return entry![1];
+  };
+
+  it.each([
+    ['main', 'app.versesandvinyl'],
+    ['preview', 'app.versesandvinyl.preview'],
+    [undefined, 'app.versesandvinyl'],
+  ])('%s has its own share extension and App Group', (variant, id) => {
+    const { ios, android } = sharing(withVariant(base, variant));
+    expect(ios).toMatchObject({ enabled: true, extensionBundleIdentifier: `${id}.ShareExtension`, appGroupId: `group.${id}` });
+    expect(android).toMatchObject({ enabled: true });
+  });
+
+  it('takes zips and JSON files only', () => {
+    const { ios, android } = sharing(withVariant(base, 'preview'));
+    expect(ios!.activationRule).toContain('public.zip-archive');
+    expect(ios!.activationRule).toContain('public.json');
+    expect(android!.singleShareMimeTypes).toEqual(['application/zip', 'application/x-zip-compressed', 'application/json']);
+    expect(android!.multipleShareMimeTypes).toEqual(android!.singleShareMimeTypes);
+  });
+
+  it('keeps plugins from app.json and adds sharing once', () => {
+    const withOther = { ...base, plugins: ['expo-foo'] } as ExpoConfig;
+    const c = withVariant(withOther, 'main');
+    expect(c.plugins?.[0]).toBe('expo-foo');
+    expect(c.plugins?.filter((p) => Array.isArray(p) && p[0] === 'expo-sharing')).toHaveLength(1);
+  });
+});

@@ -27,12 +27,14 @@ interface Props {
   onInstallUpdate: () => void;
   /** "Back up my songs": zips every song and opens the share sheet. Resolves with a line to show, or null. */
   onBackup: () => Promise<string | null>;
+  /** "Bring songs back in": opens the file picker and imports. Resolves with a line to show, or null (cancelled). */
+  onRestore: () => Promise<string | null>;
 }
 
 const NOTE_MS = 3000;
 
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
-export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup }: Props) {
+export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore }: Props) {
   // For a moment after the long-press, the footer says what the check found.
   const [note, setNote] = useState<string | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -45,26 +47,33 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
     [],
   );
   const [menuOpen, setMenuOpen] = useState(false);
-  const [backingUp, setBackingUp] = useState(false);
-  const [backupNote, setBackupNote] = useState<string | null>(null);
-  const backupTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(backupTimer.current), []);
-  // A ref, not the state: two taps in one frame would both see backingUp false.
-  const backupBusy = useRef(false);
-  const backUp = async () => {
-    setMenuOpen(false);
-    if (backupBusy.current) return;
-    backupBusy.current = true;
-    clearTimeout(backupTimer.current);
-    setBackupNote(null);
-    setBackingUp(true);
-    const said = await onBackup();
-    backupBusy.current = false;
-    if (!mounted.current) return;
-    setBackingUp(false);
-    setBackupNote(said);
-    if (said) backupTimer.current = setTimeout(() => setBackupNote(null), NOTE_MS);
+  // What a menu action is doing ("Backing up…") or found, shown in a toast.
+  const [busy, setBusy] = useState<string | null>(null);
+  const [menuNote, setMenuNote] = useState<string | null>(null);
+  const menuTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(menuTimer.current), []);
+  const showNote = (said: string | null) => {
+    clearTimeout(menuTimer.current);
+    setMenuNote(said);
+    if (said) menuTimer.current = setTimeout(() => setMenuNote(null), NOTE_MS);
   };
+  // A ref, not the state: two taps in one frame would both see busy null.
+  const menuBusy = useRef(false);
+  const runMenu = async (busyText: string | null, action: () => Promise<string | null>) => {
+    setMenuOpen(false);
+    if (menuBusy.current) return;
+    menuBusy.current = true;
+    showNote(null);
+    setBusy(busyText);
+    const said = await action();
+    menuBusy.current = false;
+    if (!mounted.current) return;
+    setBusy(null);
+    showNote(said);
+  };
+  const backUp = () => runMenu('Backing up…', onBackup);
+  // No "busy" line while the picker is up; the import itself is quick.
+  const restore = () => runMenu(null, onRestore);
   const checkUpdate = async () => {
     clearTimeout(noteTimer.current);
     setNote('Checking for an update…');
@@ -185,11 +194,20 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
                 <Text style={styles.itemTitle}>Back up my songs</Text>
                 <Text style={styles.itemSmall}>{entries.length ? 'One zip of every song, to keep anywhere.' : 'Write a song first.'}</Text>
               </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
+                onPress={restore}
+                testID="restore"
+                accessibilityRole="menuitem"
+              >
+                <Text style={styles.itemTitle}>Bring songs back in</Text>
+                <Text style={styles.itemSmall}>From a backup zip or song files.</Text>
+              </Pressable>
             </View>
           </View>
         </View>
       ) : null}
-      {backingUp || backupNote ? <Toast text={backingUp ? 'Backing up…' : (backupNote ?? '')} /> : null}
+      {busy || menuNote ? <Toast text={busy ?? menuNote ?? ''} /> : null}
     </View>
   );
 }

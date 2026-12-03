@@ -4,12 +4,20 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-02: Bring songs back in: from the menu and from other apps' share sheet
+Decided by the session in #49, on the issue's defaults; the owner can overrule.
+- **"Bring songs back in"** sits in the library menu under "Back up my songs" and opens the system file picker for a backup zip or one or more song `.json` files (also songs saved from the prototype, which have no id: they get a new one, and are skipped when a song with the same words is already here).
+- **Send to the app from Files, Mail or Drive** (the owner, 2026-12-02: "Any way we can use iOS send to functionality to receive the file?"): `expo-sharing`'s share extension on iOS and a share intent on Android, for zips and JSON files only. Each test app has its own extension and App Group (`app.versesandvinyl.ShareExtension` / `group.app.versesandvinyl`, and the `.preview` ones), so a backup moves from Verses & Vinyl to V&V Preview this way. A shared file closes the open song (saving it), opens My Songs and shows the same line as the menu. If the preview build shows EAS can't make the extension's credentials, the fallback is document types ("Open in") with no extension.
+- **The same song already here** (same id): whichever copy has the newer edit time becomes the song and the other is saved as a version, so no words are lost. A newer copy coming in keeps the device's copy as "Your edits"; an older copy is kept as "From a backup". Same words count as already here, so importing a backup twice changes nothing. A song on the device from a newer app is never touched.
+- **A song deleted on this device comes back** when a backup that has it is brought in: bringing songs back in is how a songwriter undoes a delete after the toast has gone. One import runs at a time.
+- **What it says:** "Added 3 songs, updated 1", "kept 1 older copy as a version", "Every song was already here"; files that aren't songs ("Couldn't read 2 files") and songs from a newer app ("1 song needs a newer version of the app") are skipped and counted.
+
 ### 2026-12-02: Back up my songs: one zip through the share sheet; import in a follow-up
 Decided by the session in #27, on the issue's defaults; the owner can overrule.
 - **A zip, not a folder.** The share sheet (`expo-sharing`) takes one file, and Android cannot share a folder at all; a zip is one file the songwriter can save to Files, iCloud Drive, Google Drive or attach to an email, and a laptop opens with a double-click. It is made by `fflate`, a small pure-JavaScript zip library with no native code.
 - **What is in it:** a folder `My Songs <date>/` with one `<title>.json` per song (the store's own song format, so it can be brought back in), named so it opens on macOS, Windows and Drive, and numbered when two songs share a title. Deleted songs and version history are left out; a song from a newer app is copied as it is.
 - **"Back up my songs" lives in a menu** (☰ beside the "My Songs" heading), not as a button on the page. The owner, on testing it on the iPad (2026-12-02): "just having that button down at the bottom like that seems kind of amateur. We need a hamburger menu that has like backup songs in there", and the page should not turn into everything thrown on it. Library-wide actions (backup now, bringing songs back in with #49) go in that menu; the page keeps New song and the songs. Nothing leaves the device until the songwriter picks a place in the system sheet.
-- **Importing the files back** (and prototype songs) is a follow-up `feat(library)` issue.
+- **Importing the files back** (and prototype songs): #49, above.
 
 ### 2026-12-02: Two test apps, one per channel, updated by GitHub Actions
 The owner wants each merge to `main` on their devices without anyone starting an update, and PR work kept apart from it ("we don't necessarily want main to overwrite preview"). Their answers to the options put to them (#46):

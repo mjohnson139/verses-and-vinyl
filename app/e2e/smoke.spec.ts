@@ -401,3 +401,45 @@ test('back up my songs downloads one zip with a file per song', async ({ page })
   expect(JSON.stringify(song)).toContain('Second line');
   await expect(page.getByTestId('menu-sheet')).toHaveCount(0);
 });
+
+test('bring songs back in from the backup zip, and a second time changes nothing', async ({ page }) => {
+  await createSong(page, 'Morning Light', 'First line\nSecond line');
+  await createSong(page, 'Evening Song', 'Low line');
+
+  await page.getByTestId('menu').click();
+  const downloading = page.waitForEvent('download');
+  await page.getByTestId('backup').click();
+  const zipPath = await (await downloading).path();
+
+  await page.getByLabel('Delete Morning Light').click();
+  await expect(page.getByTestId('song-row')).toHaveCount(1);
+  await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 10_000 });
+
+  const bringIn = async () => {
+    await page.getByTestId('menu').click();
+    const choosing = page.waitForEvent('filechooser');
+    await page.getByTestId('restore').click();
+    await (await choosing).setFiles(zipPath);
+  };
+  await bringIn();
+  await expect(page.getByTestId('toast')).toHaveText('Added 1 song');
+  await expect(page.getByTestId('song-row')).toHaveCount(2);
+
+  await page.reload();
+  await page.getByText('Morning Light').click();
+  await expectLines(page, ['First line', 'Second line']);
+  await page.getByTestId('back').click();
+
+  await bringIn();
+  await expect(page.getByTestId('toast')).toHaveText('Every song was already here');
+  await expect(page.getByTestId('song-row')).toHaveCount(2);
+});
+
+test('a file that is not a song is skipped and said so', async ({ page }) => {
+  await page.getByTestId('menu').click();
+  const choosing = page.waitForEvent('filechooser');
+  await page.getByTestId('restore').click();
+  await (await choosing).setFiles({ name: 'notes.json', mimeType: 'application/json', buffer: Buffer.from('{"hello": 1}') });
+  await expect(page.getByTestId('toast')).toHaveText("Couldn't read 1 file");
+  await expect(page.getByTestId('song-row')).toHaveCount(0);
+});

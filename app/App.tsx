@@ -8,6 +8,10 @@ import { checkMessage, createUpdater } from './src/build/updater';
 import { realUpdatesPort } from './src/build/updatesPort';
 import { createAutosave } from './src/library/autosave';
 import { backUpSongs } from './src/library/backup';
+import { useIncomingFiles } from './src/library/incomingShare';
+import { pickFiles } from './src/library/pickFiles';
+import { RESTORE_FAILED, restoreSongs } from './src/library/restore';
+import type { IncomingFile } from './src/library/restore';
 import { shareFile } from './src/library/shareFile';
 import type { SaveStatus } from './src/library/autosave';
 import { deletedToast, leaveAction, removeEntry, sameEntries, upsertEntry } from './src/library/library';
@@ -103,6 +107,47 @@ export default function App() {
     [autosave],
   );
 
+  // "Bring songs back in" (the menu) and files sent from another app: both import the same way.
+  const [shareNote, setShareNote] = useState<string | null>(null);
+  // One import at a time: a share can arrive while the menu's import runs.
+  const importing = useRef<Promise<unknown>>(Promise.resolve());
+  const bringIn = useCallback(
+    (files: IncomingFile[]) => {
+      const importOnce = async () => {
+        const { message, changed } = await restoreSongs(files, {
+          saveAll: async () => {
+            await autosave.flushAll();
+            return !autosave.hasUnsaved();
+          },
+          exportSongs: () => store.exportSongs(),
+          listVersions: (id) => store.listVersions(id),
+          saveSong: (song) => store.saveSong(song),
+          saveVersion: (id, version) => store.saveVersion(id, version),
+          now: Date.now,
+        });
+        if (changed) {
+          edits.current++;
+          const fresh = await store.listSongs().catch(() => null);
+          if (fresh) setEntries(fresh);
+          setNow(Date.now());
+        }
+        return message;
+      };
+      const run = importing.current.then(importOnce);
+      importing.current = run.catch(() => undefined);
+      return run;
+    },
+    [autosave],
+  );
+  const onRestore = useCallback(async () => {
+    let files: IncomingFile[] | null;
+    try {
+      files = await pickFiles();
+    } catch {
+      return RESTORE_FAILED;
+    }
+    return files ? bringIn(files) : null;
+  }, [bringIn]);
   // Going to the background saves now; coming back checks for an update.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
@@ -141,6 +186,26 @@ export default function App() {
     },
     [autosave],
   );
+
+  // A share from Files, Mail or Drive: close the song (saving it), bring the files in, and say what came in on My Songs.
+  const shareTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(shareTimer.current), []);
+  const onShared = useCallback(
+    async (files: IncomingFile[]) => {
+      let text: string;
+      try {
+        if (editing.current) await goLibrary(editing.current);
+        text = await bringIn(files);
+      } catch {
+        text = RESTORE_FAILED;
+      }
+      clearTimeout(shareTimer.current);
+      setShareNote(text);
+      shareTimer.current = setTimeout(() => setShareNote(null), TOAST_MS);
+    },
+    [bringIn, goLibrary],
+  );
+  useIncomingFiles(onShared);
 
   // Android back in the editor goes to the library.
   useEffect(() => {
@@ -220,8 +285,8 @@ export default function App() {
           <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} />
         ) : (
           <View style={styles.root}>
-            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} />
-            {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : null}
+            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} />
+            {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : shareNote ? <Toast text={shareNote} /> : null}
           </View>
         )}
         <StatusBar style="dark" />
