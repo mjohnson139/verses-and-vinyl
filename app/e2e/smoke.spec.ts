@@ -182,6 +182,110 @@ test('key and tempo show under the title and survive a reload', async ({ page })
   await expect(page.getByTestId('details-open')).toBeVisible();
 });
 
+test.describe('undo and redo', () => {
+  const undo = (page: Page) => page.getByTestId('undo');
+  const redo = (page: Page) => page.getByTestId('redo');
+  const title = (page: Page) => page.getByTestId('song-title');
+  const firstLine = (page: Page) => page.getByTestId('lyric-line').first();
+
+  test('Undo takes back a run of typing in one step, and Redo brings it back', async ({ page }) => {
+    await page.getByTestId('new-song').click();
+    await expect(page.getByTestId('editor')).toBeVisible();
+    await expect(undo(page)).toBeDisabled();
+    await expect(redo(page)).toBeDisabled();
+
+    await title(page).click();
+    await page.keyboard.type('Morning');
+    await firstLine(page).click();
+    await page.keyboard.type('Hello there');
+    await expectLines(page, ['Hello there']);
+
+    await undo(page).click();
+    await expectLines(page, ['']);
+    await expect(title(page)).toHaveValue('Morning');
+    await undo(page).click();
+    await expect(title(page)).toHaveValue('');
+    await expect(undo(page)).toBeDisabled();
+    await expect(redo(page)).toBeEnabled();
+
+    await redo(page).click();
+    await expect(title(page)).toHaveValue('Morning');
+    await redo(page).click();
+    await expectLines(page, ['Hello there']);
+    await expect(redo(page)).toBeDisabled();
+
+    await undo(page).click();
+    await firstLine(page).click();
+    await page.keyboard.type('Hi');
+    await expect(redo(page)).toBeDisabled();
+  });
+
+  test('Undo after Enter, a join and a paste brings the lines back, and is saved', async ({ page }) => {
+    await page.getByTestId('new-song').click();
+    await expect(page.getByTestId('editor')).toBeVisible();
+    await firstLine(page).click();
+    await page.keyboard.type('First line');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Second line');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Backspace');
+    await expectLines(page, ['First lineSecond line']);
+    await undo(page).click();
+    await expectLines(page, ['First line', 'Second line']);
+
+    await page.getByTestId('lyric-line').nth(1).click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.insertText('One\nTwo\nThree');
+    const five = ['First line', 'Second line', 'One', 'Two', 'Three'];
+    await expectLines(page, five);
+    await undo(page).click();
+    await expectLines(page, ['First line', 'Second line', '']);
+    await undo(page).click();
+    await expectLines(page, ['First line', 'Second line']);
+    await redo(page).click();
+    await redo(page).click();
+    await expectLines(page, five);
+    await undo(page).click();
+    await undo(page).click();
+    await expectLines(page, ['First line', 'Second line']);
+
+    await page.getByTestId('back').click();
+    await expect(page.getByTestId('library')).toBeVisible();
+    await page.reload();
+    await page.getByTestId('song-row').click();
+    await expectLines(page, ['First line', 'Second line']);
+  });
+
+  test('Undo takes back a tempo, then a key', async ({ page }) => {
+    await page.getByTestId('new-song').click();
+    await expect(page.getByTestId('editor')).toBeVisible();
+    await firstLine(page).fill('First line');
+    await page.getByTestId('details-open').click();
+    await page.getByTestId('key-option-G major').click();
+    await page.getByTestId('bpm-input').click();
+    await page.keyboard.type('40');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('5');
+    await page.getByTestId('details-done').click();
+    await expect(page.getByTestId('key-tag')).toHaveText('Key of G major');
+    await expect(page.getByTestId('bpm-tag')).toHaveText('45 bpm');
+
+    await undo(page).click();
+    await expect(page.getByTestId('bpm-tag')).toHaveCount(0);
+    await expect(page.getByTestId('key-tag')).toHaveText('Key of G major');
+    await undo(page).click();
+    await expect(page.getByTestId('key-tag')).toHaveCount(0);
+    await expect(page.getByTestId('details-open')).toBeVisible();
+    await expectLines(page, ['First line']);
+
+    await redo(page).click();
+    await redo(page).click();
+    await expect(page.getByTestId('key-tag')).toHaveText('Key of G major');
+    await expect(page.getByTestId('bpm-tag')).toHaveText('45 bpm');
+  });
+});
+
 test.describe('chords', () => {
   const LINE = 'Paper planets on my ceiling';
   const pills = (page: Page) => page.getByTestId('chord-pill');
@@ -309,6 +413,42 @@ test.describe('chords', () => {
     await expect(pills(page)).toHaveCount(1);
     await expect(pills(page)).toHaveText('G');
     expect(Math.abs((await pillX(pills(page))) - x0)).toBeLessThanOrEqual(2);
+  });
+
+  test('Undo takes back a run of nudges, then the chord', async ({ page }) => {
+    await newSong(page);
+    await chordsMode(page);
+    await placeAt(page, 0, 'G');
+    const x0 = await pillX(pills(page));
+    await pills(page).click();
+    await page.getByTestId('nudge-right').click();
+    await page.getByTestId('nudge-right').click();
+    await expect.poll(() => pillX(pills(page))).toBeGreaterThan(x0 + 4);
+    const x1 = await pillX(pills(page));
+
+    await page.getByTestId('undo').click();
+    await expect(page.getByTestId('chord-edit')).toHaveCount(0);
+    await expect.poll(() => pillX(pills(page))).toBeCloseTo(x0, 0);
+    await page.getByTestId('undo').click();
+    await expect(pills(page)).toHaveCount(0);
+    await page.getByTestId('redo').click();
+    await expect(pills(page)).toHaveCount(1);
+    await expect.poll(() => pillX(pills(page))).toBeCloseTo(x0, 0);
+    await page.getByTestId('redo').click();
+    await expect.poll(() => pillX(pills(page))).toBeCloseTo(x1, 0);
+  });
+
+  test('the header Undo brings back a removed chord and clears the toast', async ({ page }) => {
+    await newSong(page);
+    await chordsMode(page);
+    await placeAt(page, 6, 'G');
+    await pills(page).click();
+    await page.getByTestId('chord-delete').click();
+    await expect(page.getByTestId('toast')).toBeVisible();
+    await expect(pills(page)).toHaveCount(0);
+    await page.getByTestId('undo').click();
+    await expect(pills(page)).toHaveCount(1);
+    await expect(page.getByTestId('toast')).toHaveCount(0);
   });
 
   test('typing before a chord keeps it on its letter, and it survives a reload', async ({ page }) => {
