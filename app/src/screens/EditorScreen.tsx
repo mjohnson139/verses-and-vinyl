@@ -81,11 +81,13 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   /**
    * Every edit goes through here, and the song only changes if the rule
    * changed it. Edits with the same `key` in a row are one Undo step (a run
-   * of typing in a line, of tempo keys, of nudges of one chord).
+   * of typing in a line, of tempo keys, of nudges of one chord). True if
+   * the song changed.
    */
-  const commit = (next: Song, key: string | null = null) => {
-    if (next === latest.current) return;
+  const commit = (next: Song, key: string | null = null): boolean => {
+    if (next === latest.current) return false;
     show(record(latestHistory.current, touch(next, now()), key));
+    return true;
   };
   const [mode, setMode] = useState<ChordMode>('lyrics');
   const [picker, setPicker] = useState<PickerState | null>(null);
@@ -163,8 +165,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   const handles = useRef(new Map<string, LineFieldHandle>());
   const pending = useRef<{ key: string; at: number } | null>(null);
   const apply = ({ song: next, caret, key }: LineEdit, occId: string) => {
-    commit(next, key);
-    if (caret) pending.current = { key: `${occId}:${caret.lineId}`, at: caret.at };
+    if (commit(next, key) && caret) pending.current = { key: `${occId}:${caret.lineId}`, at: caret.at };
   };
   // Focus stays in the occurrence the key was pressed in.
   useLayoutEffect(() => {

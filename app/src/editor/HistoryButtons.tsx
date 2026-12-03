@@ -53,7 +53,7 @@ const styles = StyleSheet.create({
   // The prototype's `.row` reaches 10 px past the header padding on the right.
   row: { flexDirection: 'row', gap: 2, marginRight: -10 },
   button: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  pressed: { backgroundColor: '#FBE3EC' },
+  pressed: { backgroundColor: color.pressed },
   disabled: { opacity: 0.35 },
   icon: { width: SIZE, height: SIZE },
   mirrored: { transform: [{ scaleX: -1 }] },
