@@ -1,8 +1,9 @@
 /// <reference types="node" />
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { ExpoConfig } from 'expo/config';
-import { PREVIEW_ID, withVariant } from '../../../app.config';
+import { PREVIEW_ID, checkNativeFolders, gradleApplicationId, withVariant, xcodeBundleIds } from '../../../app.config';
 import appJson from '../../../app.json';
 import easJson from '../../../eas.json';
 import pkg from '../../../package.json';
@@ -139,5 +140,45 @@ describe('app config: receiving shares', () => {
     const c = withVariant(withOther, 'main');
     expect(c.plugins?.[0]).toBe('expo-foo');
     expect(c.plugins?.filter((p) => Array.isArray(p) && p[0] === 'expo-sharing')).toHaveLength(1);
+  });
+});
+
+describe('app config: a native folder from another variant stops the build', () => {
+  const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'vv-native-'));
+  const pbx = (ids: string[]) => ids.map((id) => `\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = ${id};\n`).join('');
+  const withIos = (ids: string[]) => {
+    const dir = tmp();
+    fs.mkdirSync(path.join(dir, 'ios', 'VVPreview.xcodeproj'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'ios', 'VVPreview.xcodeproj', 'project.pbxproj'), pbx(ids));
+    return dir;
+  };
+  const withAndroid = (id: string) => {
+    const dir = tmp();
+    fs.mkdirSync(path.join(dir, 'android', 'app'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'android', 'app', 'build.gradle'), `android {\n    defaultConfig {\n        applicationId '${id}'\n    }\n}\n`);
+    return dir;
+  };
+
+  it('reads the app ids, leaving the share extension out', () => {
+    expect(xcodeBundleIds(pbx(['app.versesandvinyl.preview', '"app.versesandvinyl.preview.ShareExtension"', 'app.versesandvinyl.preview']))).toEqual(['app.versesandvinyl.preview']);
+    expect(gradleApplicationId(`applicationId "app.versesandvinyl"`)).toBe('app.versesandvinyl');
+    expect(gradleApplicationId('nothing here')).toBeNull();
+  });
+
+  it('passes with no native folders', () => {
+    expect(() => checkNativeFolders(withVariant(base, 'main'), tmp())).not.toThrow();
+  });
+
+  it('passes when the folders match the variant', () => {
+    expect(() => checkNativeFolders(withVariant(base, 'preview'), withIos([PREVIEW_ID, `${PREVIEW_ID}.ShareExtension`]))).not.toThrow();
+    expect(() => checkNativeFolders(withVariant(base, 'main'), withAndroid('app.versesandvinyl'))).not.toThrow();
+  });
+
+  it('stops a main build over a preview ios folder, and says what to delete', () => {
+    expect(() => checkNativeFolders(withVariant(base, 'main'), withIos([PREVIEW_ID]))).toThrow(/app\/ios is for app\.versesandvinyl\.preview, but this build is app\.versesandvinyl\. Delete app\/ios/);
+  });
+
+  it('stops a preview build over a main android folder', () => {
+    expect(() => checkNativeFolders(withVariant(base, 'preview'), withAndroid('app.versesandvinyl'))).toThrow(/Delete app\/android/);
   });
 });
