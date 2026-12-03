@@ -8,6 +8,9 @@ import { ChordEditSheet } from '../editor/ChordEditSheet';
 import { ChordLine } from '../editor/ChordLine';
 import type { ChordMode } from '../editor/ChordLine';
 import { ChordPicker } from '../editor/ChordPicker';
+import { HistoryButtons } from '../editor/HistoryButtons';
+import { canRedo, canUndo, record, redo, startHistory, stepKey, undo } from '../editor/history';
+import type { History } from '../editor/history';
 import { ModeSwitch } from '../editor/ModeSwitch';
 import { SongDetails } from '../editor/SongDetails';
 import { LineField } from '../editor/LineField';
@@ -63,14 +66,26 @@ const TAG: Record<SectionKind, [string, string]> = {
  * by `editor/lineEdit`; this screen applies the result and moves focus.
  */
 export function EditorScreen({ initial, status, onChange, onBack }: Props) {
-  const [song, setSong] = useState(() => withEditableLines(initial));
-  // The latest song, so two quick keys never edit a stale copy.
+  // Undo and Redo (editor/history): the stack lives while this song is open, as in the prototype.
+  const [history, setHistory] = useState(() => startHistory(withEditableLines(initial)));
+  const song = history.present;
+  // The latest history and song, so two quick keys never edit a stale copy.
+  const latestHistory = useRef(history);
   const latest = useRef(song);
-  const commit = (next: Song) => {
-    const stamped = touch(next, now());
-    latest.current = stamped;
-    setSong(stamped);
-    onChange(stamped);
+  const show = (next: History<Song>) => {
+    latestHistory.current = next;
+    latest.current = next.present;
+    setHistory(next);
+    onChange(next.present);
+  };
+  /**
+   * Every edit goes through here, and the song only changes if the rule
+   * changed it. Edits with the same `key` in a row are one Undo step (a run
+   * of typing in a line, of tempo keys, of nudges of one chord).
+   */
+  const commit = (next: Song, key: string | null = null) => {
+    if (next === latest.current) return;
+    show(record(latestHistory.current, touch(next, now()), key));
   };
   const [mode, setMode] = useState<ChordMode>('lyrics');
   const [picker, setPicker] = useState<PickerState | null>(null);
@@ -95,9 +110,15 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     hideToast();
     setMode(next);
   };
-  // Every Chords-mode edit goes through here: the song only changes if the rule changed it.
-  const edit = (next: Song) => {
-    if (next !== latest.current) commit(next);
+  // Undo and Redo (prototype `undo`, `redo`, `setSong`): a step back is a change too, stamped and saved like
+  // any other. It closes the picker and the edit sheet, and the toast, whose Undo would now say the wrong thing.
+  const step = (move: typeof undo) => {
+    const next = move(latestHistory.current, (s) => touch(s, now()));
+    if (next === latestHistory.current) return;
+    setPicker(null);
+    setSelected(null);
+    hideToast();
+    show(next);
   };
   // Where the song is scrolled, and where its top is on screen, so a tap can bring its letter up clear of the sheets.
   const doc = useRef<ElementRef<typeof ScrollView>>(null);
@@ -111,13 +132,13 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   };
   const place = (symbol: string) => {
     const placed = picker && placeFromPicker(latest.current, picker, symbol);
-    if (placed) edit(placed.song);
+    if (placed) commit(placed.song);
     setPicker(null);
   };
   const nudge = (dir: -1 | 1) => {
     const result = selected && nudgeSelected(latest.current, selected, dir);
     if (!result) return;
-    if ('song' in result) edit(result.song);
+    if ('song' in result) commit(result.song, stepKey.nudge(selected.chordId));
     else flash({ text: result.message });
   };
   const swap = () => {
@@ -129,20 +150,20 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   const remove = () => {
     const result = selected && removeSelected(latest.current, selected);
     if (!result) return;
-    edit(result.song);
+    commit(result.song);
     setSelected(null);
     flash({ text: 'Chord removed. Undo brings it back.', removed: result.removed });
   };
   const undoRemove = () => {
     const result = toast?.removed ? undoRemoval(latest.current, toast.removed) : null;
     if (result && 'message' in result) return flash({ text: result.message });
-    if (result) edit(result.song);
+    if (result) commit(result.song);
     hideToast();
   };
   const handles = useRef(new Map<string, LineFieldHandle>());
   const pending = useRef<{ key: string; at: number } | null>(null);
-  const apply = ({ song: next, caret }: LineEdit, occId: string) => {
-    commit(next);
+  const apply = ({ song: next, caret, key }: LineEdit, occId: string) => {
+    commit(next, key);
     if (caret) pending.current = { key: `${occId}:${caret.lineId}`, at: caret.at };
   };
   // Focus stays in the occurrence the key was pressed in.
@@ -180,13 +201,15 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
             </View>
             <Text style={styles.crumb}>My Songs</Text>
           </Pressable>
+          <View style={styles.grow} />
+          <HistoryButtons canUndo={canUndo(history)} canRedo={canRedo(history)} onUndo={() => step(undo)} onRedo={() => step(redo)} />
         </View>
         <View style={[styles.column, styles.padded]}>
           <TextInput
             testID="song-title"
             style={styles.title}
             value={song.title}
-            onChangeText={(title) => commit({ ...latest.current, title })}
+            onChangeText={(title) => commit({ ...latest.current, title }, stepKey.title)}
             placeholder="Name your song"
             placeholderTextColor={color.faint}
             accessibilityLabel="Song title"
@@ -196,13 +219,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
             submitBehavior="submit"
             onSubmitEditing={focusFirstLine}
           />
-          <SongDetails
-            song={song}
-            onChange={(edit) => {
-              const next = edit(latest.current);
-              if (next !== latest.current) commit(next);
-            }}
-          />
+          <SongDetails song={song} onChange={(edit, key) => commit(edit(latest.current), key)} />
           <Text style={styles.save}>✦ {SAVE_TEXT[status]}</Text>
           <ModeSwitch mode={mode} onChange={changeMode} />
         </View>
@@ -312,6 +329,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 6 },
   backRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 12, minHeight: 44, borderRadius: 14 },
   pressed: { opacity: 0.6 },
+  grow: { flex: 1 },
   back: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   backText: { fontSize: 34, lineHeight: 38, color: color.ink, fontWeight: '600' },
   crumb: { fontSize: 12, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: color.muted },
