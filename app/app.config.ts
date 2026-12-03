@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 /**
@@ -93,4 +95,61 @@ export function withVariant(config: ExpoConfig, raw: string | undefined): ExpoCo
   };
 }
 
-export default ({ config }: ConfigContext): ExpoConfig => withVariant(config as ExpoConfig, process.env.APP_VARIANT);
+/** The app's own bundle ids in a generated Xcode project (share extensions left out). */
+export function xcodeBundleIds(pbxproj: string): string[] {
+  const ids = [...pbxproj.matchAll(/PRODUCT_BUNDLE_IDENTIFIER = "?([^";\s]+)"?;/g)].map((m) => m[1]!);
+  return [...new Set(ids)].filter((id) => !id.endsWith('.ShareExtension'));
+}
+
+/** The applicationId in a generated android/app/build.gradle, or null. */
+export function gradleApplicationId(gradle: string): string | null {
+  return /applicationId\s+['"]([^'"]+)['"]/.exec(gradle)?.[1] ?? null;
+}
+
+/**
+ * Stops when a generated app/ios or app/android folder belongs to another app
+ * variant. EAS reads the bundle id from a native folder when one exists, not
+ * from this config, so a folder left by `APP_VARIANT=preview expo prebuild`
+ * turned a `main` build into a "Verses & Vinyl" that installed over V&V
+ * Preview (2026-12-03). Native folders are generated and never committed:
+ * deleting them is always safe.
+ */
+export function checkNativeFolders(config: ExpoConfig, appDir: string): void {
+  const wantIos = config.ios?.bundleIdentifier;
+  const iosDir = path.join(appDir, 'ios');
+  if (wantIos && fs.existsSync(iosDir)) {
+    for (const entry of fs.readdirSync(iosDir)) {
+      const pbx = path.join(iosDir, entry, 'project.pbxproj');
+      if (!entry.endsWith('.xcodeproj') || !fs.existsSync(pbx)) continue;
+      const ids = xcodeBundleIds(fs.readFileSync(pbx, 'utf8'));
+      if (ids.length && !ids.includes(wantIos)) {
+        throw new Error(`app/ios is for ${ids.join(', ')}, but this build is ${wantIos}. Delete app/ios (it is generated) and run the command again.`);
+      }
+    }
+  }
+  const wantAndroid = config.android?.package;
+  const gradle = path.join(appDir, 'android', 'app', 'build.gradle');
+  if (wantAndroid && fs.existsSync(gradle)) {
+    const id = gradleApplicationId(fs.readFileSync(gradle, 'utf8'));
+    if (id && id !== wantAndroid) {
+      throw new Error(`app/android is for ${id}, but this build is ${wantAndroid}. Delete app/android (it is generated) and run the command again.`);
+    }
+  }
+}
+
+/**
+ * Whether to look at native folders now: not on EAS's build servers (they
+ * start from a clean checkout) and not inside `expo prebuild` or `expo run`,
+ * which write the folders themselves and read this config again half-way,
+ * while app/ios still holds the template's placeholder id.
+ */
+export function shouldCheckNativeFolders(env: Record<string, string | undefined>, argv: string[]): boolean {
+  if (env.EAS_BUILD) return false;
+  return !argv.some((a) => a === 'prebuild' || a.startsWith('run:'));
+}
+
+export default ({ config }: ConfigContext): ExpoConfig => {
+  const out = withVariant(config as ExpoConfig, process.env.APP_VARIANT);
+  if (shouldCheckNativeFolders(process.env, process.argv)) checkNativeFolders(out, __dirname);
+  return out;
+};
