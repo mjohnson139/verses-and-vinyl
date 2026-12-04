@@ -38,6 +38,9 @@ export const color = {
   remove: '#FF9CC0',
   sparkle: '#FF8DB7',
   bigShadow: '#8E0C40',
+  // Linked sections (prototype .card.linked border, .linkbtn ring).
+  linked: '#F0A3C1',
+  linkedRing: '#F2B3CB',
 };
 
 /** The centred column: phone width, and the same column on a tablet for now. */
