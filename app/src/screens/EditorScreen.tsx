@@ -104,16 +104,16 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   const [info, setInfo] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const keyboardShown = useKeyboardShown();
-  // While the keyboard is up for a lyric line, the header folds to its top row
-  // so the song has room (owner, 2026-12-04). Not for the title or the tempo
-  // field: the keyboard going down ends it.
+  // While the keyboard is up for a lyric line, or the chord picker is open, the
+  // header folds to its top row so the song has room (owner, 2026-12-04). Not
+  // for the title or the tempo field: the keyboard going down ends it.
   const [typing, setTyping] = useState(false);
   useEffect(() => {
     const sub = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setTyping(false));
     return () => sub.remove();
   }, []);
-  const folded = typing && keyboardShown;
   const [picker, setPicker] = useState<PickerState | null>(null);
+  const folded = (typing && keyboardShown) || (mode === 'chords' && picker !== null);
   const [selected, setSelected] = useState<SelectedChord | null>(null);
   const [toast, setToast] = useState<ChordToast | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

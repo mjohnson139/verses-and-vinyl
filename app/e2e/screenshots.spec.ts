@@ -114,6 +114,8 @@ for (const { name, width, height } of chordSizes) {
     await line.click({ position: at });
     await expect(page.getByTestId('chord-picker')).toBeVisible();
     await page.screenshot({ path: `${dir}/picker-${name}.png` });
+    // #29: the header folds while the picker is open.
+    await page.screenshot({ path: `../docs/screenshots/29/picker-${name}.png` });
 
     await page.getByLabel('Close', { exact: true }).click();
     await expect(page.getByTestId('chord-picker')).toHaveCount(0);

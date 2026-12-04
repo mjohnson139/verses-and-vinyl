@@ -454,10 +454,14 @@ test.describe('chords', () => {
     await expect(page.getByTestId('chord-hint')).toBeVisible();
     await tapLetter(page, 0);
     await expect(page.getByTestId('chord-picker')).toContainText('Common chords');
+    // The header folds to its top row while the picker is open (#29).
+    await expect(page.getByTestId('song-title')).toBeHidden();
+    await expect(page.getByTestId('undo')).toBeVisible();
     await chip(page, 'G').first().click();
     await expect(pills(page)).toHaveCount(1);
     await expect(pills(page)).toHaveText('G');
     await expect(page.getByTestId('chord-picker')).toHaveCount(0);
+    await expect(page.getByTestId('song-title')).toBeVisible();
   });
 
   test('the picker offers the key\'s chords', async ({ page }) => {
