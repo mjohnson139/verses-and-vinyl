@@ -118,6 +118,8 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     clearTimeout(toastTimer.current);
     setToast(null);
   };
+  // A section added from the bar scrolls into view once it has laid out.
+  const scrollToEnd = useRef(false);
   const changeMode = (next: ChordMode) => {
     if (next === mode) return;
     Keyboard.dismiss();
@@ -125,6 +127,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     setSelected(null);
     setInfo(null);
     hideToast();
+    scrollToEnd.current = false;
     setMode(next);
   };
   // Undo and Redo (prototype `undo`, `redo`, `setSong`): a step back is a change too, stamped and saved like
@@ -136,6 +139,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     setSelected(null);
     setInfo(null);
     hideToast();
+    scrollToEnd.current = false;
     show(next);
   };
   // Where the song is scrolled, and where its top is on screen, so a tap can bring its letter up clear of the sheets.
@@ -178,8 +182,6 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     if (result) commit(result.song);
     hideToast();
   };
-  // A section added from the bar scrolls into view once it has laid out.
-  const scrollToEnd = useRef(false);
   const addFromBar = (action: BarAction) => {
     const r = fromBar(latest.current, action);
     commit(r.song);
@@ -191,6 +193,9 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     const r = uniqueAt(latest.current, occId);
     if (!r) return;
     commit(r.song);
+    // The picker and the edit sheet point at the old section, which other copies still play.
+    setPicker(null);
+    setSelected(null);
     setInfo(null);
     flash({ text: r.message });
   };

@@ -49,6 +49,25 @@ describe('fromBar', () => {
     expect(r.message).toBeNull();
   });
 
+  it('Chorus repeats the first chorus when there are several', () => {
+    const { ids, song } = start();
+    let s = fromBar(song, 'chorus', ids).song;
+    s = fromBar(s, 'chorus', ids).song;
+    s = uniqueAt(s, s.arrangement[2]!.id, ids)!.song;
+    const r = fromBar(s, 'chorus', ids);
+    expect(names(r.song)).toEqual(['Verse 1', 'Chorus', 'Last Chorus', 'Chorus']);
+    expect(r.song.arrangement[3]!.sectionId).toBe(s.arrangement[1]!.sectionId);
+  });
+
+  it('Chorus after the only chorus stopped playing adds "Chorus 2" (unplayed sections still count)', () => {
+    const { ids, song } = start();
+    const withChorus = fromBar(song, 'chorus', ids).song;
+    const unplayed = { ...withChorus, arrangement: withChorus.arrangement.slice(0, 1) };
+    const r = fromBar(unplayed, 'chorus', ids);
+    expect(names(r.song)).toEqual(['Verse 1', 'Chorus 2']);
+    expect(r.message).toBeNull();
+  });
+
   it('Chorus again plays the same section, linked, with no focus change', () => {
     const { ids, song } = start();
     const first = fromBar(song, 'chorus', ids).song;
@@ -95,6 +114,17 @@ describe('uniqueAt', () => {
     const now = r.song.arrangement[2]!;
     expect(now.id).toBe(middle.id);
     expect(r.song.sections[now.sectionId]!.name).toBe('Chorus (variation)');
+  });
+
+  it('names the first of two copies "Chorus (variation)" and leaves the other on the original', () => {
+    const { ids, song } = start();
+    let s = fromBar(song, 'chorus', ids).song;
+    s = fromBar(s, 'chorus', ids).song;
+    const first = s.arrangement[1]!;
+    const r = uniqueAt(s, first.id, ids)!;
+    expect(names(r.song)).toEqual(['Verse 1', 'Chorus (variation)', 'Chorus']);
+    expect(r.song.arrangement[2]!.sectionId).toBe(s.arrangement[2]!.sectionId);
+    expect(playCounts(r.song)[s.arrangement[2]!.sectionId]).toBe(1);
   });
 
   it('names the last copy "Last Chorus"', () => {

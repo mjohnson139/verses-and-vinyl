@@ -18,6 +18,8 @@ export function LinkedBadge({ count, expanded, onPress }: Props) {
       hitSlop={4}
       testID="linked"
       accessibilityRole="button"
+      accessibilityLabel={`Linked, ${count} copies`}
+      accessibilityHint="Shows Make unique"
       accessibilityState={{ expanded }}
     >
       <LinkIcon color={color.chorusInk} />

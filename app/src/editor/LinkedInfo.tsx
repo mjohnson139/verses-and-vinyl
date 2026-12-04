@@ -9,9 +9,9 @@ interface Props {
 /** The dark banner under a linked header, with "Make unique" (prototype `.info`, `.mu`). */
 export function LinkedInfo({ text, onMakeUnique }: Props) {
   return (
-    <View style={styles.info} testID="linked-info">
+    <View style={styles.info} testID="linked-info" accessibilityLiveRegion="polite">
       <Text style={styles.text}>{text}</Text>
-      <Pressable style={({ pressed }) => [styles.button, pressed && styles.pressed]} onPress={onMakeUnique} testID="make-unique" accessibilityRole="button">
+      <Pressable style={({ pressed }) => [styles.button, pressed && styles.pressed]} onPress={onMakeUnique} hitSlop={{ top: 2, bottom: 2 }} testID="make-unique" accessibilityRole="button">
         <Text style={styles.buttonText}>Make unique</Text>
       </Pressable>
     </View>
