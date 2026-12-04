@@ -8,5 +8,6 @@ Durable investigations, one solved problem per document, organized by category (
 | Line editor keys: Enter, Backspace at the start, paste, caret and focus | [Enter, Backspace at the start and paste in a one-field-per-line editor](ui-patterns/line-editor-keys-in-react-native.md) |
 | Chords over wrapped lyric lines: positions, taps, Lyrics and Chords mode | [Spike #33: measure a `Text` copy of the line with `onTextLayout`; taps from measured letter edges](spikes/chords-over-wrapped-lyrics.md) |
 | Installing Expo packages in a cloud session | [`npx expo install` fails behind the agent proxy; use `EXPO_OFFLINE=1`](build-issues/expo-install-offline-in-cloud-sessions.md) |
+| EAS iOS builds: wrong app, share extension credentials, runtime version | [A leftover `app/ios` signs the other variant; extension credentials need one interactive build; a Mac build's fingerprint can differ from a clean checkout's](build-issues/eas-ios-builds-wrong-app-credentials-runtime.md) |
 
 [Engineering notes](../engineering-notes.md) is the current architecture map; this index points to reasoning and evidence.
