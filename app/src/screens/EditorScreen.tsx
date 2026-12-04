@@ -27,6 +27,7 @@ import { SectionBar } from '../editor/SectionBar';
 import { NO_SECTIONS, chorusButtonLabel, fromBar, linkedInfo, noSectionsHint, playCounts, uniqueAt } from '../editor/sections';
 import type { BarAction } from '../editor/sections';
 import { Toast } from '../ui/Toast';
+import { Fold } from '../ui/Fold';
 import { useKeyboardShown } from '../ui/useKeyboardShown';
 import { COLUMN, color } from '../ui/theme';
 
@@ -253,27 +254,29 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
           <View style={styles.grow} />
           <HistoryButtons canUndo={canUndo(history)} canRedo={canRedo(history)} onUndo={() => step(undo)} onRedo={() => step(redo)} />
         </View>
-        {/* Hidden, not unmounted: the title would autofocus again on a new song. */}
-        <View style={[styles.column, styles.padded, folded && styles.hidden]}>
-          <TextInput
-            testID="song-title"
-            style={styles.title}
-            value={song.title}
-            onChangeText={(title) => commit({ ...latest.current, title }, stepKey.title)}
-            placeholder="Name your song"
-            placeholderTextColor={color.faint}
-            accessibilityLabel="Song title"
-            autoComplete="off"
-            autoFocus={isNew}
-            returnKeyType="next"
-            submitBehavior="submit"
-            onSubmitEditing={focusFirstLine}
-            onFocus={() => setTyping(false)}
-          />
-          <SongDetails song={song} onChange={(edit, key) => commit(edit(latest.current), key)} />
-          <Text style={styles.save}>✦ {SAVE_TEXT[status]}</Text>
-          <ModeSwitch mode={mode} onChange={changeMode} />
-        </View>
+        {/* Folded, not unmounted: the title would autofocus again on a new song. */}
+        <Fold folded={folded}>
+          <View style={[styles.column, styles.padded, styles.more]}>
+            <TextInput
+              testID="song-title"
+              style={styles.title}
+              value={song.title}
+              onChangeText={(title) => commit({ ...latest.current, title }, stepKey.title)}
+              placeholder="Name your song"
+              placeholderTextColor={color.faint}
+              accessibilityLabel="Song title"
+              autoComplete="off"
+              autoFocus={isNew}
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={focusFirstLine}
+              onFocus={() => setTyping(false)}
+            />
+            <SongDetails song={song} onChange={(edit, key) => commit(edit(latest.current), key)} />
+            <Text style={styles.save}>✦ {SAVE_TEXT[status]}</Text>
+            <ModeSwitch mode={mode} onChange={changeMode} />
+          </View>
+        </Fold>
       </View>
       <ScrollView
         ref={doc}
@@ -400,9 +403,10 @@ const noOutline = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as Tex
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.page },
   column: { width: '100%', maxWidth: COLUMN, alignSelf: 'center' },
-  hdr: { paddingTop: 10, paddingBottom: 12, borderBottomWidth: 2, borderBottomColor: color.border, gap: 10 },
+  hdr: { paddingTop: 10, paddingBottom: 12, borderBottomWidth: 2, borderBottomColor: color.border },
   padded: { paddingHorizontal: 16 },
-  hidden: { display: 'none' },
+  // The gap under the top row folds away with the rest.
+  more: { paddingTop: 10 },
   row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 6 },
   backRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 12, minHeight: 44, borderRadius: 14 },
   pressed: { opacity: 0.6 },

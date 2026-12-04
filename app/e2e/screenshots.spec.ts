@@ -113,12 +113,16 @@ for (const { name, width, height } of chordSizes) {
     }, 17);
     await line.click({ position: at });
     await expect(page.getByTestId('chord-picker')).toBeVisible();
+    // The header folds while the picker is open (#29); let it finish.
+    await expect(page.getByTestId('song-title')).toBeHidden();
     await page.screenshot({ path: `${dir}/picker-${name}.png` });
     // #29: the header folds while the picker is open.
     await page.screenshot({ path: `../docs/screenshots/29/picker-${name}.png` });
 
     await page.getByLabel('Close', { exact: true }).click();
     await expect(page.getByTestId('chord-picker')).toHaveCount(0);
+    // And unfolds when it closes.
+    await expect(page.getByTestId('mode-chords')).toBeInViewport({ ratio: 1 });
     await page.getByTestId('chord-pill').nth(1).click();
     await expect(page.getByTestId('chord-edit')).toBeVisible();
     await page.screenshot({ path: `${dir}/edit-${name}.png` });
