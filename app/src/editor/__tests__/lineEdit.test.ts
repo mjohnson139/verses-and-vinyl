@@ -49,11 +49,12 @@ describe('typedBreakAt', () => {
 
 describe('enter', () => {
   it('splits at the caret and puts the caret at the start of the new line', () => {
-    const { song: s, caret } = enter(song(), 'v', 'a', 6, counter());
+    const { song: s, caret, key } = enter(song(), 'v', 'a', 6, counter());
     expect(texts(s)).toEqual(['hello ', 'world', 'second']);
     expect(chords(lines(s)[0]!)).toEqual(['G@0']);
     expect(chords(lines(s)[1]!)).toEqual(['D@0', 'Em@5']);
     expect(caret).toEqual({ lineId: 'n1', at: 0 });
+    expect(key).toBeNull();
   });
 
   it('at the end keeps every chord on the line, the one after the last letter too', () => {
@@ -82,6 +83,7 @@ describe('backspace', () => {
   it('at the start of a line joins it onto the line before, caret at the join', () => {
     const edit = backspace(song(), 'v', 'b', { start: 0, end: 0 });
     expect(edit).not.toBeNull();
+    expect(edit!.key).toBeNull();
     expect(texts(edit!.song)).toEqual(['hello worldsecond']);
     expect(chords(lines(edit!.song)[0]!)).toEqual(['G@0', 'D@6', 'Em@11', 'C@13']);
     expect(edit!.caret).toEqual({ lineId: 'a', at: 11 });
@@ -99,21 +101,24 @@ describe('backspace', () => {
 
 describe('typeText', () => {
   it('plain typing keeps the field caret and moves chords with their letters', () => {
-    const { song: s, caret } = typeText(song(), 'v', 'a', 'oh hello world', counter());
+    const { song: s, caret, key } = typeText(song(), 'v', 'a', 'oh hello world', counter());
+    expect(key).toBe('type:a');
     expect(texts(s)).toEqual(['oh hello world', 'second']);
     expect(chords(lines(s)[0]!)).toEqual(['G@3', 'D@9', 'Em@14']);
     expect(caret).toBeNull();
   });
 
   it('a single typed break is Enter', () => {
-    const { song: s, caret } = typeText(song(), 'v', 'a', 'hello world\n', counter());
+    const { song: s, caret, key } = typeText(song(), 'v', 'a', 'hello world\n', counter());
+    expect(key).toBeNull();
     expect(texts(s)).toEqual(['hello world', '', 'second']);
     expect(chords(lines(s)[0]!)).toEqual(['G@0', 'D@6', 'Em@11']);
     expect(caret).toEqual({ lineId: 'n1', at: 0 });
   });
 
   it('a paste of several lines splits them; the caret goes to the end of the last', () => {
-    const { song: s, caret } = typeText(song(), 'v', 'b', 'one\ntwo\r\nthree', counter());
+    const { song: s, caret, key } = typeText(song(), 'v', 'b', 'one\ntwo\r\nthree', counter());
+    expect(key).toBeNull();
     expect(texts(s)).toEqual(['hello world', 'one', 'two', 'three']);
     expect(lines(s)[1]!.id).toBe('b');
     expect(caret).toEqual({ lineId: 'n2', at: 5 });
@@ -127,7 +132,9 @@ describe('typeText', () => {
 
   it('leaves the song alone for an unknown line', () => {
     const before = song();
-    expect(typeText(before, 'v', 'zz', 'x').song).toBe(before);
+    const edit = typeText(before, 'v', 'zz', 'x');
+    expect(edit.song).toBe(before);
+    expect(edit.key).toBeNull();
   });
 });
 

@@ -168,3 +168,21 @@ for (const { name, width, height } of chordSizes) {
     await page.screenshot({ path: `../docs/screenshots/49/result-${name}.png` });
   });
 }
+
+// Undo and redo (#28): written to docs/screenshots/28/ for the PR.
+for (const { name, width, height } of chordSizes) {
+  test(`undo screenshots at ${name} width`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.getByTestId('new-song').click();
+    await page.getByTestId('song-title').fill('Morning Light');
+    await page.getByTestId('lyric-line').first().click();
+    await page.keyboard.type('First line');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Second line');
+    await page.getByTestId('undo').click();
+    await expect(page.getByTestId('redo')).toBeEnabled();
+    await expect(page.getByTestId('undo')).toBeEnabled();
+    await page.screenshot({ path: `../docs/screenshots/28/editor-${name}.png` });
+  });
+}

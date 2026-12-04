@@ -4,6 +4,13 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-03: Undo and Redo: the prototype's stack, for as long as the song is open
+Decided by the session in #28, on the issue's defaults; the owner can overrule.
+- **Undo and Redo in the editor header**, faded when there is nothing to undo or redo, as in the prototype. They take back and redo any change to the song, and keep the last 80 steps.
+- **What counts as one step** (the prototype's `lastKey`): a run of typing in one lyric line, a run of typing in the title, a run of tempo keys, a run of key changes in Details, and a run of nudges of one chord each undo in one go. Enter, joining two lines, a paste of several lines, and placing, swapping or removing a chord are steps of their own. Any other change, or an Undo, ends a run. Key changes join like the prototype's key menu did: try three keys and one Undo goes back to the key before.
+- **The stack ends when the song is closed**, as the prototype's `resetEditor` does. An Undo is saved like any edit. Saved versions that last across sessions are #35.
+- **The "Chord removed" toast keeps its own Undo** (#34), and the header Undo also brings the chord back. Undo or Redo in the header closes the toast, the picker and the edit sheet, as the prototype's `setSong` closes the picker and sheet.
+
 ### 2026-12-02: Bring songs back in: from the menu and from other apps' share sheet
 Decided by the session in #49, on the issue's defaults; the owner can overrule.
 - **"Bring songs back in"** sits in the library menu under "Back up my songs" and opens the system file picker for a backup zip or one or more song `.json` files (also songs saved from the prototype, which have no id: they get a new one, and are skipped when a song with the same words is already here).

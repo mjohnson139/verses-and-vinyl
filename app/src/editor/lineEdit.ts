@@ -10,6 +10,7 @@
  */
 import { editLineText, emptyLine, joinWithPrevious, newId, splitLineAt, updateLines } from '@verses-and-vinyl/domain';
 import type { ID, IdFactory, Song } from '@verses-and-vinyl/domain';
+import { stepKey } from './history';
 
 /** Where to put the caret after an edit: a line and an offset in it. */
 export interface Caret {
@@ -21,6 +22,8 @@ export interface LineEdit {
   song: Song;
   /** `null`: leave the caret where the field has it. */
   caret: Caret | null;
+  /** The undo step this edit belongs to: plain typing joins the run of typing in its line before it (`stepKey.typing(lineId)`); Enter, a join and a paste are steps of their own (null). */
+  key: string | null;
 }
 
 export interface Selection {
@@ -51,7 +54,7 @@ export function typedBreakAt(before: string, after: string): number | null {
 /** Enter at `at` (prototype `onKey`): split the line there; the caret goes to the start of the new line. */
 export function enter(song: Song, sectionId: ID, lineId: ID, at: number, makeId: IdFactory = newId): LineEdit {
   const { song: next, newLineId } = splitLineAt(song, sectionId, lineId, at, makeId);
-  return { song: next, caret: newLineId ? { lineId: newLineId, at: 0 } : null };
+  return { song: next, caret: newLineId ? { lineId: newLineId, at: 0 } : null, key: null };
 }
 
 /**
@@ -63,7 +66,7 @@ export function enter(song: Song, sectionId: ID, lineId: ID, at: number, makeId:
 export function backspace(song: Song, sectionId: ID, lineId: ID, selection: Selection): LineEdit | null {
   if (selection.start !== 0 || selection.end !== 0) return null;
   const joined = joinWithPrevious(song, sectionId, lineId);
-  return joined ? { song: joined.song, caret: { lineId: joined.lineId, at: joined.cursor } } : null;
+  return joined ? { song: joined.song, caret: { lineId: joined.lineId, at: joined.cursor }, key: null } : null;
 }
 
 /**
@@ -73,12 +76,12 @@ export function backspace(song: Song, sectionId: ID, lineId: ID, selection: Sele
  */
 export function typeText(song: Song, sectionId: ID, lineId: ID, text: string, makeId: IdFactory = newId): LineEdit {
   const before = lineText(song, sectionId, lineId);
-  if (before === undefined) return { song, caret: null };
+  if (before === undefined) return { song, caret: null, key: null };
   const at = typedBreakAt(before, text);
   if (at !== null) return enter(song, sectionId, lineId, at, makeId);
   const { song: next, lastLineId } = editLineText(song, sectionId, lineId, text, makeId);
-  if (lastLineId === lineId) return { song: next, caret: null };
-  return { song: next, caret: { lineId: lastLineId, at: lineText(next, sectionId, lastLineId)?.length ?? 0 } };
+  if (lastLineId === lineId) return { song: next, caret: null, key: stepKey.typing(lineId) };
+  return { song: next, caret: { lineId: lastLineId, at: lineText(next, sectionId, lastLineId)?.length ?? 0 }, key: null };
 }
 
 /**

@@ -12,6 +12,8 @@ export const color = {
   pinkDeep: '#9A0E46',
   pinkSoft: '#FFE6EF',
   undo: '#FFB8D2',
+  // An icon button while pressed (prototype .ib:hover).
+  pressed: '#FBE3EC',
   danger: '#B0124F',
   emptyBorder: '#EFB6CC',
   verseBg: '#ECE5FF',

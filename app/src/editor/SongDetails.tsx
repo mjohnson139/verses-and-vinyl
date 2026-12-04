@@ -4,11 +4,15 @@ import { useState } from 'react';
 import type { TextStyle } from 'react-native';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { COLUMN, color } from '../ui/theme';
+import { stepKey } from './history';
 
 interface Props {
   song: Song;
-  /** `edit` gets the latest song, so two quick edits never use a stale copy. */
-  onChange: (edit: (latest: Song) => Song) => void;
+  /**
+   * `edit` gets the latest song, so two quick edits never use a stale copy.
+   * `key` makes a run of tempo keys, or of key changes, one Undo step (editor/history).
+   */
+  onChange: (edit: (latest: Song) => Song, key: string) => void;
 }
 
 // The prototype's `.tag` pill (prototype/index.html, line 31).
@@ -101,7 +105,7 @@ export function SongDetails({ song, onChange }: Props) {
               value={draft}
               onChangeText={(text) => {
                 setDraft(text);
-                onChange((latest) => typeBpm(latest, text));
+                onChange((latest) => typeBpm(latest, text), stepKey.tempo);
               }}
               onBlur={() => setDraft(stored)}
               keyboardType="number-pad"
@@ -113,12 +117,12 @@ export function SongDetails({ song, onChange }: Props) {
             <Text style={styles.label}>Key</Text>
             <View accessibilityRole="radiogroup" style={styles.groups}>
               <View style={styles.chips}>
-                <Chip label="Not set" testID="key-option-none" checked={!song.key} onPress={() => onChange((s) => setKey(s, ''))} />
+                <Chip label="Not set" testID="key-option-none" checked={!song.key} onPress={() => onChange((s) => setKey(s, ''), stepKey.songKey)} />
               </View>
               {[MAJORS, MINORS].map((group) => (
                 <View key={group[0]} style={styles.chips}>
                   {group.map((k) => (
-                    <Chip key={k} label={k} testID={`key-option-${k}`} checked={song.key === k} onPress={() => onChange((s) => setKey(s, k))} />
+                    <Chip key={k} label={k} testID={`key-option-${k}`} checked={song.key === k} onPress={() => onChange((s) => setKey(s, k), stepKey.songKey)} />
                   ))}
                 </View>
               ))}
