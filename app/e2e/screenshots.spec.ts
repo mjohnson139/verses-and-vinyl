@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const sizes = [
   { name: 'phone', width: 390, height: 844 },
@@ -188,6 +188,29 @@ for (const { name, width, height } of chordSizes) {
 }
 
 // Sections (#29): written to docs/screenshots/29/ for the PR.
+
+/**
+ * The bar scrolls a new section into view. Waits until the list has stopped,
+ * so the shot is steady and Playwright's tap doesn't scroll a moving list
+ * sideways (on the web the list can scroll sideways: ChordLine's hidden
+ * measuring text is 4000 px wide).
+ */
+async function listSettled(page: Page) {
+  const card = page.getByTestId('section-card').last();
+  let last: number | null = null;
+  await expect
+    .poll(
+      async () => {
+        const top = (await card.boundingBox())?.y ?? null;
+        const still = top === last;
+        last = top;
+        return still;
+      },
+      { intervals: [150] },
+    )
+    .toBe(true);
+}
+
 for (const { name, width, height } of chordSizes) {
   test(`sections screenshots at ${name} width`, async ({ page }) => {
     await page.setViewportSize({ width, height });
@@ -199,6 +222,7 @@ for (const { name, width, height } of chordSizes) {
     await page.keyboard.type('Hold me through the morning light');
     await page.getByTestId('add-chorus').click();
     await expect(page.getByTestId('linked')).toHaveCount(2);
+    await listSettled(page);
     await page.screenshot({ path: `../docs/screenshots/29/bar-${name}.png` });
     await page.getByTestId('linked').last().click();
     await expect(page.getByTestId('linked-info')).toBeVisible();
