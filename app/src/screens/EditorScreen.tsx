@@ -104,6 +104,15 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   const [info, setInfo] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const keyboardShown = useKeyboardShown();
+  // While the keyboard is up for a lyric line, the header folds to its top row
+  // so the song has room (owner, 2026-12-04). Not for the title or the tempo
+  // field: the keyboard going down ends it.
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const sub = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setTyping(false));
+    return () => sub.remove();
+  }, []);
+  const folded = typing && keyboardShown;
   const [picker, setPicker] = useState<PickerState | null>(null);
   const [selected, setSelected] = useState<SelectedChord | null>(null);
   const [toast, setToast] = useState<ChordToast | null>(null);
@@ -244,7 +253,8 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
           <View style={styles.grow} />
           <HistoryButtons canUndo={canUndo(history)} canRedo={canRedo(history)} onUndo={() => step(undo)} onRedo={() => step(redo)} />
         </View>
-        <View style={[styles.column, styles.padded]}>
+        {/* Hidden, not unmounted: the title would autofocus again on a new song. */}
+        <View style={[styles.column, styles.padded, folded && styles.hidden]}>
           <TextInput
             testID="song-title"
             style={styles.title}
@@ -258,6 +268,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
             returnKeyType="next"
             submitBehavior="submit"
             onSubmitEditing={focusFirstLine}
+            onFocus={() => setTyping(false)}
           />
           <SongDetails song={song} onChange={(edit, key) => commit(edit(latest.current), key)} />
           <Text style={styles.save}>✦ {SAVE_TEXT[status]}</Text>
@@ -325,6 +336,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
                         handleRef={(h) => (h ? handles.current.set(key, h) : handles.current.delete(key))}
                         onChangeText={(text) => apply(typeText(latest.current, section.id, line.id, text), occ.id)}
                         onEnter={(at) => apply(enter(latest.current, section.id, line.id, at), occ.id)}
+                        onFocus={() => setTyping(true)}
                         onBackspace={(selection) => {
                           const edited = backspace(latest.current, section.id, line.id, selection);
                           if (!edited) return false;
@@ -390,6 +402,7 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: COLUMN, alignSelf: 'center' },
   hdr: { paddingTop: 10, paddingBottom: 12, borderBottomWidth: 2, borderBottomColor: color.border, gap: 10 },
   padded: { paddingHorizontal: 16 },
+  hidden: { display: 'none' },
   row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 6 },
   backRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 12, minHeight: 44, borderRadius: 14 },
   pressed: { opacity: 0.6 },
