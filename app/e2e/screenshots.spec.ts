@@ -186,3 +186,25 @@ for (const { name, width, height } of chordSizes) {
     await page.screenshot({ path: `../docs/screenshots/28/editor-${name}.png` });
   });
 }
+
+// Sections (#29): written to docs/screenshots/29/ for the PR.
+for (const { name, width, height } of chordSizes) {
+  test(`sections screenshots at ${name} width`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.getByTestId('new-song').click();
+    await page.getByTestId('song-title').fill('Morning Light');
+    await page.getByTestId('lyric-line').first().fill('Paper planets on my ceiling');
+    await page.getByTestId('add-chorus').click();
+    await page.keyboard.type('Hold me through the morning light');
+    await page.getByTestId('add-chorus').click();
+    await expect(page.getByTestId('linked')).toHaveCount(2);
+    await page.screenshot({ path: `../docs/screenshots/29/bar-${name}.png` });
+    await page.getByTestId('linked').last().click();
+    await expect(page.getByTestId('linked-info')).toBeVisible();
+    await page.screenshot({ path: `../docs/screenshots/29/linked-${name}.png` });
+    await page.getByTestId('make-unique').click();
+    await expect(page.getByTestId('linked')).toHaveCount(0);
+    await page.screenshot({ path: `../docs/screenshots/29/unique-${name}.png` });
+  });
+}
