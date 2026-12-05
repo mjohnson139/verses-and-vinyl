@@ -20,7 +20,15 @@ import type { LineEdit } from '../editor/lineEdit';
 import { canNudge, findSelected, letterContext, nudgeSelected, placeFromPicker, removeSelected, scrollForTap, tapLetter, undoRemoval, usedChords } from '../editor/chordMode';
 import type { PickerState, RemovedChord, SelectedChord } from '../editor/chordMode';
 import type { SaveStatus } from '../library/autosave';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinkedBadge } from '../editor/LinkedBadge';
+import { LinkedInfo } from '../editor/LinkedInfo';
+import { SectionBar } from '../editor/SectionBar';
+import { NO_SECTIONS, chorusButtonLabel, fromBar, linkedInfo, noSectionsHint, playCounts, uniqueAt } from '../editor/sections';
+import type { BarAction } from '../editor/sections';
 import { Toast } from '../ui/Toast';
+import { Fold } from '../ui/Fold';
+import { useKeyboardShown } from '../ui/useKeyboardShown';
 import { COLUMN, color } from '../ui/theme';
 
 interface Props {
@@ -39,6 +47,9 @@ const TOAST_UNDO_MS = 4500;
 /** Where the toast sits so it clears the edit sheet, or the hint bar. */
 const TOAST_ABOVE_SHEET = 168;
 const TOAST_ABOVE_HINT = 84;
+/** The section bar's height, and the gap between it and the toast above it. */
+const BAR_HEIGHT = 60;
+const TOAST_GAP = 10;
 
 interface ChordToast {
   text: string;
@@ -90,7 +101,20 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     return true;
   };
   const [mode, setMode] = useState<ChordMode>('lyrics');
+  // The occurrence whose "Linked ×N" banner is open (prototype `S.info`).
+  const [info, setInfo] = useState<string | null>(null);
+  const insets = useSafeAreaInsets();
+  const keyboardShown = useKeyboardShown();
+  // While the keyboard is up for a lyric line, or the chord picker is open, the
+  // header folds to its top row so the song has room (owner, 2026-12-04). Not
+  // for the title or the tempo field: the keyboard going down ends it.
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const sub = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setTyping(false));
+    return () => sub.remove();
+  }, []);
   const [picker, setPicker] = useState<PickerState | null>(null);
+  const folded = (typing && keyboardShown) || (mode === 'chords' && picker !== null);
   const [selected, setSelected] = useState<SelectedChord | null>(null);
   const [toast, setToast] = useState<ChordToast | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -104,12 +128,16 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     clearTimeout(toastTimer.current);
     setToast(null);
   };
+  // A section added from the bar scrolls into view once it has laid out.
+  const scrollToEnd = useRef(false);
   const changeMode = (next: ChordMode) => {
     if (next === mode) return;
     Keyboard.dismiss();
     setPicker(null);
     setSelected(null);
+    setInfo(null);
     hideToast();
+    scrollToEnd.current = false;
     setMode(next);
   };
   // Undo and Redo (prototype `undo`, `redo`, `setSong`): a step back is a change too, stamped and saved like
@@ -119,7 +147,9 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     if (next === latestHistory.current) return;
     setPicker(null);
     setSelected(null);
+    setInfo(null);
     hideToast();
+    scrollToEnd.current = false;
     show(next);
   };
   // Where the song is scrolled, and where its top is on screen, so a tap can bring its letter up clear of the sheets.
@@ -162,6 +192,23 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     if (result) commit(result.song);
     hideToast();
   };
+  const addFromBar = (action: BarAction) => {
+    const r = fromBar(latest.current, action);
+    commit(r.song);
+    if (r.focus) pending.current = { key: `${r.focus.occurrenceId}:${r.focus.lineId}`, at: 0 };
+    if (r.message) flash({ text: r.message });
+    scrollToEnd.current = true;
+  };
+  const makeUniqueAt = (occId: string) => {
+    const r = uniqueAt(latest.current, occId);
+    if (!r) return;
+    commit(r.song);
+    // The picker and the edit sheet point at the old section, which other copies still play.
+    setPicker(null);
+    setSelected(null);
+    setInfo(null);
+    flash({ text: r.message });
+  };
   const handles = useRef(new Map<string, LineFieldHandle>());
   const pending = useRef<{ key: string; at: number } | null>(null);
   const apply = ({ song: next, caret, key }: LineEdit, occId: string) => {
@@ -183,6 +230,8 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   const selectedView = selected ? findSelected(song, selected) : null;
   const nudgeable = selectedView ? canNudge(selectedView.line, selectedView.chord) : { left: false, right: false };
   const pickerLine = picker ? song.sections[picker.sectionId]?.lines.find((l) => l.id === picker.lineId) : undefined;
+  const counts = playCounts(song);
+  const barPadBottom = keyboardShown ? 8 : 14 + insets.bottom;
   const isNew = !initial.title && Object.values(initial.sections).every((s) => s.lines.every((l) => !l.text));
 
   return (
@@ -205,25 +254,29 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
           <View style={styles.grow} />
           <HistoryButtons canUndo={canUndo(history)} canRedo={canRedo(history)} onUndo={() => step(undo)} onRedo={() => step(redo)} />
         </View>
-        <View style={[styles.column, styles.padded]}>
-          <TextInput
-            testID="song-title"
-            style={styles.title}
-            value={song.title}
-            onChangeText={(title) => commit({ ...latest.current, title }, stepKey.title)}
-            placeholder="Name your song"
-            placeholderTextColor={color.faint}
-            accessibilityLabel="Song title"
-            autoComplete="off"
-            autoFocus={isNew}
-            returnKeyType="next"
-            submitBehavior="submit"
-            onSubmitEditing={focusFirstLine}
-          />
-          <SongDetails song={song} onChange={(edit, key) => commit(edit(latest.current), key)} />
-          <Text style={styles.save}>✦ {SAVE_TEXT[status]}</Text>
-          <ModeSwitch mode={mode} onChange={changeMode} />
-        </View>
+        {/* Folded, not unmounted: the title would autofocus again on a new song. */}
+        <Fold folded={folded}>
+          <View style={[styles.column, styles.padded, styles.more]}>
+            <TextInput
+              testID="song-title"
+              style={styles.title}
+              value={song.title}
+              onChangeText={(title) => commit({ ...latest.current, title }, stepKey.title)}
+              placeholder="Name your song"
+              placeholderTextColor={color.faint}
+              accessibilityLabel="Song title"
+              autoComplete="off"
+              autoFocus={isNew}
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={focusFirstLine}
+              onFocus={() => setTyping(false)}
+            />
+            <SongDetails song={song} onChange={(edit, key) => commit(edit(latest.current), key)} />
+            <Text style={styles.save}>✦ {SAVE_TEXT[status]}</Text>
+            <ModeSwitch mode={mode} onChange={changeMode} />
+          </View>
+        </Fold>
       </View>
       <ScrollView
         ref={doc}
@@ -232,18 +285,36 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
         keyboardShouldPersistTaps="handled"
         scrollEventThrottle={32}
         onScroll={(e) => (docScroll.current = e.nativeEvent.contentOffset.y)}
+        onContentSizeChange={() => {
+          if (!scrollToEnd.current) return;
+          scrollToEnd.current = false;
+          doc.current?.scrollToEnd({ animated: true });
+        }}
         onLayout={() => doc.current?.measure?.((_x, _y, _w, _h, _px, py) => (docTop.current = py))}
       >
+        {song.arrangement.length === 0 ? (
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>{NO_SECTIONS}</Text>
+            <Text style={styles.emptyText} testID="no-sections">
+              {noSectionsHint(mode)}
+            </Text>
+          </View>
+        ) : null}
         {song.arrangement.map((occ) => {
           const section = song.sections[occ.sectionId];
           if (!section) return null;
           const [bg, ink] = TAG[section.kind];
+          const count = counts[section.id] ?? 1;
           return (
             <View key={occ.id} style={styles.sec}>
               <View style={styles.sechd}>
-                <Text style={[styles.stag, { backgroundColor: bg, color: ink }]}>{section.name}</Text>
+                <Text style={[styles.stag, { backgroundColor: bg, color: ink }]} testID="section-name">
+                  {section.name}
+                </Text>
+                {count > 1 ? <LinkedBadge count={count} expanded={info === occ.id} onPress={() => setInfo(info === occ.id ? null : occ.id)} /> : null}
               </View>
-              <View style={styles.card}>
+              {info === occ.id && count > 1 ? <LinkedInfo text={linkedInfo(section.kind, count)} onMakeUnique={() => makeUniqueAt(occ.id)} /> : null}
+              <View style={[styles.card, count > 1 && styles.linked]} testID="section-card">
                 {section.lines.map((line) => {
                   const key = `${occ.id}:${line.id}`;
                   const here = (p: { sectionId: string; lineId: string } | null) => p?.sectionId === section.id && p.lineId === line.id;
@@ -268,6 +339,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
                         handleRef={(h) => (h ? handles.current.set(key, h) : handles.current.delete(key))}
                         onChangeText={(text) => apply(typeText(latest.current, section.id, line.id, text), occ.id)}
                         onEnter={(at) => apply(enter(latest.current, section.id, line.id, at), occ.id)}
+                        onFocus={() => setTyping(true)}
                         onBackspace={(selection) => {
                           const edited = backspace(latest.current, section.id, line.id, selection);
                           if (!edited) return false;
@@ -283,8 +355,14 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
           );
         })}
       </ScrollView>
+      {mode === 'lyrics' ? (
+        <View style={[styles.barSlot, { paddingBottom: barPadBottom }]}>
+          <SectionBar onAdd={addFromBar} chorusLabel={chorusButtonLabel(song)} onHideKeyboard={keyboardShown ? Keyboard.dismiss : undefined} />
+          {toast ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={barPadBottom + BAR_HEIGHT + TOAST_GAP} /> : null}
+        </View>
+      ) : null}
       {mode === 'chords' && !picker && !selected ? (
-        <View style={styles.hintWrap} pointerEvents="none">
+        <View style={[styles.hintWrap, { bottom: 14 + insets.bottom }]} pointerEvents="none">
           <View style={styles.hint} testID="chord-hint">
             <Text style={styles.spark}>✦</Text>
             <Text style={styles.hintText}>Tap any letter to drop a chord. Tap a chord to slide or swap it.</Text>
@@ -314,7 +392,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
           onClose={() => setPicker(null)}
         />
       ) : null}
-      {toast ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={selectedView ? TOAST_ABOVE_SHEET : mode === 'chords' && !picker ? TOAST_ABOVE_HINT : undefined} /> : null}
+      {toast && mode === 'chords' ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={selectedView ? TOAST_ABOVE_SHEET : !picker ? TOAST_ABOVE_HINT + insets.bottom : undefined} /> : null}
     </KeyboardAvoidingView>
   );
 }
@@ -325,8 +403,10 @@ const noOutline = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as Tex
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.page },
   column: { width: '100%', maxWidth: COLUMN, alignSelf: 'center' },
-  hdr: { paddingTop: 10, paddingBottom: 12, borderBottomWidth: 2, borderBottomColor: color.border, gap: 10 },
+  hdr: { paddingTop: 10, paddingBottom: 12, borderBottomWidth: 2, borderBottomColor: color.border },
   padded: { paddingHorizontal: 16 },
+  // The gap under the top row folds away with the rest.
+  more: { paddingTop: 10 },
   row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 6 },
   backRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 12, minHeight: 44, borderRadius: 14 },
   pressed: { opacity: 0.6 },
@@ -345,8 +425,13 @@ const styles = StyleSheet.create({
   /** Room under the last line so a tap near the end can scroll it up above the picker. */
   docChords: { paddingBottom: 560 },
   sec: { marginBottom: 24 },
-  sechd: { flexDirection: 'row', marginBottom: 8, marginLeft: 2, minHeight: 36, alignItems: 'center' },
+  sechd: { flexDirection: 'row', gap: 8, marginBottom: 8, marginLeft: 2, minHeight: 36, alignItems: 'center' },
   stag: { fontSize: 14, fontWeight: '800', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, overflow: 'hidden', transform: [{ rotate: '-2deg' }] },
+  linked: { borderStyle: 'dashed', borderColor: color.linked },
+  barSlot: { paddingHorizontal: 12, paddingTop: 6 },
+  empty: { alignItems: 'center', paddingVertical: 26, paddingHorizontal: 20 },
+  emptyTitle: { fontSize: 19, fontWeight: '800', color: color.ink, marginBottom: 6 },
+  emptyText: { fontSize: 14, lineHeight: 20, color: color.muted, textAlign: 'center' },
   card: {
     backgroundColor: color.card,
     borderWidth: 2,

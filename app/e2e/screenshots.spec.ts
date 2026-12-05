@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const sizes = [
   { name: 'phone', width: 390, height: 844 },
@@ -113,10 +113,16 @@ for (const { name, width, height } of chordSizes) {
     }, 17);
     await line.click({ position: at });
     await expect(page.getByTestId('chord-picker')).toBeVisible();
+    // The header folds while the picker is open (#29); let it finish.
+    await expect(page.getByTestId('song-title')).toBeHidden();
     await page.screenshot({ path: `${dir}/picker-${name}.png` });
+    // #29: the header folds while the picker is open.
+    await page.screenshot({ path: `../docs/screenshots/29/picker-${name}.png` });
 
     await page.getByLabel('Close', { exact: true }).click();
     await expect(page.getByTestId('chord-picker')).toHaveCount(0);
+    // And unfolds when it closes.
+    await expect(page.getByTestId('mode-chords')).toBeInViewport({ ratio: 1 });
     await page.getByTestId('chord-pill').nth(1).click();
     await expect(page.getByTestId('chord-edit')).toBeVisible();
     await page.screenshot({ path: `${dir}/edit-${name}.png` });
@@ -184,5 +190,51 @@ for (const { name, width, height } of chordSizes) {
     await expect(page.getByTestId('redo')).toBeEnabled();
     await expect(page.getByTestId('undo')).toBeEnabled();
     await page.screenshot({ path: `../docs/screenshots/28/editor-${name}.png` });
+  });
+}
+
+// Sections (#29): written to docs/screenshots/29/ for the PR.
+
+/**
+ * The bar scrolls a new section into view. Waits until the list has stopped,
+ * so the shot is steady and Playwright's tap doesn't scroll a moving list
+ * sideways (on the web the list can scroll sideways: ChordLine's hidden
+ * measuring text is 4000 px wide).
+ */
+async function listSettled(page: Page) {
+  const card = page.getByTestId('section-card').last();
+  let last: number | null = null;
+  await expect
+    .poll(
+      async () => {
+        const top = (await card.boundingBox())?.y ?? null;
+        const still = top === last;
+        last = top;
+        return still;
+      },
+      { intervals: [150] },
+    )
+    .toBe(true);
+}
+
+for (const { name, width, height } of chordSizes) {
+  test(`sections screenshots at ${name} width`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.getByTestId('new-song').click();
+    await page.getByTestId('song-title').fill('Morning Light');
+    await page.getByTestId('lyric-line').first().fill('Paper planets on my ceiling');
+    await page.getByTestId('add-chorus').click();
+    await page.keyboard.type('Hold me through the morning light');
+    await page.getByTestId('add-chorus').click();
+    await expect(page.getByTestId('linked')).toHaveCount(2);
+    await listSettled(page);
+    await page.screenshot({ path: `../docs/screenshots/29/bar-${name}.png` });
+    await page.getByTestId('linked').last().click();
+    await expect(page.getByTestId('linked-info')).toBeVisible();
+    await page.screenshot({ path: `../docs/screenshots/29/linked-${name}.png` });
+    await page.getByTestId('make-unique').click();
+    await expect(page.getByTestId('linked')).toHaveCount(0);
+    await page.screenshot({ path: `../docs/screenshots/29/unique-${name}.png` });
   });
 }

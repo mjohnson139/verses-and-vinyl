@@ -286,6 +286,129 @@ test.describe('undo and redo', () => {
   });
 });
 
+test.describe('sections', () => {
+  const names = (page: Page) => page.getByTestId('section-name');
+  const linked = (page: Page) => page.getByTestId('linked');
+  const line = (page: Page, n: number) => page.getByTestId('lyric-line').nth(n);
+  const toast = (page: Page) => page.getByTestId('toast');
+  const add = (page: Page, kind: 'verse' | 'chorus' | 'bridge') =>
+    page.getByTestId(`add-${kind}`).click();
+  const expectNames = (page: Page, expected: string[]) =>
+    expect(names(page)).toHaveText(expected);
+
+  async function newSong(page: Page) {
+    await page.getByTestId('new-song').click();
+    await expect(page.getByTestId('editor')).toBeVisible();
+  }
+
+  test("the bar adds verses, a chorus and a bridge with the prototype's names", async ({ page }) => {
+    await newSong(page);
+    await expectNames(page, ['Verse 1']);
+
+    await add(page, 'verse');
+    await expectNames(page, ['Verse 1', 'Verse 2']);
+    await expect(line(page, 1)).toBeFocused();
+    await page.keyboard.type('Second verse');
+    await expect(line(page, 1)).toHaveValue('Second verse');
+
+    await add(page, 'chorus');
+    await expectNames(page, ['Verse 1', 'Verse 2', 'Chorus']);
+    await expect(linked(page)).toHaveCount(0);
+
+    await add(page, 'bridge');
+    await add(page, 'bridge');
+    await expectNames(page, ['Verse 1', 'Verse 2', 'Chorus', 'Bridge', 'Bridge 2']);
+  });
+
+  test('Repeat chorus links the copies, and Make unique splits them', async ({ page }) => {
+    await newSong(page);
+    await line(page, 0).fill('Verse line');
+    await add(page, 'chorus');
+    await line(page, 1).click();
+    await page.keyboard.type('Hold on');
+
+    await add(page, 'chorus');
+    await expect(toast(page)).toHaveText('Chorus repeated. It stays linked.');
+    await expectNames(page, ['Verse 1', 'Chorus', 'Chorus']);
+    await expect(linked(page)).toHaveCount(2);
+    await expect(linked(page).first()).toHaveText('Linked ×2');
+    await expect(linked(page).last()).toHaveText('Linked ×2');
+    await expect(line(page, 2)).toHaveValue('Hold on');
+
+    await line(page, 2).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' tight');
+    await expect(line(page, 1)).toHaveValue('Hold on tight');
+    await expect(line(page, 2)).toHaveValue('Hold on tight');
+
+    await linked(page).nth(1).click();
+    await expect(page.getByTestId('linked-info')).toBeVisible();
+    await expect(page.getByTestId('linked-info')).toContainText('Edits here change all 2 copies of this chorus.');
+    await page.getByTestId('make-unique').click();
+    await expect(toast(page)).toHaveText('Unique now. Edits here stay here.');
+    await expect(page.getByTestId('linked-info')).toHaveCount(0);
+    await expect(linked(page)).toHaveCount(0);
+    await expectNames(page, ['Verse 1', 'Chorus', 'Last Chorus']);
+
+    await line(page, 2).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('!');
+    await expect(line(page, 2)).toHaveValue('Hold on tight!');
+    await expect(line(page, 1)).toHaveValue('Hold on tight');
+
+    await page.getByTestId('back').click();
+    await expect(page.getByTestId('library')).toBeVisible();
+    await page.reload();
+    await page.getByTestId('song-row').click();
+    await expectNames(page, ['Verse 1', 'Chorus', 'Last Chorus']);
+    await expectLines(page, ['Verse line', 'Hold on tight', 'Hold on tight!']);
+  });
+
+  test('Undo takes back Make unique, a repeat and an added section', async ({ page }) => {
+    await newSong(page);
+    await add(page, 'chorus');
+    await add(page, 'chorus');
+    await linked(page).last().click();
+    await page.getByTestId('make-unique').click();
+
+    const undo = page.getByTestId('undo');
+    await undo.click();
+    await expectNames(page, ['Verse 1', 'Chorus', 'Chorus']);
+    await expect(linked(page)).toHaveText(['Linked ×2', 'Linked ×2']);
+    await undo.click();
+    await expectNames(page, ['Verse 1', 'Chorus']);
+    await undo.click();
+    await expectNames(page, ['Verse 1']);
+
+    const redo = page.getByTestId('redo');
+    await redo.click();
+    await redo.click();
+    await redo.click();
+    await expectNames(page, ['Verse 1', 'Chorus', 'Last Chorus']);
+  });
+
+  test('the banner names the count', async ({ page }) => {
+    await newSong(page);
+    for (let i = 0; i < 3; i++) await add(page, 'chorus');
+    await expect(linked(page)).toHaveText(['Linked ×3', 'Linked ×3', 'Linked ×3']);
+    await linked(page).first().click();
+    await expect(page.getByTestId('linked-info')).toContainText('Edits here change all 3 copies of this chorus.');
+    await page.getByTestId('make-unique').click();
+    await expectNames(page, ['Verse 1', 'Chorus (variation)', 'Chorus', 'Chorus']);
+    await expect(linked(page)).toHaveText(['Linked ×2', 'Linked ×2']);
+  });
+
+  test('Chords mode shows the hint instead of the bar', async ({ page }) => {
+    await newSong(page);
+    await expect(page.getByTestId('section-bar')).toBeVisible();
+    await page.getByTestId('mode-chords').click();
+    await expect(page.getByTestId('section-bar')).toHaveCount(0);
+    await expect(page.getByTestId('chord-hint')).toBeVisible();
+    await page.getByTestId('mode-lyrics').click();
+    await expect(page.getByTestId('section-bar')).toBeVisible();
+  });
+});
+
 test.describe('chords', () => {
   const LINE = 'Paper planets on my ceiling';
   const pills = (page: Page) => page.getByTestId('chord-pill');
@@ -331,10 +454,14 @@ test.describe('chords', () => {
     await expect(page.getByTestId('chord-hint')).toBeVisible();
     await tapLetter(page, 0);
     await expect(page.getByTestId('chord-picker')).toContainText('Common chords');
+    // The header folds to its top row while the picker is open (#29).
+    await expect(page.getByTestId('song-title')).toBeHidden();
+    await expect(page.getByTestId('undo')).toBeVisible();
     await chip(page, 'G').first().click();
     await expect(pills(page)).toHaveCount(1);
     await expect(pills(page)).toHaveText('G');
     await expect(page.getByTestId('chord-picker')).toHaveCount(0);
+    await expect(page.getByTestId('song-title')).toBeVisible();
   });
 
   test('the picker offers the key\'s chords', async ({ page }) => {

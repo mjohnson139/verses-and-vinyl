@@ -51,7 +51,10 @@ export function ChordPicker({ swapping, context, used, songKey, onPlace, onClose
       accessibilityRole="button"
       accessibilityLabel={symbol}
     >
-      <Text style={[styles.chipText, hot && styles.chipTextHot]}>{symbol}</Text>
+      {/* Six to a row leaves a phone about 46 pt: "Cadd9" shrinks a little rather than wrap. */}
+      <Text style={[styles.chipText, hot && styles.chipTextHot]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+        {symbol}
+      </Text>
     </Pressable>
   );
   const mini = (label: string, on: boolean, press: () => void, testID: string) => (

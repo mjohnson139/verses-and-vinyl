@@ -20,6 +20,8 @@ interface Props {
   onEnter: (at: number) => void;
   /** True when a join happened and the key press is used up. */
   onBackspace: (selection: Selection) => boolean;
+  /** The field got focus; the screen folds its header while a lyric line has the keyboard. */
+  onFocus?: () => void;
 }
 
 const MIN_HEIGHT = LYRIC_MIN_HEIGHT;
@@ -31,7 +33,7 @@ const webRows = isWeb ? { rows: 1 } : {};
 type WebArea = HTMLTextAreaElement;
 
 /** One lyric line: a wrapping text field that reports Enter and Backspace-at-start. */
-export function LineField({ text, handleRef, onChangeText, onEnter, onBackspace }: Props) {
+export function LineField({ text, handleRef, onChangeText, onEnter, onBackspace, onFocus }: Props) {
   const input = useRef<ElementRef<typeof TextInput>>(null);
   const caret = useRef<Selection>({ start: text.length, end: text.length });
 
@@ -104,6 +106,7 @@ export function LineField({ text, handleRef, onChangeText, onEnter, onBackspace 
       onChangeText={onChangeText}
       onKeyPress={onKeyPress}
       onSelectionChange={onSelectionChange}
+      onFocus={onFocus}
       onSubmitEditing={() => onEnter(caret.current.start)}
       submitBehavior="submit"
       placeholder="write a line…"
