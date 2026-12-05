@@ -1,45 +1,22 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import type { ComponentProps, ReactNode } from "react";
-import {
-  Modal,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-} from "react-native";
-import type { StyleProp, ViewStyle } from "react-native";
-import {
-  Gesture,
-  GestureDetector,
-  GestureHandlerRootView,
-} from "react-native-gesture-handler";
-import type { GestureType } from "react-native-gesture-handler";
-import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
-import Animated, {
-  ReduceMotion,
-  useAnimatedReaction,
-  useAnimatedScrollHandler,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from "react-native-reanimated";
-import type { SharedValue } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
-import {
-  SHEET_CLOSE_SHARE,
-  SHEET_CLOSE_VELOCITY,
-  spring,
-  timing,
-} from "./motion";
-import { COLUMN } from "./theme";
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { Modal, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import type { GestureType } from 'react-native-gesture-handler';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import Animated, { ReduceMotion, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import type { SharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import { SHEET_CLOSE_SHARE, SHEET_CLOSE_VELOCITY, spring, timing } from './motion';
+import { COLUMN } from './theme';
 
 /** How far an upward drag may pull the sheet (pt) before it stops. */
 const PULL_UP_MAX = 16;
 /** Room kept above a sheet that shrinks for the keyboard (pt). */
 const TOP_ROOM = 40;
 const clamp01 = (n: number) => {
-  "worklet";
+  'worklet';
   return Math.min(1, Math.max(0, n));
 };
 
@@ -73,18 +50,7 @@ interface SheetProps {
  * dragging down, tapping the scrim or Android back. It stays mounted while it
  * closes, so the parent keeps passing the last content for the exit.
  */
-export function Sheet({
-  visible,
-  onClose,
-  progress,
-  maxHeight = 0.9,
-  avoidKeyboard,
-  closeLabel,
-  scrimTestID,
-  scrimOpacity = 0.16,
-  style,
-  children,
-}: SheetProps) {
+export function Sheet({ visible, onClose, progress, maxHeight = 0.9, avoidKeyboard, closeLabel, scrimTestID, scrimOpacity = 0.16, style, children }: SheetProps) {
   const { height: windowHeight } = useWindowDimensions();
   const reduced = useReducedMotion();
   const keyboard = useReanimatedKeyboardAnimation();
@@ -119,23 +85,13 @@ export function Sheet({
     if (reduced) {
       y.set(0);
       const fadeTo = { ...timing.quick, reduceMotion: ReduceMotion.Never };
-      fade.set(
-        withTiming(visible ? 1 : 0, fadeTo, (finished) =>
-          !visible && finished ? scheduleOnRN(hide) : undefined,
-        ),
-      );
+      fade.set(withTiming(visible ? 1 : 0, fadeTo, (finished) => (!visible && finished ? scheduleOnRN(hide) : undefined)));
     } else if (visible) {
       y.set(withSpring(0, spring.sheet));
     } else {
-      const keyboardGap = avoidKeyboard
-        ? Math.max(0, -keyboard.height.get())
-        : 0;
+      const keyboardGap = avoidKeyboard ? Math.max(0, -keyboard.height.get()) : 0;
       const config = { ...spring.sheet, velocity: releaseVelocity.get() };
-      y.set(
-        withSpring(height + keyboardGap, config, (finished) =>
-          finished ? scheduleOnRN(hide) : undefined,
-        ),
-      );
+      y.set(withSpring(height + keyboardGap, config, (finished) => (finished ? scheduleOnRN(hide) : undefined)));
     }
     releaseVelocity.set(0);
     // `hide` and the shared values are stable for a mounted sheet.
@@ -158,12 +114,12 @@ export function Sheet({
       .failOffsetX([-16, 16])
       .simultaneousWithExternalGesture(native)
       .onStart(() => {
-        "worklet";
+        'worklet';
         startY.set(y.get());
         base.set(scrollY.get() <= 0 ? 0 : Number.NaN);
       })
       .onUpdate((e) => {
-        "worklet";
+        'worklet';
         if (scrollY.get() > 0) {
           base.set(Number.NaN);
           if (y.get() !== 0) y.set(0);
@@ -174,7 +130,7 @@ export function Sheet({
         y.set(drag >= 0 ? drag : Math.max(-PULL_UP_MAX, drag * 0.3));
       })
       .onEnd((e) => {
-        "worklet";
+        'worklet';
         const h = sheetHeight.get();
         const far = y.get() > h * SHEET_CLOSE_SHARE;
         const flung = y.get() > 4 && e.velocityY > SHEET_CLOSE_VELOCITY;
@@ -187,17 +143,12 @@ export function Sheet({
       });
   }, [native, onClose, scrollY, sheetHeight, y, releaseVelocity, startY, base]);
 
-  const maxPx = useMemo(
-    () => windowHeight * maxHeight,
-    [windowHeight, maxHeight],
-  );
+  const maxPx = useMemo(() => windowHeight * maxHeight, [windowHeight, maxHeight]);
   const rootStyle = useAnimatedStyle(() => ({
     paddingBottom: avoidKeyboard ? Math.max(0, -keyboard.height.get()) : 0,
   }));
   const sheetStyle = useAnimatedStyle(() => {
-    const room = avoidKeyboard
-      ? windowHeight + keyboard.height.get() - TOP_ROOM
-      : maxPx;
+    const room = avoidKeyboard ? windowHeight + keyboard.height.get() - TOP_ROOM : maxPx;
     return {
       maxHeight: Math.min(maxPx, room),
       opacity: reduced ? fade.get() : 1,
@@ -213,48 +164,23 @@ export function Sheet({
   const scroll = useMemo(() => ({ native, scrollY }), [native, scrollY]);
 
   return (
-    <Modal
-      visible={shown}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={onClose}
-    >
+    <Modal visible={shown} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <GestureHandlerRootView style={styles.fill}>
-        <Animated.View
-          style={[
-            StyleSheet.absoluteFill,
-            { backgroundColor: `rgba(42, 20, 56, ${scrimOpacity})` },
-            scrimStyle,
-          ]}
-          pointerEvents={visible ? "auto" : "none"}
-        >
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel={closeLabel}
-            testID={scrimTestID}
-          />
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(42, 20, 56, ${scrimOpacity})` }, scrimStyle]} pointerEvents={visible ? 'auto' : 'none'}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={closeLabel} testID={scrimTestID} />
         </Animated.View>
-        <Animated.View
-          style={[styles.overlay, rootStyle]}
-          pointerEvents="box-none"
-        >
+        <Animated.View style={[styles.overlay, rootStyle]} pointerEvents="box-none">
           <GestureDetector gesture={pan}>
             <Animated.View
               style={[styles.sheet, style, sheetStyle]}
               accessibilityViewIsModal
-              pointerEvents={visible ? "auto" : "none"}
+              pointerEvents={visible ? 'auto' : 'none'}
               onLayout={(e) => {
                 sheetHeight.set(e.nativeEvent.layout.height);
                 setHeight(e.nativeEvent.layout.height);
               }}
             >
-              <SheetScrollContext.Provider value={scroll}>
-                {children}
-              </SheetScrollContext.Provider>
+              <SheetScrollContext.Provider value={scroll}>{children}</SheetScrollContext.Provider>
             </Animated.View>
           </GestureDetector>
         </Animated.View>
@@ -263,7 +189,7 @@ export function Sheet({
   );
 }
 
-type ScrollProps = Omit<ComponentProps<typeof Animated.ScrollView>, "onScroll">;
+type ScrollProps = Omit<ComponentProps<typeof Animated.ScrollView>, 'onScroll'>;
 
 /**
  * The sheet's scrolling content. The sheet follows a downward drag only while
@@ -274,30 +200,18 @@ export function SheetScrollView({ style, ...props }: ScrollProps) {
   const onScroll = useAnimatedScrollHandler((e) => {
     sheet?.scrollY.set(e.contentOffset.y);
   });
-  const view = (
-    <Animated.ScrollView
-      bounces={false}
-      scrollEventThrottle={16}
-      {...props}
-      style={[styles.scroll, style]}
-      onScroll={onScroll}
-    />
-  );
-  return sheet ? (
-    <GestureDetector gesture={sheet.native}>{view}</GestureDetector>
-  ) : (
-    view
-  );
+  const view = <Animated.ScrollView bounces={false} scrollEventThrottle={16} {...props} style={[styles.scroll, style]} onScroll={onScroll} />;
+  return sheet ? <GestureDetector gesture={sheet.native}>{view}</GestureDetector> : view;
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  overlay: { flex: 1, justifyContent: "flex-end" },
+  overlay: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
-    width: "100%",
+    width: '100%',
     maxWidth: COLUMN,
-    alignSelf: "center",
-    overflow: "hidden",
+    alignSelf: 'center',
+    overflow: 'hidden',
   },
   scroll: { flexGrow: 0 },
 });
