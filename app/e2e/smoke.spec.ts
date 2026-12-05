@@ -459,6 +459,152 @@ test.describe('sections', () => {
   });
 });
 
+test.describe('arrange', () => {
+  const rows = (page: Page) => page.getByTestId('arrange-row');
+  const rowNames = (page: Page) => page.getByTestId('arrange-name');
+  const names = (page: Page) => page.getByTestId('section-name');
+  const toast = (page: Page) => page.getByTestId('toast');
+  const add = (page: Page, kind: 'verse' | 'chorus' | 'bridge') =>
+    page.getByTestId(`add-${kind}`).click();
+  const openArrange = (page: Page, n: number) =>
+    page.getByTestId('section-more').nth(n).click();
+
+  async function newSong(page: Page) {
+    await page.getByTestId('new-song').click();
+    await expect(page.getByTestId('editor')).toBeVisible();
+  }
+
+  /** Verse 1, Chorus, Verse 2, each with words. */
+  async function threePartSong(page: Page) {
+    await newSong(page);
+    await page.getByTestId('lyric-line').first().fill('Paper planets');
+    await add(page, 'chorus');
+    await page.keyboard.type('Hold me tight');
+    await add(page, 'verse');
+    await page.keyboard.type('Second morning');
+  }
+
+  test('R2: open Arrange from ⋯ with that part highlighted, move a part, Done', async ({ page }) => {
+    await threePartSong(page);
+    await openArrange(page, 1);
+
+    const sheet = page.getByTestId('arrange-sheet');
+    await expect(sheet).toBeVisible();
+    await expect(page.getByText('Arrange song', { exact: true })).toBeVisible();
+    await expect(page.getByText('Move parts up or down, or delete them. Undo brings anything back.')).toBeVisible();
+    await expect(rows(page)).toHaveCount(3);
+    await expect(page.getByTestId('arrange-num')).toHaveText(['1', '2', '3']);
+    await expect(rowNames(page)).toHaveText(['Verse 1', 'Chorus', 'Verse 2']);
+    await expect(page.getByTestId('arrange-line')).toHaveText(['Paper planets', 'Hold me tight', 'Second morning']);
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(rows(page).nth(0)).not.toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('arrange-up').first()).toBeDisabled();
+    await expect(page.getByTestId('arrange-down').last()).toBeDisabled();
+    await expect(page.getByTestId('arrange-down').first()).toBeEnabled();
+
+    await page.getByRole('button', { name: 'Move Chorus down', exact: true }).click();
+    await expect(rowNames(page)).toHaveText(['Verse 1', 'Verse 2', 'Chorus']);
+    await expect(rows(page).nth(2)).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('arrange-num')).toHaveText(['1', '2', '3']);
+    await expect(page.getByTestId('arrange-down').last()).toBeDisabled();
+
+    await page.getByTestId('arrange-done').click();
+    await expect(sheet).toHaveCount(0);
+    await expect(names(page)).toHaveText(['Verse 1', 'Verse 2', 'Chorus']);
+
+    await page.getByTestId('back').click();
+    await expect(page.getByTestId('library')).toBeVisible();
+    await page.reload();
+    await page.getByTestId('song-row').click();
+    await expect(names(page)).toHaveText(['Verse 1', 'Verse 2', 'Chorus']);
+  });
+
+  test('R2: delete one linked copy; the others keep their words', async ({ page }) => {
+    await newSong(page);
+    await page.getByTestId('lyric-line').first().fill('Verse line');
+    await add(page, 'chorus');
+    await page.keyboard.type('Hold on');
+    await add(page, 'chorus');
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus', 'Chorus']);
+
+    await openArrange(page, 2);
+    await expect(page.getByTestId('arrange-linked')).toHaveCount(2);
+    await expect(page.getByTestId('arrange-linked')).toHaveText(['linked', 'linked']);
+    await page.getByRole('button', { name: 'Delete Chorus', exact: true }).last().click();
+
+    await expect(toast(page)).toContainText('Removed one Chorus. The other copies stay.');
+    await expect(rowNames(page)).toHaveText(['Verse 1', 'Chorus']);
+    await expect(page.getByTestId('arrange-linked')).toHaveCount(0);
+
+    await page.getByTestId('arrange-done').click();
+    await expect(page.getByTestId('arrange-sheet')).toHaveCount(0);
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus']);
+    await expectLines(page, ['Verse line', 'Hold on']);
+  });
+
+  test('R2: delete the last copy of a section, then Undo from the toast and from the header', async ({ page }) => {
+    await threePartSong(page);
+    await openArrange(page, 2);
+    await page.getByRole('button', { name: 'Delete Verse 2', exact: true }).click();
+
+    await expect(toast(page)).toContainText('Deleted Verse 2');
+    await expect(rowNames(page)).toHaveText(['Verse 1', 'Chorus']);
+    // The new last part is highlighted.
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+
+    await page.getByTestId('toast-undo').click();
+    await expect(toast(page)).toHaveCount(0);
+    await expect(rowNames(page)).toHaveText(['Verse 1', 'Chorus', 'Verse 2']);
+    await expect(page.getByTestId('arrange-line')).toHaveText(['Paper planets', 'Hold me tight', 'Second morning']);
+
+    await page.getByRole('button', { name: 'Delete Verse 2', exact: true }).click();
+    await expect(rowNames(page)).toHaveText(['Verse 1', 'Chorus']);
+    await page.getByTestId('arrange-done').click();
+    await expect(page.getByTestId('arrange-sheet')).toHaveCount(0);
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus']);
+
+    await page.getByTestId('undo').click();
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus', 'Verse 2']);
+    await expectLines(page, ['Paper planets', 'Hold me tight', 'Second morning']);
+
+    await page.getByTestId('redo').click();
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus']);
+  });
+
+  test("R2: delete every part shows the empty hint, and the song's empty state", async ({ page }) => {
+    await threePartSong(page);
+    await openArrange(page, 0);
+    for (let i = 0; i < 3; i++) await page.getByTestId('arrange-delete').first().click();
+
+    await expect(rows(page)).toHaveCount(0);
+    await expect(page.getByTestId('arrange-empty')).toHaveText('No sections left. Add one from the bar below the song.');
+
+    await page.getByTestId('arrange-done').click();
+    await expect(page.getByTestId('arrange-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('no-sections')).toBeVisible();
+  });
+
+  test('R2: the backdrop closes Arrange, and the bar is hidden while it is open', async ({ page }) => {
+    await threePartSong(page);
+    const addVerse = page.getByTestId('add-verse');
+    await expect(addVerse).toBeVisible();
+
+    await openArrange(page, 0);
+    await expect(page.getByTestId('arrange-sheet')).toBeVisible();
+    // Invisible and out of reach: the scrim, not the bar, takes a tap here.
+    const barWrap = page.getByTestId('section-bar').locator('..');
+    await expect(barWrap).toHaveCSS('opacity', '0');
+    await expect(addVerse.click({ trial: true, timeout: 1000 })).rejects.toThrow();
+
+    await page.getByTestId('arrange-backdrop').click({ position: { x: 5, y: 5 } });
+    await expect(page.getByTestId('arrange-sheet')).toHaveCount(0);
+    await expect(barWrap).toHaveCSS('opacity', '1');
+
+    await add(page, 'verse');
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus', 'Verse 2', 'Verse 3']);
+  });
+});
+
 test.describe('chords', () => {
   const LINE = 'Paper planets on my ceiling';
   const pills = (page: Page) => page.getByTestId('chord-pill');
@@ -529,8 +675,19 @@ test.describe('chords', () => {
     await newSong(page);
     await chordsMode(page);
     await tapLetter(page, 0);
-    await expect(page.getByTestId('picker-root')).toHaveCount(0);
+    // Both pages are always in the popover (#79): Build your own waits a page to the right, clipped, until it slides in.
+    // Wait for the picker first: a count of 0 straight after the tap passed only because the popover hadn't mounted.
+    const picker = page.getByTestId('chord-picker');
+    await expect(picker).toBeVisible();
+    // Where the first root is, from the popover's middle: right of it while hidden, left of it once shown.
+    const firstRootX = async () => {
+      const box = await picker.boundingBox();
+      const root = await page.getByTestId('picker-root').first().boundingBox();
+      return box && root ? root.x - (box.x + box.width / 2) : Number.NaN;
+    };
+    expect(await firstRootX()).toBeGreaterThan(0);
     await page.getByTestId('picker-build').click();
+    await expect.poll(firstRootX).toBeLessThan(0);
     await page.getByTestId('picker-root').filter({ hasText: /^D$/ }).click();
     await page.getByTestId('picker-quality').filter({ hasText: /^sus4$/ }).click();
     await expect(page.getByTestId('picker-place')).toHaveText('Place Dsus4');

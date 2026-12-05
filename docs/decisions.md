@@ -4,6 +4,21 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-05: Tablet layout: two panes in landscape, a wider column in portrait
+
+- **The owner chose two panes in landscape** (2026-12-05, #36). At a window width of 1000 pt or more, My Songs is on the left (320 pt) and the open song is on the right. From 700 pt to 999 pt, one pane with a 680 pt song column. Less than 700 pt, the phone layout.
+- The layout comes from the window width, not the device, so Split View and Slide Over get the correct layout.
+- In two panes, "‹ My Songs" is hidden in the editor. With no song open, the right pane says "Pick a song, or start a new one."
+- Plan: `docs/plans/2026-12-05-phone-and-tablet-layouts.md`.
+
+### 2026-12-05: Arrange is an in-page sheet held to the song's column; its delete toast sits on top
+Decided by the session in #30, on the issue's defaults; the owner can overrule on the V&V Preview build.
+- **The delete toast's Undo works on Android.** While Arrange is open, the toast renders at the editor's root, after the sheet, pinned near the top on the scrim (the sheet is at most 80% high, so that band is always clear). Its Undo is inside its parent's bounds, so Android delivers the tap; the Lyrics-mode toast in the bar's slot sits outside its parent and couldn't take one. Once the sheet closes, toasts go back to their usual places. The prototype's editor toast also sits high on the screen (`.toast`, `top: 222px`).
+- **On a tablet the sheet is held to the song's column** (560 pt, `COLUMN`), as Key & tempo; the prototype says nothing for tablets. #36 may change both.
+- **The section bar hides while Arrange is open** (prototype `barHTML`) by turning invisible and untappable, not by unmounting: the bar sits in the page's layout, so removing it would move the song under the scrim.
+- **A move clears a delete's toast.** The prototype left "Deleted Bridge" up after a move, so its Undo would have taken back the move instead. Undo in the header still steps back through both.
+- **Haptics:** a move ticks (`haptic.tick`), a delete is the soft `haptic.remove`, as for a removed chord.
+
 ### 2026-12-05: Saved versions: when they are kept, and how a restore works
 
 - **"Your edits" is kept on its own** when a song opens, when the songwriter leaves it after a change, and before a restore, unless the newest version already has the same words. The prototype kept it only before a restore; the issue's default added opening and leaving (#35), so a session's work can always be compared later. A blank song gets none.

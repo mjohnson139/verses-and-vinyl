@@ -16,9 +16,6 @@ interface Props {
   onChange: (edit: (latest: Song) => Song, key: string) => void;
 }
 
-// The prototype's `.tag` pill (prototype/index.html, line 31).
-const TAG_INK = '#5E3B6E';
-const TAG_BG = '#F7E4ED';
 // Slim pills, with the touch area grown to 44pt.
 const HIT = { top: 10, bottom: 10, left: 4, right: 4 };
 const MAJORS = KEYS.filter((k) => k.endsWith('major'));
@@ -135,8 +132,8 @@ const noOutline = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as Tex
 
 const styles = StyleSheet.create({
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  tag: { minHeight: 26, justifyContent: 'center', paddingHorizontal: 9, borderRadius: 999, backgroundColor: TAG_BG },
-  tagText: { fontSize: 12, fontWeight: '700', color: TAG_INK },
+  tag: { minHeight: 26, justifyContent: 'center', paddingHorizontal: 9, borderRadius: 999, backgroundColor: color.tagBg },
+  tagText: { fontSize: 12, fontWeight: '700', color: color.tagInk },
   quiet: { backgroundColor: 'transparent', borderWidth: 2, borderColor: color.border, borderStyle: 'dashed', paddingHorizontal: 10 },
   quietText: { color: color.muted },
   sheet: {
