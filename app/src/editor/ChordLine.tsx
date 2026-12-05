@@ -3,7 +3,10 @@ import type { ChordAnchor } from '@verses-and-vinyl/domain';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import type { GestureResponderEvent, TextStyle } from 'react-native';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, LinearTransition, withSpring, withTiming } from 'react-native-reanimated';
+import type { EntryExitAnimationFunction } from 'react-native-reanimated';
+import { duration, spring, timing } from '../ui/motion';
 import { color } from '../ui/theme';
 import { chordOffsets, letterBox, lineStarts, measureRows, offsetAtPoint, offsetXs, placeChords, usableLines } from './chordLayout';
 import type { ChordSpot, TextLine } from './chordLayout';
@@ -33,6 +36,29 @@ const PILL_HEIGHT = 21;
 const EMPTY_LINE: TextLine = { text: '', x: 0, y: 0, width: 0, height: LYRIC_LINE_HEIGHT, ascender: LYRIC_LINE_HEIGHT / 2 + 6, capHeight: 12 };
 /** Space between a pill and the tops of the capitals under it. */
 const PILL_GAP = 3;
+
+const { stiffness, damping, mass } = spring.glide;
+/** A nudged chord slides letter by letter (Chords mode only; while typing, pills must follow their letters at once). */
+// The web build (tests only) has no glide: its checks read a pill's position the moment it starts to move.
+const GLIDE = Platform.OS === 'web' ? undefined : LinearTransition.springify().stiffness(stiffness).damping(damping).mass(mass);
+const TARGET_IN = FadeIn.duration(duration.quick);
+
+/** A placed chord pops in: from about half size, with a little bounce. */
+const POP_IN: EntryExitAnimationFunction = () => {
+  'worklet';
+  return {
+    initialValues: { opacity: 0, transform: [{ scale: 0.5 }] },
+    animations: { opacity: withTiming(1, timing.quick), transform: [{ scale: withSpring(1, spring.pop) }] },
+  };
+};
+/** A removed chord shrinks away. */
+const SHRINK_OUT: EntryExitAnimationFunction = () => {
+  'worklet';
+  return {
+    initialValues: { opacity: 1, transform: [{ scale: 1 }] },
+    animations: { opacity: withTiming(0, timing.quick), transform: [{ scale: withTiming(0.5, timing.quick) }] },
+  };
+};
 
 /**
  * One lyric line with its chords drawn above their letters, in both modes.
@@ -80,12 +106,19 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
     if (at !== null) onTapOffset(at, ne.pageY);
   };
 
+  // The chords on this line before the latest change to them: a pill for any other chord pops in (not on opening
+  // the song, a mode switch or a late measurement).
+  const chordIds = chords.map((c) => c.id).join('\u0000');
+  const [ids, setIds] = useState({ now: chordIds, before: chordIds });
+  if (ids.now !== chordIds) setIds({ now: chordIds, before: ids.now });
+  const known = ids.before.split('\u0000');
+
   const chordsMode = mode === 'chords';
   return (
     <View style={styles.wrap}>
       {chordsMode ? null : children}
       {/* Behind the letters: the text is transparent over it. */}
-      {box ? <View style={[styles.target, { ...box, top: box.top + LYRIC_PAD_TOP }]} pointerEvents="none" /> : null}
+      {box ? <Animated.View entering={TARGET_IN} style={[styles.target, { ...box, top: box.top + LYRIC_PAD_TOP }]} pointerEvents="none" /> : null}
       <Text
         ref={mirrorRef as never}
         onTextLayout={onMirrorLayout}
@@ -117,14 +150,28 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
         {spots.map((s) => {
           const chord = chords.find((c) => c.id === s.id);
           const place = { left: s.x - 3, top: s.baseline - s.capHeight - PILL_GAP - PILL_HEIGHT };
-          return chordsMode && chord && onTapChord ? (
-            <Pressable key={s.id} style={[styles.pill, styles.pillBold, s.id === selectedChordId && styles.pillSelected, place]} onPress={(e) => onTapChord(chord, e.nativeEvent.pageY)} accessibilityRole="button" accessibilityLabel={`Chord ${s.symbol}, tap to edit`} testID="chord-pill">
-              <Text style={[styles.pillText, styles.pillTextBold]}>{s.symbol}</Text>
-            </Pressable>
-          ) : (
-            <View key={s.id} style={[styles.pill, chordsMode ? styles.pillBold : styles.pillSoft, place]} pointerEvents="none" testID="chord-pill">
-              <Text style={[styles.pillText, chordsMode ? styles.pillTextBold : styles.pillTextSoft]}>{s.symbol}</Text>
-            </View>
+          const pill =
+            chordsMode && chord && onTapChord ? (
+              <Pressable style={[styles.pill, styles.pillBold, s.id === selectedChordId && styles.pillSelected]} onPress={(e) => onTapChord(chord, e.nativeEvent.pageY)} accessibilityRole="button" accessibilityLabel={`Chord ${s.symbol}, tap to edit`} testID="chord-pill">
+                <Text style={[styles.pillText, styles.pillTextBold]}>{s.symbol}</Text>
+              </Pressable>
+            ) : (
+              <View style={[styles.pill, chordsMode ? styles.pillBold : styles.pillSoft]} pointerEvents="none" testID="chord-pill">
+                <Text style={[styles.pillText, chordsMode ? styles.pillTextBold : styles.pillTextSoft]}>{s.symbol}</Text>
+              </View>
+            );
+          // The same element in both modes, so a mode switch never remounts or animates a pill.
+          return (
+            <Animated.View
+              key={s.id}
+              style={[styles.place, place]}
+              pointerEvents={chordsMode ? 'box-none' : 'none'}
+              entering={chordsMode && !known.includes(s.id) ? POP_IN : undefined}
+              layout={chordsMode ? GLIDE : undefined}
+              exiting={chordsMode ? SHRINK_OUT : undefined}
+            >
+              {pill}
+            </Animated.View>
           );
         })}
       </View>
@@ -142,7 +189,8 @@ const styles = StyleSheet.create({
   shown: { width: '100%', minHeight: LYRIC_MIN_HEIGHT, color: color.ink },
   measurer: hidden,
   pills: { position: 'absolute', top: LYRIC_PAD_TOP, left: 0, right: 0, height: 0, overflow: 'visible' },
-  pill: { position: 'absolute', height: PILL_HEIGHT, paddingHorizontal: 7, borderRadius: 999, justifyContent: 'center' },
+  place: { position: 'absolute' },
+  pill: { height: PILL_HEIGHT, paddingHorizontal: 7, borderRadius: 999, justifyContent: 'center' },
   pillSoft: { backgroundColor: '#FFE0EB' },
   pillBold: { backgroundColor: color.pink, shadowColor: color.pinkDeep, shadowOpacity: 1, shadowRadius: 0, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   pillSelected: { backgroundColor: color.ink, boxShadow: `0 0 0 3px ${color.undo}` },

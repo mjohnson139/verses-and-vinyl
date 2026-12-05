@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
+import { LayoutAnimationConfig } from 'react-native-reanimated';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { checkMessage, createUpdater } from './src/build/updater';
 import { realUpdatesPort } from './src/build/updatesPort';
@@ -289,10 +290,13 @@ export default function App() {
             {open ? (
               <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} />
             ) : (
-              <View style={styles.root}>
-                <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} />
-                {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : shareNote ? <Toast text={shareNote} /> : null}
-              </View>
+              // Opening a song unmounts My Songs at once: a toast on it doesn't fade out over the song.
+              <LayoutAnimationConfig skipExiting>
+                <View style={styles.root}>
+                  <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} />
+                  {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : shareNote ? <Toast text={shareNote} /> : null}
+                </View>
+              </LayoutAnimationConfig>
             )}
             <StatusBar style="dark" />
           </SafeAreaView>
