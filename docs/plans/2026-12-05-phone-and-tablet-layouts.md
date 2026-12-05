@@ -1,6 +1,6 @@
 # Phone and tablet layouts (#36): proposal
 
-Status: proposal. The owner decides. Nothing is built yet.
+Status: decided (owner, 2026-12-05): two panes in landscape only. In two panes, "‹ My Songs" is hidden.
 
 ## Today
 
@@ -41,10 +41,9 @@ The phone layout stays. The keyboard work in #57 already keeps the bar, the care
 - `layoutFor(width): 'one' | 'wide' | 'split'` and the column width for each.
 - What the right pane shows after open, new, delete and undo of a delete.
 
-## Questions for the owner
+## Decision
 
-1. Two panes in landscape only (recommended), or in portrait too?
-2. In two panes, hide "‹ My Songs" in the editor (recommended), or keep it to give the editor the full width?
+The owner chose two panes in landscape only (2026-12-05). The recommended default for the back row stays: hidden in two panes.
 
 ## Not this issue
 
