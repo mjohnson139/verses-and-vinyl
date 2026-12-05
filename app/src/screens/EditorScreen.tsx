@@ -22,7 +22,7 @@ import { canNudge, findSelected, letterContext, nudgeSelected, placeFromPicker, 
 import type { PickerState, RemovedChord, SelectedChord } from '../editor/chordMode';
 import type { SaveStatus } from '../library/autosave';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { scrollTo, useAnimatedReaction, useAnimatedRef, useDerivedValue, useScrollViewOffset, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeOut, scrollTo, useAnimatedReaction, useAnimatedRef, useDerivedValue, useScrollViewOffset, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { BAR_HEIGHT, BAR_KEYBOARD_GAP, BAR_REST_GAP, CARET_CLEARANCE, LYRIC_NATIVE_ID, barOpenedOffset, foldAmount } from '../editor/keyboardLayout';
 import { LinkedBadge } from '../editor/LinkedBadge';
 import { LinkedInfo } from '../editor/LinkedInfo';
@@ -31,7 +31,9 @@ import { NO_SECTIONS, chorusButtonLabel, fromBar, linkedInfo, noSectionsHint, pl
 import type { BarAction } from '../editor/sections';
 import { Toast } from '../ui/Toast';
 import { Fold } from '../ui/Fold';
-import { spring, timing } from '../ui/motion';
+import { haptic } from '../ui/haptics';
+import { duration, easing, spring, timing } from '../ui/motion';
+import { Reveal } from '../ui/Reveal';
 import { useKeyboardShown } from '../ui/useKeyboardShown';
 import { COLUMN, color } from '../ui/theme';
 
@@ -44,6 +46,12 @@ interface Props {
 }
 
 const now = () => Date.now();
+
+const { stiffness, damping, mass } = spring.glide;
+/** A new section rises about 16 pt as it fades in; one that leaves (Undo of an add) fades out. */
+// On the web build (tests only) a section is hidden until its entering animation starts, so the new line could not take focus.
+const SECTION_IN = Platform.OS === 'web' ? undefined : FadeInDown.withInitialValues({ opacity: 0, transform: [{ translateY: 16 }] }).springify().stiffness(stiffness).damping(damping).mass(mass);
+const SECTION_OUT = FadeOut.duration(duration.quick).easing(easing.exit);
 
 /** Prototype `flash`: a message lingers 2.4 s, with an Undo 4.5 s. */
 const TOAST_MS = 2400;
@@ -103,6 +111,11 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     show(record(latestHistory.current, touch(next, now()), key));
     return true;
   };
+  // The occurrences drawn before the latest change to the arrangement, so only a new one slides in (not the song opening).
+  const arrangementIds = song.arrangement.map((o) => o.id).join('\u0000');
+  const [occurrences, setOccurrences] = useState({ ids: arrangementIds, before: arrangementIds });
+  if (occurrences.ids !== arrangementIds) setOccurrences({ ids: arrangementIds, before: occurrences.ids });
+  const knownOcc = occurrences.before.split('\u0000');
   const [mode, setMode] = useState<ChordMode>('lyrics');
   // The occurrence whose "Linked ×N" banner is open (prototype `S.info`).
   const [info, setInfo] = useState<string | null>(null);
@@ -189,14 +202,18 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   };
   const place = (symbol: string) => {
     const placed = picker && placeFromPicker(latest.current, picker, symbol);
-    if (placed) commit(placed.song);
+    if (placed && commit(placed.song)) haptic.land();
     setPicker(null);
   };
   const nudge = (dir: -1 | 1) => {
     const result = selected && nudgeSelected(latest.current, selected, dir);
     if (!result) return;
-    if ('song' in result) commit(result.song, stepKey.nudge(selected.chordId));
-    else flash({ text: result.message });
+    if ('song' in result) {
+      if (commit(result.song, stepKey.nudge(selected.chordId))) haptic.tick();
+    } else {
+      haptic.refuse();
+      flash({ text: result.message });
+    }
   };
   const swap = () => {
     const found = selected && findSelected(latest.current, selected);
@@ -208,18 +225,19 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     const result = selected && removeSelected(latest.current, selected);
     if (!result) return;
     commit(result.song);
+    haptic.remove();
     setSelected(null);
     flash({ text: 'Chord removed. Undo brings it back.', removed: result.removed });
   };
   const undoRemove = () => {
     const result = toast?.removed ? undoRemoval(latest.current, toast.removed) : null;
     if (result && 'message' in result) return flash({ text: result.message });
-    if (result) commit(result.song);
+    if (result && commit(result.song)) haptic.land();
     hideToast();
   };
   const addFromBar = (action: BarAction) => {
     const r = fromBar(latest.current, action);
-    commit(r.song);
+    if (commit(r.song)) haptic.section();
     if (r.focus) pending.current = { key: `${r.focus.occurrenceId}:${r.focus.lineId}`, at: 0 };
     if (r.message) flash({ text: r.message });
     // A new first line takes focus, and the focus scrolls it clear of the bar; a repeated chorus focuses nothing.
@@ -228,7 +246,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   const makeUniqueAt = (occId: string) => {
     const r = uniqueAt(latest.current, occId);
     if (!r) return;
-    commit(r.song);
+    if (commit(r.song)) haptic.section();
     // The picker and the edit sheet point at the old section, which other copies still play.
     setPicker(null);
     setSelected(null);
@@ -333,14 +351,16 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
             const [bg, ink] = TAG[section.kind];
             const count = counts[section.id] ?? 1;
             return (
-              <View key={occ.id} style={styles.sec}>
+              <Animated.View key={occ.id} style={styles.sec} entering={knownOcc.includes(occ.id) ? undefined : SECTION_IN} exiting={SECTION_OUT}>
                 <View style={styles.sechd}>
                   <Text style={[styles.stag, { backgroundColor: bg, color: ink }]} testID="section-name">
                     {section.name}
                   </Text>
                   {count > 1 ? <LinkedBadge count={count} expanded={info === occ.id} onPress={() => setInfo(info === occ.id ? null : occ.id)} /> : null}
                 </View>
-                {info === occ.id && count > 1 ? <LinkedInfo text={linkedInfo(section.kind, count)} onMakeUnique={() => makeUniqueAt(occ.id)} /> : null}
+                <Reveal open={info === occ.id && count > 1}>
+                  <LinkedInfo text={linkedInfo(section.kind, count)} onMakeUnique={() => makeUniqueAt(occ.id)} />
+                </Reveal>
                 <View style={[styles.card, count > 1 && styles.linked]} testID="section-card">
                   {section.lines.map((line) => {
                     const key = `${occ.id}:${line.id}`;
@@ -378,7 +398,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
                     );
                   })}
                 </View>
-              </View>
+              </Animated.View>
             );
           })}
         </KeyboardAwareScrollView>
