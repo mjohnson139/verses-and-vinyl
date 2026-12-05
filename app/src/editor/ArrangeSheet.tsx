@@ -36,6 +36,8 @@ interface Props {
   onDelete: (occurrenceId: string) => void;
   /** Done, the scrim, a drag down or Android back. */
   onClose: () => void;
+  /** The sheet's height on screen, so the delete toast can sit above it instead of over its rows. */
+  onHeight?: (height: number) => void;
 }
 
 /** The parts of the song in play order, to move or delete (prototype `arrangeHTML`). Drawn in the page, so it closes at once. */
@@ -46,6 +48,7 @@ export function ArrangeSheet({
   onMove,
   onDelete,
   onClose,
+  onHeight,
 }: Props) {
   return (
     <Sheet
@@ -58,7 +61,7 @@ export function ArrangeSheet({
       scrimOpacity={0.45}
       style={styles.sheet}
     >
-      <View style={styles.whole} testID="arrange-sheet">
+      <View style={styles.whole} testID="arrange-sheet" onLayout={(e) => onHeight?.(e.nativeEvent.layout.height)}>
         <View style={styles.head}>
           <View style={styles.headText}>
             <Text style={styles.title} accessibilityRole="header">

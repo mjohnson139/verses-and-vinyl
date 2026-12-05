@@ -287,6 +287,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   // Arrange (prototype `openArrange`, `moveOcc`, `deleteOcc`). Every move and delete is one Undo step.
   const [arrangeOpen, setArrangeOpen] = useState(false);
   const [arrangeFocus, setArrangeFocus] = useState<string | null>(null);
+  const [arrangeHeight, setArrangeHeight] = useState(0);
   const openArrange = (occId: string) => {
     Keyboard.dismiss();
     setPicker(null);
@@ -546,13 +547,13 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
           onClose={closePicker}
         />
         <ChordFlight flight={flight} onLanded={landed} />
-        <ArrangeSheet visible={arrangeOpen} rows={arrangeRows(song)} focus={arrangeFocus} onMove={moveInSheet} onDelete={deleteInSheet} onClose={closeArrange} />
+        <ArrangeSheet visible={arrangeOpen} rows={arrangeRows(song)} focus={arrangeFocus} onMove={moveInSheet} onDelete={deleteInSheet} onClose={closeArrange} onHeight={setArrangeHeight} />
         {/* A delete toast has an Undo, so it sits here, inside the page's bounds (the bar's slot is a sticky view: on Android its touches outside it are lost). */}
         {toast && (mode === 'chords' || toast.history) ? (
           <Toast
             text={toast.text}
             onUndo={toastUndo}
-            bottom={mode === 'lyrics' ? barPadBottom + BAR_HEIGHT + TOAST_GAP : selectedView ? TOAST_ABOVE_SHEET : !picker ? TOAST_ABOVE_HINT + insets.bottom : undefined}
+            bottom={arrangeOpen ? arrangeHeight + insets.bottom + TOAST_GAP : mode === 'lyrics' ? barPadBottom + BAR_HEIGHT + TOAST_GAP : selectedView ? TOAST_ABOVE_SHEET : !picker ? TOAST_ABOVE_HINT + insets.bottom : undefined}
           />
         ) : null}
       </View>
