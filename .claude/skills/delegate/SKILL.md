@@ -39,7 +39,9 @@ Contract:
 
 Port from the prototype: prototype/index.html, functions <names>. Keep behaviour and copy identical; port the logic, not the window.claude plumbing.
 
-Tests to write: <list of cases, including the edge cases that matter>.
+Rubric rows: <R2, R4 from the epic's success rubric, with their pass bars>.
+
+Tests to write: <list of cases, including the edge cases that matter; the tier A check for each rubric row, written first so it fails first>. Do not delete, skip or loosen an existing test; if one seems wrong, stop and report it.
 
 Constraints: no new dependencies <or: you may add X with `npx expo install X` from app/ (EXPO_OFFLINE=1 in a cloud session)>; <other rules>.
 
@@ -52,5 +54,6 @@ Report (under 200 words): files changed, commands run and results, assumptions, 
 
 1. Read the diff (`git diff`, or the worktree branch's diff), not just the report.
 2. Run the check yourself. A delegate's "it passes" is a claim, not evidence.
-3. Fix small things yourself; send substantive problems back once with a sharper brief; take the unit back after a second failure.
-4. Note in the PR body what was delegated to which agent.
+3. Fix small things yourself; send substantive problems back once with a sharper brief (only the failing unit, with the failing check, the evidence and the files in scope); take the unit back after a second failure.
+4. Check the diff did not delete, skip or loosen a test, and that each rubric row in the brief has its check.
+5. Note in the PR body what was delegated to which agent.

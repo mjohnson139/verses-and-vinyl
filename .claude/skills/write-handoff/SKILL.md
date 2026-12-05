@@ -12,6 +12,7 @@ The queue is GitHub issues (`.github/dev-process.md`, "Issues are the queue"). T
 - The PR body says `Closes #<n>`; merging closes the issue. Do not close it by hand.
 - Comment on the issue, under 200 words: what landed (PR number), what was decided and why, anything deferred and where it went (a new `chore` issue, the decisions issue). If the issue is only partly done, say exactly what is left, so the next session can finish it from the comment.
 - Tick the definition-of-done boxes that are done.
+- Update the epic's rubric scorecard: each row pass, not yet or fail, with the PR that holds the evidence; count any escaped bug or revert.
 
 ## 2. Make the next issue ready
 
@@ -21,7 +22,8 @@ The next issue is the one the owner named in a comment; else the first open, unb
 - **Context:** owner quotes with dates, what already exists (paths), links to the concept sections and prototype functions it covers. Cite, don't restate.
 - **Decide in this issue:** open technical choices and what evidence settles them.
 - **Units:** the units you would brief out, which agent, parallel or serial.
-- **Definition of done:** a checklist ending with "`npm run verify` green", "review run and answered", "PR closes this issue".
+- **Rubric:** the epic's success rubric rows it serves (`Rubric: R2, R4`). If the epic has no success rubric yet, write one first (`.github/dev-process.md`, "Verification and success rubrics").
+- **Definition of done:** a checklist with the checks for its rubric rows, ending with "`npm run verify` green", "review run and answered", "PR closes this issue".
 - **Not this issue:** adjacent work and the issue it belongs to.
 
 If no next issue exists, create it (`gh issue create --parent <epic> --label <type>`) with that body. If the next thing is the owner's (accounts, a phone test, a decision), the issue is assigned to the owner and says exactly what they must do, with a device checklist where it applies, and which issue follows it.

@@ -32,7 +32,7 @@ Titles read like the commit that will close them, scope optional: `feat(backup):
 
 **Decisions.** Open product questions sit in one `chore` issue assigned to the owner, each with the default the work proceeds on. An answer gets written into `docs/decisions.md` in the next PR that touches the area, and the item is ticked.
 
-**The body of a work issue** is the brief a cold session needs: `Goal` (what is true when it is done), `Context` (owner quotes with dates, what already exists, links), `Decide in this issue`, `Units` (what to delegate and to whom), `Definition of done` (a checklist that ends with verify green, review answered, and a PR that closes the issue), `Not this issue`. An epic's body holds the goal, the gate from the roadmap, the shipped PRs, the order and any decisions. Durable reasoning does not live in issues: architecture and invariants go in `docs/engineering-notes.md`, investigations in `docs/solutions/`, product decisions in `docs/decisions.md`. An epic that needs more design than its body carries gets a plan in `docs/plans/`, written with `ce-plan` and linked from the epic; the plan holds architecture and contracts, never the step list.
+**The body of a work issue** is the brief a cold session needs: `Goal` (what is true when it is done), `Context` (owner quotes with dates, what already exists, links), `Decide in this issue`, `Units` (what to delegate and to whom), `Definition of done` (a checklist that ends with verify green, review answered, and a PR that closes the issue), `Not this issue`. A work issue also names the epic's rubric rows it serves (`Rubric: R2, R4`), and its definition of done holds the checks for those rows (see "Verification and success rubrics"). An epic's body holds the goal, the success rubric, the gate from the roadmap, the shipped PRs, the order and any decisions. Durable reasoning does not live in issues: architecture and invariants go in `docs/engineering-notes.md`, investigations in `docs/solutions/`, product decisions in `docs/decisions.md`. An epic that needs more design than its body carries gets a plan in `docs/plans/`, written with `ce-plan` and linked from the epic; the plan holds architecture and contracts, never the step list.
 
 ## The shape of a session
 
@@ -83,8 +83,49 @@ How to delegate well (`.claude/skills/delegate/SKILL.md` has the brief template)
 Review is where the expensive model earns its cost. After an issue's units are integrated:
 
 1. Run the checks. A red check is fixed before anyone reviews.
-2. Spawn one `reviewer` (or the `ce-code-review` skill's personas on sonnet) over the diff. For anything touching backup, sign-in or files on disk add a privacy and data-integrity pass; for a UI change, look at the Playwright screenshots yourself.
+2. Spawn one `reviewer` (or the `ce-code-review` skill's personas on sonnet) over the diff. Give it the issue, the epic's rubric rows and the diff, not the implementer's reasoning; it returns a verdict for each row as well as its findings. For anything touching backup, sign-in or files on disk add a privacy and data-integrity pass; for a UI change, look at the Playwright screenshots yourself.
 3. The orchestrator decides which findings are real, fixes or delegates them, and lists the rest with a reason in the PR. A finding worth keeping but not fixing now becomes a `chore` issue.
+
+## Verification and success rubrics
+
+Output is cheap. Only verified output has value. A session is only as good as the checks that can say "no" to it. So we write the check before the work, and every claim of "done" has evidence that a program, a separate reviewer or the owner can repeat. (Owner, 2026-12-05. Sources: the "Loops & Graphs" course; Addy Osmani, "Your Ambition is your Agent's Bottleneck".)
+
+**1. Every epic has a success rubric.** Write it before the first sub-issue starts, in the epic body under "Success rubric":
+
+| # | Criterion (true when the epic is done) | How it is checked | Tier | Pass bar |
+|---|---|---|---|---|
+| R1 | One observable outcome for the songwriter or the owner | The test, e2e scenario, review or device step that checks it | A, B or C | A number or a yes/no that a second person gets the same way |
+
+- **Tier A:** a program can fail it: a unit, property or e2e test, or a static check, in `npm run verify` or CI.
+- **Tier B:** a separate reviewer, or a screenshot against a baseline, compares the work with the rubric. The reviewer is not the worker.
+- **Tier C:** the owner on a real device. Use it only for feel, hardware and store behaviour.
+- Most rows are tier A, and every row has a pass bar. "It looks right", "no errors" and "the agent says it is done" are not checks.
+- The epic's gate issue passes when every row passes.
+- To change a rubric, edit the epic and add one line with the date and the reason. A change that lowers a pass bar or removes a row needs the owner.
+
+**2. Every work issue names its rows.** The body says `Rubric: R2, R4`, and the definition of done holds the checks for those rows. When possible, write the tier A check first and see it fail.
+
+**3. The PR shows the evidence.** "How it was tested" has one line for each row the PR touches: the row, the check, the result (a test name and a pass, a screenshot, a review verdict). A row with no evidence says "not verified". The handoff comment on the epic updates its scorecard: each row, pass, not yet, or fail.
+
+**4. Rank the evidence.** Strong: tests exit 0, typecheck, an e2e assertion, a diff that stays inside the issue's files. Medium: a screenshot against a baseline, an independent reviewer with the rubric. Weak: a reviewer with no rubric. None: the model's confidence, an empty error log.
+
+**5. The worker never grades its own exam.**
+- The `reviewer` gets the rubric rows, the issue and the diff, not the implementer's reasoning, and returns a verdict for each row.
+- A PR that deletes, skips or loosens a test, or lowers a pass bar, says why. The orchestrator reviews that change first.
+- Never retry, sleep or skip a flaky test. Find the cause, or delete the test and record why in the PR.
+
+**6. Every loop has a stop.** A delegate that fails the same check twice goes back to the orchestrator (see "Delegation"). A review loop stops after two rounds with no new real finding. An issue that grows past twice its expected size stops, and the session splits it.
+
+**7. Send back the unit, not the batch.** When one unit fails, return only that unit, with the failing check, the evidence and a scope ("these files only").
+
+**8. Gate by the cost of undo, not by confidence.**
+- Green checks are enough: docs, tests, CI, a change inside one screen.
+- Strong evidence first: `domain/` rules, the song format, the backup queue.
+- The owner signs: anything that can lose a songwriter's words, a native change, a store release, a new host.
+
+**9. Turn every miss into a check.** When a bug gets past the checks (the owner finds it on a device, or a change is reverted), its `fix` issue adds a test that fails before the fix, and one line in [`docs/verification/checklist.md`](../docs/verification/checklist.md): the trigger in a diff, the check, and the bug it came from. Remove a line when its cause is gone.
+
+**10. Measure the checks.** The epic scorecard counts escaped bugs (found on a device after merge) and reverts. When the count goes up, the next issue adds the missing checks before more features.
 
 ## Checks
 
