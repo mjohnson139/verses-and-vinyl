@@ -13,6 +13,7 @@ Durable investigations, one solved problem per document, organized by category (
 | Sheets on small phones: height, text fields, viewport checks | [The History sheet was cramped and cut its placeholder; test every control at 320 x 568, phone and tablet](ui-patterns/history-sheet-room-on-small-phones.md) |
 | Editor header, keyboard and sheets on a real phone | [The header fold, the keyboard and the sheets can be judged on a device only; what to ask the owner to check](ui-patterns/keyboard-and-header-on-a-real-phone.md) |
 | Screen colours and fonts outside the theme | [A screen with its own palette sticks out; use `ui/theme.ts` unless the owner approves a separate look](ui-patterns/one-look-for-every-screen.md) |
+| Print and PDF: chord-sheet layout, font, page size, long lines | [Spike #20: `expo-print` with an HTML sheet in a system monospace font; printer default page; wrap at 72 columns](spikes/print-and-pdf-with-expo-print.md) |
 | Installing Expo packages in a cloud session | [`npx expo install` fails behind the agent proxy; use `EXPO_OFFLINE=1`](build-issues/expo-install-offline-in-cloud-sessions.md) |
 | EAS iOS builds: wrong app, share extension credentials, runtime version | [A leftover `app/ios` signs the other variant; extension credentials need one interactive build; a Mac build's fingerprint can differ from a clean checkout's](build-issues/eas-ios-builds-wrong-app-credentials-runtime.md) |
 
