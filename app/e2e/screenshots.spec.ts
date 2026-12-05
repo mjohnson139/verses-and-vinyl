@@ -331,3 +331,40 @@ for (const { name, width, height } of layoutSizes) {
     await page.screenshot({ path: `e2e/screenshots/layout-${name}.png` });
   });
 }
+
+// Arrange, move and delete parts (#30): written to docs/screenshots/30/ for the PR.
+const arrangeSizes = [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'tablet', width: 1024, height: 1366 },
+];
+
+for (const { name, width, height } of arrangeSizes) {
+  test(`arrange screenshots at ${name} width`, async ({ page }) => {
+    const dir = '../docs/screenshots/30';
+    // The sheet and the toast spring in under a second.
+    const settle = () => page.waitForTimeout(900);
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.getByTestId('new-song').click();
+    await page.getByTestId('song-title').fill('Morning Light');
+    await page.getByTestId('lyric-line').first().fill('Paper planets on my ceiling');
+    await page.getByTestId('add-chorus').click();
+    await page.keyboard.type('Hold me through the morning light');
+    await page.getByTestId('add-verse').click();
+    await page.keyboard.type('Rain on the window glass');
+    await page.getByTestId('add-chorus').click();
+    await expect(page.getByTestId('section-name')).toHaveText(['Verse 1', 'Chorus', 'Verse 2', 'Chorus']);
+    await listSettled(page);
+
+    await page.getByTestId('section-more').nth(1).click();
+    await expect(page.getByTestId('arrange-sheet')).toBeVisible();
+    await expect(page.getByTestId('arrange-row')).toHaveCount(4);
+    await settle();
+    await page.screenshot({ path: `${dir}/arrange-${name}.png` });
+
+    await page.getByRole('button', { name: 'Delete Chorus', exact: true }).last().click();
+    await expect(page.getByTestId('toast')).toContainText('Removed one Chorus. The other copies stay.');
+    await settle();
+    await page.screenshot({ path: `${dir}/delete-toast-${name}.png` });
+  });
+}

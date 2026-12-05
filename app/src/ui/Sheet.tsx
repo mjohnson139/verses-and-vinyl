@@ -5,7 +5,7 @@ import type { StyleProp, ViewStyle } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import type { GestureType } from 'react-native-gesture-handler';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
-import Animated, { ReduceMotion, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { ReduceMotion, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import type { SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { spring, timing } from './motion';
@@ -25,16 +25,14 @@ interface SheetProps {
   visible: boolean;
   /** The songwriter asked to close (scrim, drag down, Android back). The parent then sets `visible` false. */
   onClose: () => void;
-  /** Written on the UI thread as the sheet moves: 0 closed, 1 open, following a drag too. */
-  progress?: SharedValue<number>;
   /** A share of the window height. */
   maxHeight?: number;
   /** Rises with the keyboard, and shrinks so its top stays on screen. Closing puts the keyboard away with it. */
   avoidKeyboard?: boolean;
   /**
    * Drawn in the page, over the screen it is rendered in, instead of in a Modal window. While it closes, taps go
-   * straight through to the page (the chord picker: the next letter can be tapped at once). Render it where it
-   * isn't clipped, last among its siblings.
+   * straight through to the page, and anything rendered after it (a toast) stays above it and tappable (Arrange).
+   * Render it where it isn't clipped, after the page's content.
    */
   inline?: boolean;
   /** The scrim button's accessibility label. */
@@ -51,7 +49,7 @@ interface SheetProps {
  * dragging down, tapping the scrim or Android back. It stays mounted while it
  * closes, so the parent keeps passing the last content for the exit.
  */
-export function Sheet({ visible, onClose, progress, maxHeight = 0.9, avoidKeyboard, inline, closeLabel, scrimTestID, scrimOpacity = 0.16, style, children }: SheetProps) {
+export function Sheet({ visible, onClose, maxHeight = 0.9, avoidKeyboard, inline, closeLabel, scrimTestID, scrimOpacity = 0.16, style, children }: SheetProps) {
   const { height: windowHeight } = useWindowDimensions();
   const reduced = useReducedMotion();
   const keyboard = useReanimatedKeyboardAnimation();
@@ -118,12 +116,11 @@ export function Sheet({ visible, onClose, progress, maxHeight = 0.9, avoidKeyboa
     return () => sub.remove();
   }, [inline, visible, onClose]);
 
-  // How much of the sheet is showing, 0..1: the scrim's opacity and the screen's `progress`.
+  // How much of the sheet is showing, 0..1: the scrim's opacity.
   const reveal = () => {
     'worklet';
     return reduced ? fade.get() : sheetReveal(y.get(), sheetHeight.get());
   };
-  useAnimatedReaction(reveal, (r) => progress?.set(r));
 
   const pan = useMemo(() => {
     return Gesture.Pan()
