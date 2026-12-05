@@ -13,3 +13,13 @@ body:
     id: why
     attributes:
       label: Why it matters
+  - type: input
+    id: rubric-rows
+    attributes:
+      label: Rubric rows
+      description: The rows of the epic's success rubric this issue serves, for example R2, R4
+  - type: textarea
+    id: done-means
+    attributes:
+      label: Done means
+      description: The checks a program can fail (or the device steps, for feel) that prove this is done

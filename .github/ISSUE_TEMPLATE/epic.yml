@@ -11,10 +11,31 @@ body:
     validations:
       required: true
   - type: textarea
+    id: rubric
+    attributes:
+      label: Success rubric
+      description: >-
+        What success looks like, as checks. Write it before the first sub-issue starts.
+        Tier A: a program can fail it (unit, property or e2e test, static check).
+        Tier B: a separate reviewer or a screenshot against a baseline.
+        Tier C: the owner on a real device (feel, hardware, store only).
+        Most rows are tier A. Every row has a pass bar. The gate passes when every row passes.
+        See .github/dev-process.md, "Verification and success rubrics".
+      value: |
+        | # | Criterion (true when the epic is done) | How it is checked | Tier | Pass bar |
+        |---|---|---|---|---|
+        | R1 |  |  | A |  |
+        | R2 |  |  | A |  |
+        | R3 |  |  | C |  |
+
+        **Scorecard** (updated at each handoff): R1 not yet · R2 not yet · R3 not yet. Escaped bugs: 0. Reverts: 0.
+    validations:
+      required: true
+  - type: textarea
     id: order
     attributes:
       label: Order
-      description: The sub-issues, top first. Add them as sub-issues once they exist.
+      description: The sub-issues, top first, each with the rubric rows it serves. Add them as sub-issues once they exist.
     validations:
       required: false
   - type: textarea
