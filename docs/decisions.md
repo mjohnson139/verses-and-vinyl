@@ -4,6 +4,15 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-05: The chord picker is a popover at the letter; softer motion; the chord flies to its letter
+Decided by the session in #79, on the issue's defaults; the owner judges the feel on the V&V Preview build and can overrule. Owner, 2026-12-05, after testing #57 on an iPhone: "my biggest complaint is just this bottom sheet for chords. When I tap, it's just really abrupt and it's big … a little floating window with an arrow from where you tapped"; "anytime we're animating the keyboard in or anything like that, it just needs to be a little slower"; "a game and how everything's kind of animated from one thing to the next we kind of want that feel".
+- **A popover, not a sheet** (`app/src/ui/Popover.tsx`, placement rules in `popoverLayout.ts`). It opens below the tapped letter if it fits, else above it, else on the side with more room (it then scrolls). Above the letter, the arrow points at the chord row, so it never covers the place where the chord lands. 380 pt wide at most, and never wider than the screen less 12 pt each side: almost full width on a phone, narrow on a tablet. It grows out of its arrow on a soft spring with a small overshoot (`spring.popover`), and shrinks back into it as it closes. This replaces the 55% sheet of the #57 entry above.
+- **No scrim; the song stays still.** The header doesn't fold and the song doesn't scroll when it opens. A tap on another letter moves it there on a glide; a tap on empty space in the song, a drag of the song, its ✕ or Android back closes it.
+- **First view:** "In this song", the key's chords and a "Build your own ›" button. Build your own slides in as a second page of the same popover (‹ goes back), so the popover never grows.
+- **The chord flies to its letter** (`ChordFlight.tsx`): a chip-sized pill flies from where the finger pressed to the chord's place, on a small arc, shrinking to pill size; the real pill pops in as it lands, with the haptic. A light tick when the popover opens.
+- **Slower, softer motion:** the sheet spring about 0.5 s (was 0.38 s), the quick fade 200 ms (was 160), the base timing 320 ms (was 240), and softer `pop` and `glide` springs. The system keyboard's own speed is set by iOS and Android and the app can't change it; the bar and the header still follow it frame by frame.
+- The chord edit sheet (nudge, swap, delete) stays at the bottom for now.
+
 ### 2026-12-05: The editor moves with the keyboard; our own sheets; one motion vocabulary
 Decided by the session in #57, on the issue's defaults; the owner judges the feel on the V&V Preview build and can overrule. Owner, 2026-12-05, after using #56 on an iPhone: "the feel for the app, and how the keyboard UI animate together needs alot of work. It's feels very clunky. … It should be smooth and focused, and optimize entry of chords and lyrics."
 - **Four libraries, all on the device.** None makes a network request, adds a host, or collects anything.
