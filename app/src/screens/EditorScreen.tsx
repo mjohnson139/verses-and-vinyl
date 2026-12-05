@@ -49,6 +49,10 @@ interface Props {
   /** Every committed change, already stamped with `touch`. */
   onChange: (song: Song) => void;
   onBack: (song: Song) => void;
+  /** Two panes: My Songs is always on screen, so the back row is not shown. */
+  hideBack?: boolean;
+  /** The song column's largest width (pt). */
+  column?: number;
 }
 
 const now = () => Date.now();
@@ -93,7 +97,8 @@ const TAG: Record<SectionKind, [string, string]> = {
  * wrapping text field per lyric line. Enter, Backspace and paste are decided
  * by `editor/lineEdit`; this screen applies the result and moves focus.
  */
-export function EditorScreen({ initial, status, onChange, onBack }: Props) {
+export function EditorScreen({ initial, status, onChange, onBack, hideBack, column = COLUMN }: Props) {
+  const columnStyle = { maxWidth: column };
   // Undo and Redo (editor/history): the stack lives while this song is open, as in the prototype.
   const [history, setHistory] = useState(() => startHistory(withEditableLines(initial)));
   const song = history.present;
@@ -332,26 +337,28 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     <LayoutAnimationConfig skipExiting>
       <View style={styles.page} testID="editor">
         <View style={styles.hdr}>
-          <View style={[styles.column, styles.padded, styles.row]}>
+          <View style={[styles.column, columnStyle, styles.padded, styles.row]}>
             {/* The arrow and "My Songs" are one button. */}
-            <Pressable
-              style={({ pressed }) => [styles.backRow, pressed && styles.pressed]}
-              onPress={() => onBack(song)}
-              testID="back"
-              accessibilityRole="button"
-              accessibilityLabel="Back to My Songs"
-            >
-              <View style={styles.back}>
-                <Text style={styles.backText}>‹</Text>
-              </View>
-              <Text style={styles.crumb}>My Songs</Text>
-            </Pressable>
+            {hideBack ? null : (
+              <Pressable
+                style={({ pressed }) => [styles.backRow, pressed && styles.pressed]}
+                onPress={() => onBack(song)}
+                testID="back"
+                accessibilityRole="button"
+                accessibilityLabel="Back to My Songs"
+              >
+                <View style={styles.back}>
+                  <Text style={styles.backText}>‹</Text>
+                </View>
+                <Text style={styles.crumb}>My Songs</Text>
+              </Pressable>
+            )}
             <View style={styles.grow} />
             <HistoryButtons canUndo={canUndo(history)} canRedo={canRedo(history)} onUndo={() => step(undo)} onRedo={() => step(redo)} />
           </View>
           {/* Folded, not unmounted: the title would autofocus again on a new song. */}
           <Fold amount={fold}>
-            <View style={[styles.column, styles.padded, styles.more]}>
+            <View style={[styles.column, columnStyle, styles.padded, styles.more]}>
               <TextInput
                 testID="song-title"
                 style={styles.title}
@@ -377,7 +384,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
           <KeyboardAwareScrollView
             ref={doc}
             style={styles.doc}
-            contentContainerStyle={[styles.column, styles.docInner]}
+            contentContainerStyle={[styles.column, columnStyle, styles.docInner]}
             bottomOffset={CARET_CLEARANCE}
             keyboardDismissMode="interactive"
             keyboardShouldPersistTaps="handled"

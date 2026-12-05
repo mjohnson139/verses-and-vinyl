@@ -2,7 +2,7 @@ import { createSong, isBlankSong } from '@verses-and-vinyl/domain';
 import type { ID, Song } from '@verses-and-vinyl/domain';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, BackHandler, StyleSheet, View } from 'react-native';
+import { AppState, BackHandler, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { LayoutAnimationConfig } from 'react-native-reanimated';
@@ -17,12 +17,14 @@ import { RESTORE_FAILED, restoreSongs } from './src/library/restore';
 import type { IncomingFile } from './src/library/restore';
 import { shareFile } from './src/library/shareFile';
 import type { SaveStatus } from './src/library/autosave';
+import { openAfterDelete } from './src/library/pane';
 import { deletedToast, leaveAction, removeEntry, sameEntries, upsertEntry } from './src/library/library';
 import { EditorScreen } from './src/screens/EditorScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { store } from './src/store';
 import type { SongEntry } from './src/store';
 import { Toast } from './src/ui/Toast';
+import { LIST_WIDTH, columnFor, layoutFor } from './src/ui/layout';
 import { color } from './src/ui/theme';
 
 const TOAST_MS = 4500;
@@ -44,6 +46,8 @@ export default function App() {
   const [open, setOpen] = useState<Song | null>(null);
   const [deleted, setDeleted] = useState<Deleted | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const layout = layoutFor(useWindowDimensions().width);
+  const split = layout === 'split';
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const entriesRef = useRef(entries);
   // The editor's newest copy (Back reads this, not the copy it opened with), and a guard so a leave runs once.
@@ -230,12 +234,19 @@ export default function App() {
     editing.current = song;
     setOpen(song);
   };
-  const onNew = () => {
+  // In two panes a song can be open while another is picked: leave it first, as Back does (saves it, drops it if blank).
+  const leaveOpen = async () => {
+    if (split && editing.current) await goLibrary(editing.current);
+  };
+  const onNew = async () => {
     showToast(null);
+    await leaveOpen();
     edit(createSong(Date.now()));
   };
   const onOpen = async (id: ID) => {
+    if (split && editing.current?.id === id) return;
     showToast(null);
+    await leaveOpen();
     opening.current = true;
     try {
       await autosave.flush(id);
@@ -254,6 +265,10 @@ export default function App() {
       await autosave.discard(id);
       await store.deleteSong(id);
       setEntries((list) => removeEntry(list, id));
+      if (open && openAfterDelete(open.id, id) === null) {
+        editing.current = null;
+        setOpen(null);
+      }
       if (song) showToast({ song, text: deletedToast(song) });
     } catch {
       setStatus('error');
@@ -277,8 +292,10 @@ export default function App() {
     (song: Song) => {
       editing.current = song;
       autosave.queue(song);
+      // In two panes the list is on screen: the open song shows in it as soon as it has words.
+      if (split && !isBlankSong(song)) setEntries((list) => upsertEntry(list, song));
     },
-    [autosave],
+    [autosave, split],
   );
 
   // The sheets' drag to close needs the gesture root; the editor follows the keyboard frame by frame through the keyboard provider.
@@ -287,17 +304,26 @@ export default function App() {
       <KeyboardProvider>
         <SafeAreaProvider>
           <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
-            {open ? (
-              <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} />
-            ) : (
-              // Opening a song unmounts My Songs at once: a toast on it doesn't fade out over the song.
-              <LayoutAnimationConfig skipExiting>
-                <View style={styles.root}>
-                  <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} />
-                  {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : shareNote ? <Toast text={shareNote} /> : null}
-                </View>
-              </LayoutAnimationConfig>
-            )}
+            {/* One tree for every layout, so the editor and the list stay mounted when the window changes size. */}
+            <LayoutAnimationConfig skipExiting>
+              <View style={styles.panes}>
+                {split || !open ? (
+                  <View style={split ? styles.listPane : styles.root}>
+                    <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} openId={split ? open?.id : null} />
+                    {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : shareNote ? <Toast text={shareNote} /> : null}
+                  </View>
+                ) : null}
+                {open ? (
+                  <View style={styles.root}>
+                    <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} hideBack={split} column={columnFor(layout)} />
+                  </View>
+                ) : split ? (
+                  <View style={[styles.root, styles.none]} testID="no-song-open">
+                    <Text style={styles.noneText}>Pick a song, or start a new one.</Text>
+                  </View>
+                ) : null}
+              </View>
+            </LayoutAnimationConfig>
             <StatusBar style="dark" />
           </SafeAreaView>
         </SafeAreaProvider>
@@ -308,4 +334,8 @@ export default function App() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.page },
+  panes: { flex: 1, flexDirection: 'row' },
+  listPane: { width: LIST_WIDTH, borderRightWidth: 2, borderRightColor: color.border, backgroundColor: color.page },
+  none: { alignItems: 'center', justifyContent: 'center', padding: 24 },
+  noneText: { fontSize: 17, color: color.muted, textAlign: 'center' },
 });
