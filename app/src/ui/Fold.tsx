@@ -49,7 +49,8 @@ export function Fold({ folded, children }: Props) {
       ]}
       pointerEvents={folded ? 'none' : 'auto'}
     >
-      <View onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>{children}</View>
+      {/* Folded away on iOS and Android, the children lay out at no height: keep their open height. */}
+      <View onLayout={(e) => e.nativeEvent.layout.height > 0 && setHeight(e.nativeEvent.layout.height)}>{children}</View>
     </Animated.View>
   );
 }
