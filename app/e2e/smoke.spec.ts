@@ -675,13 +675,19 @@ test.describe('chords', () => {
     await newSong(page);
     await chordsMode(page);
     await tapLetter(page, 0);
-    // Both pages are always in the popover (#79); the roots page is hidden (aria-hidden) until Build your own.
+    // Both pages are always in the popover (#79): Build your own waits a page to the right, clipped, until it slides in.
     // Wait for the picker first: a count of 0 straight after the tap passed only because the popover hadn't mounted.
-    await expect(page.getByTestId('chord-picker')).toBeVisible();
-    const sharp = page.getByRole('button', { name: 'C#', exact: true });
-    await expect(sharp).toHaveCount(0);
+    const picker = page.getByTestId('chord-picker');
+    await expect(picker).toBeVisible();
+    // Where the first root is, from the popover's middle: right of it while hidden, left of it once shown.
+    const firstRootX = async () => {
+      const box = await picker.boundingBox();
+      const root = await page.getByTestId('picker-root').first().boundingBox();
+      return box && root ? root.x - (box.x + box.width / 2) : Number.NaN;
+    };
+    expect(await firstRootX()).toBeGreaterThan(0);
     await page.getByTestId('picker-build').click();
-    await expect(sharp).toBeVisible();
+    await expect.poll(firstRootX).toBeLessThan(0);
     await page.getByTestId('picker-root').filter({ hasText: /^D$/ }).click();
     await page.getByTestId('picker-quality').filter({ hasText: /^sus4$/ }).click();
     await expect(page.getByTestId('picker-place')).toHaveText('Place Dsus4');
