@@ -251,12 +251,12 @@ for (const { name, width, height } of sizes) {
     await page.getByTestId('version-name').fill('First draft');
     await page.getByTestId('version-save').click();
     await expect(page.getByTestId('version-row')).toHaveCount(1);
-    await page.screenshot({ path: `e2e/screenshots/history-${name}.png` });
+    await page.screenshot({ path: `../docs/screenshots/35/history-${name}.png` });
     await page.getByLabel('Close history').click();
     await page.getByTestId('lyric-line').nth(1).fill('Changed line');
     await page.getByTestId('history').click();
     await page.getByTestId('version-compare').click();
     await expect(page.getByTestId('compare')).toBeVisible();
-    await page.screenshot({ path: `e2e/screenshots/compare-${name}.png` });
+    await page.screenshot({ path: `../docs/screenshots/35/compare-${name}.png` });
   });
 }
