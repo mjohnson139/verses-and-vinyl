@@ -298,7 +298,11 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   };
   const moveInSheet = (occId: string, delta: -1 | 1) => {
     const r = moveInArrange(latest.current, occId, delta);
-    if (commit(r.song)) haptic.tick();
+    if (commit(r.song)) {
+      haptic.tick();
+      // The toast's Undo would now take back this move, not the delete it names.
+      if (toast?.history) hideToast();
+    }
     setArrangeFocus(r.focus);
   };
   const deleteInSheet = (occId: string) => {
@@ -549,7 +553,8 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
         <ChordFlight flight={flight} onLanded={landed} />
         <ArrangeSheet visible={arrangeOpen} rows={arrangeRows(song)} focus={arrangeFocus} onMove={moveInSheet} onDelete={deleteInSheet} onClose={closeArrange} onHeight={setArrangeHeight} />
         {/* A delete toast has an Undo, so it sits here, inside the page's bounds (the bar's slot is a sticky view: on Android its touches outside it are lost). */}
-        {toast && (mode === 'chords' || toast.history) ? (
+        {/* A keyboard would cover the delete toast at the root; the header's Undo still works. */}
+        {toast && (mode === 'chords' || (toast.history && !keyboardShown)) ? (
           <Toast
             text={toast.text}
             onUndo={toastUndo}
