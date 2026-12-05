@@ -886,6 +886,50 @@ test('a file that is not a song is skipped and said so', async ({ page }) => {
   await expect(page.getByTestId('song-row')).toHaveCount(0);
 });
 
+test('export shows the lyrics and ChordPro text for the song', async ({ page }) => {
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('song-title').fill('Morning Light');
+  await page.getByTestId('lyric-line').first().fill('First line\nSecond line');
+  await page.getByTestId('export').click();
+  await expect(page.getByTestId('export-sheet')).toBeVisible();
+  await expect(page.getByTestId('export-text')).toHaveValue('[Verse 1]\nFirst line\nSecond line');
+  await page.getByTestId('export-format-chordpro').click();
+  const text = await page.getByTestId('export-text').inputValue();
+  expect(text.startsWith('{title: Morning Light}')).toBe(true);
+  expect(text).toContain('{start_of_verse: Verse 1}');
+  await page.getByTestId('export-close').click();
+  await expect(page.getByTestId('export-sheet')).toHaveCount(0);
+});
+
+test('export of an empty song has nothing to copy', async ({ page }) => {
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('export').click();
+  await expect(page.getByTestId('export-text')).toHaveValue('');
+  await expect(page.getByTestId('export-copy')).toBeDisabled();
+  await expect(page.getByTestId('export-share')).toBeDisabled();
+});
+
+test('copy puts the lyrics on the clipboard and says so', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('lyric-line').first().fill('First line\nSecond line');
+  await page.getByTestId('export').click();
+  await page.getByTestId('export-copy').click();
+  await expect(page.getByTestId('toast')).toHaveText('Copied. Paste it into Compose');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('[Verse 1]\nFirst line\nSecond line');
+});
+
+test('print is enabled for a song with words and disabled for an empty one', async ({ page }) => {
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('export').click();
+  await expect(page.getByTestId('export-print')).toBeVisible();
+  await expect(page.getByTestId('export-print')).toBeDisabled();
+  await page.getByTestId('export-close').click();
+  await page.getByTestId('lyric-line').first().fill('First line');
+  await page.getByTestId('export').click();
+  await expect(page.getByTestId('export-print')).toBeEnabled();
+});
+
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
 
