@@ -11,6 +11,15 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # Only app changes publish a preview. A PR that changes only docs, issue
+    # forms or process files must not replace the app the owner is testing
+    # (one thing on the preview channel at a time; #69).
+    paths:
+      - 'app/**'
+      - 'domain/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/eas-update.yml'
 
 permissions:
   contents: read

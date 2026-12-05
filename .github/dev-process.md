@@ -32,7 +32,7 @@ Titles read like the commit that will close them, scope optional: `feat(backup):
 
 **Decisions.** Open product questions sit in one `chore` issue assigned to the owner, each with the default the work proceeds on. An answer gets written into `docs/decisions.md` in the next PR that touches the area, and the item is ticked.
 
-**The body of a work issue** is the brief a cold session needs: `Goal` (what is true when it is done), `Context` (owner quotes with dates, what already exists, links), `Decide in this issue`, `Units` (what to delegate and to whom), `Definition of done` (a checklist that ends with verify green, review answered, and a PR that closes the issue), `Not this issue`. An epic's body holds the goal, the gate from the roadmap, the shipped PRs, the order and any decisions. Durable reasoning does not live in issues: architecture and invariants go in `docs/engineering-notes.md`, investigations in `docs/solutions/`, product decisions in `docs/decisions.md`. An epic that needs more design than its body carries gets a plan in `docs/plans/`, written with `ce-plan` and linked from the epic; the plan holds architecture and contracts, never the step list.
+**The body of a work issue** is the brief a cold session needs: `Goal` (what is true when it is done), `Context` (owner quotes with dates, what already exists, links), `Decide in this issue`, `Units` (what to delegate and to whom), `Definition of done` (a checklist that ends with verify green, review answered, and a PR that closes the issue), `Not this issue`. A work issue also names the epic's rubric rows it serves (`Rubric: R2, R4`), and its definition of done holds the checks for those rows (see "Verification and success rubrics"). An epic's body holds the goal, the success rubric, the gate from the roadmap, the shipped PRs, the order and any decisions. Durable reasoning does not live in issues: architecture and invariants go in `docs/engineering-notes.md`, investigations in `docs/solutions/`, product decisions in `docs/decisions.md`. An epic that needs more design than its body carries gets a plan in `docs/plans/`, written with `ce-plan` and linked from the epic; the plan holds architecture and contracts, never the step list.
 
 ## The shape of a session
 
@@ -45,8 +45,12 @@ Titles read like the commit that will close them, scope optional: `feat(backup):
 7. **Stop** at an issue assigned to the owner, when a product decision blocks you, or when the same failure survives two honest fixes. Say why on the issue and in the PR.
 8. **Devices.** Cloud sessions never run `expo prebuild`, `expo run:*`, Xcode or an emulator. They write the code, the config and a device checklist; the owner installs the build and runs the checklist on real devices. The screen check a session can do itself is the web export driven by Playwright (Chromium is preinstalled; do not run `playwright install` in the sandbox). The web build exists for automated tests only and is never shipped.
 9. **EAS builds and updates from a cloud session.** A session on the `verses-and-vinyl` cloud environment can run `eas`: that environment installs `eas-cli`, allows the Expo hosts (`api.expo.dev`, `expo.dev`, `storage.googleapis.com`) and its proxy adds the owner's Expo token to requests to `api.expo.dev`. No variable holds the token, so give the CLI a placeholder: `EXPO_TOKEN=proxy-injected eas <command>` from `app/`. Check first with `EXPO_TOKEN=proxy-injected eas whoami`; if it is refused, the session is on another environment, so skip the build and say so in the PR. Within that:
-   - **Two test apps, updated by GitHub Actions.** "Verses & Vinyl" (build profile and channel `main`, the base id `app.versesandvinyl`) and "V&V Preview" (`preview`, `app.versesandvinyl.preview`, orange icon) sit side by side on the owner's devices. `.github/workflows/eas-update.yml` publishes every merge to `main` to the `main` channel and every push to a PR from this repository to `preview` (the last PR pushed wins), after `verify`. Sessions don't publish updates by hand. The footer of My Songs names the channel and commit each app runs; a long-press checks at once.
+   - **Two test apps, updated by GitHub Actions.** "Verses & Vinyl" (build profile and channel `main`, the base id `app.versesandvinyl`) and "V&V Preview" (`preview`, `app.versesandvinyl.preview`, orange icon) sit side by side on the owner's devices. `.github/workflows/eas-update.yml` publishes every merge to `main` to the `main` channel and every push to a PR from this repository to `preview` (the last PR pushed wins), after `verify`. Only a PR that changes `app/`, `domain/`, the root `package.json` or lockfile, or the workflow itself publishes; a PR that changes only docs, issue forms or process files does not, so it can open while the owner tests a preview. Sessions don't publish updates by hand. The footer of My Songs names the channel and commit each app runs; a long-press checks at once.
    - **After a native change, build first.** An update only reaches builds with the same `fingerprint` runtime version (`app/app.config.ts`), which hashes the native side, the app config (so each variant has its own) and the `package.json` scripts. When a PR changes any of these (a new native dependency or config plugin, `app.json`, `app.config.ts`, a script), the workflow's check fails with "Native change: build … first" until a matching build exists. Then start `eas build --profile preview --platform all --non-interactive --no-wait` from the PR branch, re-run the failed job once the builds finish, and put the build links in the PR; after merge, `--profile main` the same way from `main`'s merge commit (or ask the owner). JS-only changes need no build. A new iOS extension, App Group or capability needs one interactive iOS build per profile on the owner's Mac first (EAS can't make those credentials without Apple sign-in); check every build's `appIdentifier` and `runtime.version` with `eas build:view <id> --json` before the owner installs it ([solution](../docs/solutions/build-issues/eas-ios-builds-wrong-app-credentials-runtime.md)).
+   - **One thing on the preview channel, and a hash only when it is live** (owner, 2026-12-05). The owner tests one PR at a time on "V&V Preview". Every push to an open PR publishes again, a docs-only push too, and two publishes in a row can finish out of order. So:
+     - Don't open or push to a PR while the owner tests another PR's preview. Wait until the owner says the test is done.
+     - Don't push to a PR while the owner tests it, unless it is the fix they asked for. Keep docs and other commits until the test ends.
+     - Before you give the owner a hash to test, wait until every publish run on the PR has finished, then confirm on EAS which update is live on the `preview` channel (`EXPO_TOKEN=proxy-injected eas update:list --branch preview --limit 1 --json` from `app/`, or the last run's summary). Give that hash, and the test steps with it.
    - To publish by hand anyway (the workflow is down), use `npm run update:<main|preview> -- --message "<…>"` in `app/`, never a bare `eas update`: the script sets the variant and `--environment` the build has.
    - The owner alone starts `production` builds, `eas submit`, and any change to EAS credentials, secrets or channels. Updates are on only when `APP_VARIANT` is `main` or `preview` (`app/app.config.ts`); every other build, production included, has no update URL, so there is no update channel real users get; turning one on is an owner decision that changes `PRIVACY.md`.
    - Builds spend the owner's EAS quota: one build per platform per PR unless a failed build needs a retry, and never a build just to see whether it works.
@@ -83,8 +87,57 @@ How to delegate well (`.claude/skills/delegate/SKILL.md` has the brief template)
 Review is where the expensive model earns its cost. After an issue's units are integrated:
 
 1. Run the checks. A red check is fixed before anyone reviews.
-2. Spawn one `reviewer` (or the `ce-code-review` skill's personas on sonnet) over the diff. For anything touching backup, sign-in or files on disk add a privacy and data-integrity pass; for a UI change, look at the Playwright screenshots yourself.
+2. Spawn one `reviewer` (or the `ce-code-review` skill's personas on sonnet) over the diff. Give it the issue, the epic's rubric rows and the diff, not the implementer's reasoning; it returns a verdict for each row as well as its findings. Stop after two review rounds that find no new real problem. For anything touching backup, sign-in or files on disk add a privacy and data-integrity pass; for a UI change, look at the Playwright screenshots yourself.
 3. The orchestrator decides which findings are real, fixes or delegates them, and lists the rest with a reason in the PR. A finding worth keeping but not fixing now becomes a `chore` issue.
+
+## Verification and success rubrics
+
+Agents make output cheap. Output has value only when a check proves it. Write the check before the work. Every claim of "done" has evidence that a program, a separate reviewer or the owner can repeat. Start with the largest version of the work that you can check. You can skip steps, but you cannot skip checks. (Owner, 2026-12-05. Sources: the "Loops & Graphs" course; Addy Osmani, "Your Ambition is your Agent's Bottleneck".)
+
+**1. Every epic has a success rubric.** Write it before the first sub-issue starts, in the epic body under "Success rubric":
+
+| # | Criterion (true when the epic is done) | How it is checked | Tier | Pass bar |
+|---|---|---|---|---|
+| R1 | One observable outcome for the songwriter or the owner | The test, e2e scenario, review or device step that checks it | A, B or C | A number or a yes/no that a second person gets the same way |
+
+- **Tier A:** a program can fail it: a unit, property or e2e test, or a static check, in `npm run verify` or CI.
+- **Tier B:** a separate reviewer, or a screenshot against a baseline, compares the work with the rubric. The reviewer is not the worker.
+- **Tier C:** the owner on a real device. Use it only for feel, hardware and store behaviour.
+- Most rows are tier A, and every row has a pass bar. "It looks right", "no errors" and "the agent says it is done" are not checks.
+- The epic's gate issue passes when every row passes.
+- To change a rubric, edit the epic and add one line with the date and the reason. A change that lowers a pass bar or removes a row needs the owner.
+
+**2. Every work issue names its rows.** The body says `Rubric: R2, R4`, and the definition of done holds the checks for those rows. When possible, write the tier A check first and see it fail.
+
+**3. The PR shows the evidence.** "How it was tested" has one line for each row the PR touches: the row, the check, the result (a test name and a pass, a screenshot, a review verdict). A row with no evidence says "not verified". The handoff comment on the epic updates its scorecard: each row, pass, not yet, or fail.
+
+**4. Rank the evidence.**
+- Strong evidence: a test or typecheck that exits 0, an e2e assertion, a diff that stays inside the issue's files.
+- Medium evidence: a screenshot that matches a baseline, a verdict from an independent reviewer who has the rubric.
+- Weak evidence: a verdict from a reviewer who has no rubric.
+- No evidence: the model says it is confident, or the error log is empty.
+
+**5. The worker never grades its own exam.**
+- The `reviewer` gets the rubric rows, the issue and the diff, not the implementer's reasoning, and returns a verdict for each row.
+- A PR that deletes, skips or loosens a test, or lowers a pass bar, says why. The orchestrator reviews that change first.
+- Never retry, sleep or skip a flaky test. The orchestrator finds the cause. If it cannot, it removes the test and writes the reason in the PR.
+
+**6. Every loop has a stop condition.** A delegate that fails the same check two times goes back to the orchestrator (see "Delegation"). A review loop stops after two rounds that find no new real problem. When an issue grows to more than two times its expected size, the session stops and splits it.
+
+**7. Return only the unit that failed.** Do not return the units that passed. Give the failing check, the evidence and the files in scope (`.claude/skills/delegate/SKILL.md`, "When it comes back").
+
+**8. Sort changes by how hard they are to undo.** Do not use the model's confidence.
+- Easy to undo (docs, tests, CI, a change inside one screen): green checks are enough.
+- Harder to undo (`domain/` rules, the song format, the backup queue): strong evidence for each rubric row first.
+- Hard to undo (anything that can lose a songwriter's words, a native change, a store release, a new host): the PR says so in its first line, and only the owner merges it, after the device check.
+
+**9. Add a check for each bug that the checks did not find.** A bug that got past the checks (the owner finds it on a device, or a change is reverted) goes through the Compound Engineering feedback loop (owner, 2026-12-05):
+- Its `fix` issue adds a test that fails before the fix.
+- After the fix is verified, run the `ce-compound` skill on it. It records the cause, why the checks missed it and the fix in `docs/solutions/` (see "Capture and reuse learnings").
+- Add one line to [`docs/verification/checklist.md`](../docs/verification/checklist.md): the trigger in a diff, the check, and a link to the `docs/solutions/` document or the bug.
+- Run `ce-compound-refresh` on the checklist and `docs/solutions/` when an epic closes. Remove a line when its cause is gone.
+
+**10. Measure the checks.** The epic scorecard counts escaped bugs (bugs found on a device after merge), reverts, and the days from evidence to decision (PR ready to merge or device check). When escaped bugs or reverts go up, the next issue adds the missing checks before more features. A task that failed because no check or no model could do it goes in `docs/verification/impossible.md` with the brief, the context and the check that failed. Try it again when a new model comes out.
 
 ## Checks
 
