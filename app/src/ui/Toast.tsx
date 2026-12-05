@@ -9,10 +9,13 @@ const ENTERING = FadeInDown.withInitialValues({ opacity: 0, transform: [{ transl
 const EXITING = FadeOut.duration(duration.quick).easing(easing.exit);
 
 /** The dark pill at the bottom of the library, with an optional Undo (prototype `paintToast`). */
-/** `bottom` lifts it above something fixed at the bottom of the screen (the Chords edit sheet and hint). */
-export function Toast({ text, onUndo, bottom }: { text: string; onUndo?: () => void; bottom?: number }) {
+/**
+ * `bottom` lifts it above something fixed at the bottom of the screen (the Chords edit sheet and hint); `top` pins it
+ * near the top instead (over the Arrange sheet's scrim, prototype `.toast`).
+ */
+export function Toast({ text, onUndo, bottom, top }: { text: string; onUndo?: () => void; bottom?: number; top?: number }) {
   return (
-    <Animated.View style={[styles.wrap, bottom !== undefined && { bottom }]} pointerEvents="box-none" entering={ENTERING} exiting={EXITING}>
+    <Animated.View style={[styles.wrap, top !== undefined ? { top } : { bottom: bottom ?? 28 }]} pointerEvents="box-none" entering={ENTERING} exiting={EXITING}>
       <View style={styles.pill} testID="toast" accessibilityRole="alert">
         <Text style={styles.text}>{text}</Text>
         {onUndo ? (
@@ -26,7 +29,7 @@ export function Toast({ text, onUndo, bottom }: { text: string; onUndo?: () => v
 }
 
 const styles = StyleSheet.create({
-  wrap: { position: 'absolute', left: 16, right: 16, bottom: 28, alignItems: 'center' },
+  wrap: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
