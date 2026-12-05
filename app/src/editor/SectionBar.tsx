@@ -1,7 +1,12 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeOut, LinearTransition, ZoomIn } from 'react-native-reanimated';
+import { spring, timing } from '../ui/motion';
 import { ChevronDownIcon, PlusIcon, RepeatIcon } from '../ui/icons';
 import { COLUMN, color } from '../ui/theme';
 import type { BarAction } from './sections';
+
+/** The buttons glide to their new widths when the Hide key arrives or leaves. */
+const glide = LinearTransition.springify().stiffness(spring.glide.stiffness).damping(spring.glide.damping).mass(spring.glide.mass);
 
 interface Props {
   onAdd: (action: BarAction) => void;
@@ -22,15 +27,22 @@ export function SectionBar({ onAdd, chorusLabel, onHideKeyboard }: Props) {
       <BarButton action="chorus" label={chorusLabel} text="Chorus" bg={color.chorusBg} ink={color.chorusInk} onAdd={onAdd} grow={1.35} repeat />
       <BarButton action="bridge" label="Add bridge" text="Bridge" bg={color.bridgeBg} ink={color.bridgeInk} onAdd={onAdd} />
       {onHideKeyboard ? (
-        <Pressable
-          style={({ pressed }) => [styles.hide, pressed && styles.pressed]}
-          onPress={onHideKeyboard}
-          testID="hide-keyboard"
-          accessibilityRole="button"
-          accessibilityLabel="Hide keyboard"
+        <Animated.View
+          style={styles.hideSlot}
+          entering={ZoomIn.duration(timing.quick.duration)}
+          exiting={FadeOut.duration(timing.quick.duration)}
+          layout={glide}
         >
-          <ChevronDownIcon color={color.darkText} />
-        </Pressable>
+          <Pressable
+            style={({ pressed }) => [styles.hide, pressed && styles.pressed]}
+            onPress={onHideKeyboard}
+            testID="hide-keyboard"
+            accessibilityRole="button"
+            accessibilityLabel="Hide keyboard"
+          >
+            <ChevronDownIcon color={color.darkText} />
+          </Pressable>
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -49,18 +61,20 @@ interface ButtonProps {
 
 function BarButton({ action, label, text, bg, ink, onAdd, grow = 1, repeat }: ButtonProps) {
   return (
-    <Pressable
-      style={({ pressed }) => [styles.button, { backgroundColor: bg, flex: grow }, pressed && styles.pressed]}
-      onPress={() => onAdd(action)}
-      testID={`add-${action}`}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-    >
-      {repeat ? <RepeatIcon color={ink} /> : <PlusIcon color={ink} />}
-      <Text style={[styles.text, { color: ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-        {text}
-      </Text>
-    </Pressable>
+    <Animated.View style={{ flex: grow }} layout={glide}>
+      <Pressable
+        style={({ pressed }) => [styles.button, { backgroundColor: bg }, pressed && styles.pressed]}
+        onPress={() => onAdd(action)}
+        testID={`add-${action}`}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+      >
+        {repeat ? <RepeatIcon color={ink} /> : <PlusIcon color={ink} />}
+        <Text style={[styles.text, { color: ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+          {text}
+        </Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -80,6 +94,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 6,
   },
+  hideSlot: { width: 46 },
   button: { height: 46, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   hide: { width: 46, height: 46, borderRadius: 16, backgroundColor: color.darkButton, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.7 },
