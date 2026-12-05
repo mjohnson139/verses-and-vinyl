@@ -83,12 +83,12 @@ How to delegate well (`.claude/skills/delegate/SKILL.md` has the brief template)
 Review is where the expensive model earns its cost. After an issue's units are integrated:
 
 1. Run the checks. A red check is fixed before anyone reviews.
-2. Spawn one `reviewer` (or the `ce-code-review` skill's personas on sonnet) over the diff. Give it the issue, the epic's rubric rows and the diff, not the implementer's reasoning; it returns a verdict for each row as well as its findings. For anything touching backup, sign-in or files on disk add a privacy and data-integrity pass; for a UI change, look at the Playwright screenshots yourself.
+2. Spawn one `reviewer` (or the `ce-code-review` skill's personas on sonnet) over the diff. Give it the issue, the epic's rubric rows and the diff, not the implementer's reasoning; it returns a verdict for each row as well as its findings. Stop after two review rounds that find no new real problem. For anything touching backup, sign-in or files on disk add a privacy and data-integrity pass; for a UI change, look at the Playwright screenshots yourself.
 3. The orchestrator decides which findings are real, fixes or delegates them, and lists the rest with a reason in the PR. A finding worth keeping but not fixing now becomes a `chore` issue.
 
 ## Verification and success rubrics
 
-Output is cheap. Only verified output has value. A session is only as good as the checks that can say "no" to it. So we write the check before the work, and every claim of "done" has evidence that a program, a separate reviewer or the owner can repeat. (Owner, 2026-12-05. Sources: the "Loops & Graphs" course; Addy Osmani, "Your Ambition is your Agent's Bottleneck".)
+Agents make output cheap. Output has value only when a check proves it. Write the check before the work. Every claim of "done" has evidence that a program, a separate reviewer or the owner can repeat. Start with the largest version of the work that you can check. You can skip steps, but you cannot skip checks. (Owner, 2026-12-05. Sources: the "Loops & Graphs" course; Addy Osmani, "Your Ambition is your Agent's Bottleneck".)
 
 **1. Every epic has a success rubric.** Write it before the first sub-issue starts, in the epic body under "Success rubric":
 
@@ -107,25 +107,29 @@ Output is cheap. Only verified output has value. A session is only as good as th
 
 **3. The PR shows the evidence.** "How it was tested" has one line for each row the PR touches: the row, the check, the result (a test name and a pass, a screenshot, a review verdict). A row with no evidence says "not verified". The handoff comment on the epic updates its scorecard: each row, pass, not yet, or fail.
 
-**4. Rank the evidence.** Strong: tests exit 0, typecheck, an e2e assertion, a diff that stays inside the issue's files. Medium: a screenshot against a baseline, an independent reviewer with the rubric. Weak: a reviewer with no rubric. None: the model's confidence, an empty error log.
+**4. Rank the evidence.**
+- Strong evidence: a test or typecheck that exits 0, an e2e assertion, a diff that stays inside the issue's files.
+- Medium evidence: a screenshot that matches a baseline, a verdict from an independent reviewer who has the rubric.
+- Weak evidence: a verdict from a reviewer who has no rubric.
+- No evidence: the model says it is confident, or the error log is empty.
 
 **5. The worker never grades its own exam.**
 - The `reviewer` gets the rubric rows, the issue and the diff, not the implementer's reasoning, and returns a verdict for each row.
 - A PR that deletes, skips or loosens a test, or lowers a pass bar, says why. The orchestrator reviews that change first.
-- Never retry, sleep or skip a flaky test. Find the cause, or delete the test and record why in the PR.
+- Never retry, sleep or skip a flaky test. The orchestrator finds the cause. If it cannot, it removes the test and writes the reason in the PR.
 
-**6. Every loop has a stop.** A delegate that fails the same check twice goes back to the orchestrator (see "Delegation"). A review loop stops after two rounds with no new real finding. An issue that grows past twice its expected size stops, and the session splits it.
+**6. Every loop has a stop condition.** A delegate that fails the same check two times goes back to the orchestrator (see "Delegation"). A review loop stops after two rounds that find no new real problem. When an issue grows to more than two times its expected size, the session stops and splits it.
 
-**7. Send back the unit, not the batch.** When one unit fails, return only that unit, with the failing check, the evidence and a scope ("these files only").
+**7. Return only the unit that failed.** Do not return the units that passed. Give the failing check, the evidence and the files in scope (`.claude/skills/delegate/SKILL.md`, "When it comes back").
 
-**8. Gate by the cost of undo, not by confidence.**
-- Green checks are enough: docs, tests, CI, a change inside one screen.
-- Strong evidence first: `domain/` rules, the song format, the backup queue.
-- The owner signs: anything that can lose a songwriter's words, a native change, a store release, a new host.
+**8. Sort changes by how hard they are to undo.** Do not use the model's confidence.
+- Easy to undo (docs, tests, CI, a change inside one screen): green checks are enough.
+- Harder to undo (`domain/` rules, the song format, the backup queue): strong evidence for each rubric row first.
+- Hard to undo (anything that can lose a songwriter's words, a native change, a store release, a new host): the PR says so in its first line, and only the owner merges it, after the device check.
 
-**9. Turn every miss into a check.** When a bug gets past the checks (the owner finds it on a device, or a change is reverted), its `fix` issue adds a test that fails before the fix, and one line in [`docs/verification/checklist.md`](../docs/verification/checklist.md): the trigger in a diff, the check, and the bug it came from. Remove a line when its cause is gone.
+**9. Add a check for each bug that the checks did not find.** When a bug gets past the checks (the owner finds it on a device, or a change is reverted), its `fix` issue adds a test that fails before the fix, and one line in [`docs/verification/checklist.md`](../docs/verification/checklist.md): the trigger in a diff, the check, and the bug it came from. Remove a line when its cause is gone.
 
-**10. Measure the checks.** The epic scorecard counts escaped bugs (found on a device after merge) and reverts. When the count goes up, the next issue adds the missing checks before more features.
+**10. Measure the checks.** The epic scorecard counts escaped bugs (bugs found on a device after merge), reverts, and the days from evidence to decision (PR ready to merge or device check). When escaped bugs or reverts go up, the next issue adds the missing checks before more features. A task that failed because no check or no model could do it goes in `docs/verification/impossible.md` with the brief, the context and the check that failed. Try it again when a new model comes out.
 
 ## Checks
 

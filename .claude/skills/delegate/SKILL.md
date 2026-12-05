@@ -41,7 +41,7 @@ Port from the prototype: prototype/index.html, functions <names>. Keep behaviour
 
 Rubric rows: <R2, R4 from the epic's success rubric, with their pass bars>.
 
-Tests to write: <list of cases, including the edge cases that matter; the tier A check for each rubric row, written first so it fails first>. Do not delete, skip or loosen an existing test; if one seems wrong, stop and report it.
+Tests to write: <list of cases, including the edge cases that matter; the tier A check for each rubric row, written first so it fails first when possible>. Do not delete, skip or loosen an existing test; if one seems wrong, stop and report it.
 
 Constraints: no new dependencies <or: you may add X with `npx expo install X` from app/ (EXPO_OFFLINE=1 in a cloud session)>; <other rules>.
 

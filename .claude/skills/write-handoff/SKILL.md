@@ -12,7 +12,7 @@ The queue is GitHub issues (`.github/dev-process.md`, "Issues are the queue"). T
 - The PR body says `Closes #<n>`; merging closes the issue. Do not close it by hand.
 - Comment on the issue, under 200 words: what landed (PR number), what was decided and why, anything deferred and where it went (a new `chore` issue, the decisions issue). If the issue is only partly done, say exactly what is left, so the next session can finish it from the comment.
 - Tick the definition-of-done boxes that are done.
-- Update the epic's rubric scorecard: each row pass, not yet or fail, with the PR that holds the evidence; count any escaped bug or revert.
+- Edit the epic body and update its rubric scorecard: each row pass, not yet or fail, with the PR that holds the evidence; count any escaped bug or revert.
 
 ## 2. Make the next issue ready
 
