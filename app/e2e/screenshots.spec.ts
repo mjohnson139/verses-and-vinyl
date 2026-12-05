@@ -118,13 +118,10 @@ for (const { name, width, height } of chordSizes) {
     }, 17);
     await line.click({ position: at });
     await expect(page.getByTestId('chord-picker')).toBeVisible();
-    // The header folds while the picker is open (#29); let it finish.
-    await expect(page.getByTestId('song-title')).toBeHidden();
+    await page.waitForTimeout(800);
     await page.screenshot({ path: `${dir}/picker-${name}.png` });
-    // #29: the header folds while the picker is open.
-    await page.screenshot({ path: `../docs/screenshots/29/picker-${name}.png` });
 
-    await page.getByLabel('Close', { exact: true }).click();
+    await page.getByTestId('picker-close').click();
     await expect(page.getByTestId('chord-picker')).toHaveCount(0);
     // And unfolds when it closes.
     await expect(page.getByTestId('mode-chords')).toBeInViewport({ ratio: 1 });
@@ -241,5 +238,82 @@ for (const { name, width, height } of chordSizes) {
     await page.getByTestId('make-unique').click();
     await expect(page.getByTestId('linked')).toHaveCount(0);
     await page.screenshot({ path: `../docs/screenshots/29/unique-${name}.png` });
+  });
+}
+
+// Smooth editor (#57): written to docs/screenshots/57/ for the PR.
+/** chordSong with the chorus played twice (a linked copy). */
+function smoothSong() {
+  const files = chordSong();
+  const song = JSON.parse(files['/vv/songs/demo.json']);
+  song.arrangement.push({ id: 'o3', sectionId: 'c' });
+  files['/vv/songs/demo.json'] = JSON.stringify(song);
+  return files;
+}
+
+const smoothSizes = [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'tablet', width: 820, height: 1180 },
+];
+
+for (const { name, width, height } of smoothSizes) {
+  test(`smooth editor screenshots at ${name} width`, async ({ page }) => {
+    const dir = '../docs/screenshots/57';
+    // The sheets' and the popover's springs settle in under a second.
+    const settle = () => page.waitForTimeout(900);
+    await page.setViewportSize({ width, height });
+    await page.addInitScript((files) => {
+      if (!localStorage.getItem('verses-and-vinyl:files')) {
+        localStorage.setItem('verses-and-vinyl:files', JSON.stringify(files));
+      }
+    }, smoothSong());
+    await page.goto('/');
+    await page.getByTestId('song-row').click();
+    await expect(page.getByTestId('chord-pill')).toHaveCount(11);
+    await settle();
+    await page.screenshot({ path: `${dir}/lyrics-${name}.png` });
+
+    // The banner, on the second copy of the chorus.
+    await page.getByTestId('linked').last().click();
+    await expect(page.getByTestId('linked-info')).toBeVisible();
+    await settle();
+    await page.screenshot({ path: `${dir}/linked-${name}.png` });
+    await page.getByTestId('linked').last().click();
+    await expect(page.getByTestId('linked-info')).toHaveCount(0);
+
+    await page.getByTestId('key-tag').click();
+    await expect(page.getByTestId('details-sheet')).toBeVisible();
+    await settle();
+    await page.screenshot({ path: `${dir}/details-${name}.png` });
+    await page.getByTestId('details-done').click();
+    await expect(page.getByTestId('details-sheet')).toHaveCount(0);
+
+    await page.getByTestId('mode-chords').click();
+    // Tap the "r" of "wider" on the second line, in the first verse.
+    const line = page.getByTestId('chord-line').nth(1);
+    const at = await line.evaluate((el, n) => {
+      const text = el.firstChild as Text;
+      const range = document.createRange();
+      range.setStart(text, n);
+      range.setEnd(text, n + 1);
+      const r = range.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2 };
+    }, 17);
+    await line.click({ position: at });
+    await expect(page.getByTestId('chord-picker')).toBeVisible();
+    await settle();
+    // #79: the picker is a popover at the letter.
+    await page.screenshot({ path: `../docs/screenshots/79/picker-${name}.png` });
+    await page.getByTestId('picker-build').click();
+    await settle();
+    await page.screenshot({ path: `../docs/screenshots/79/build-${name}.png` });
+
+    await page.getByTestId('picker-close').click();
+    await expect(page.getByTestId('chord-picker')).toHaveCount(0);
+    await page.getByTestId('chord-pill').nth(1).click();
+    await expect(page.getByTestId('chord-edit')).toBeVisible();
+    await settle();
+    await page.screenshot({ path: `${dir}/edit-${name}.png` });
   });
 }
