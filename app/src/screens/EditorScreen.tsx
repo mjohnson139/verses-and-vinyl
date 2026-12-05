@@ -8,7 +8,10 @@ import type { KeyboardAwareScrollViewRef } from 'react-native-keyboard-controlle
 import { ChordEditSheet } from '../editor/ChordEditSheet';
 import { ChordLine } from '../editor/ChordLine';
 import type { ChordMode } from '../editor/ChordLine';
+import { ChordFlight } from '../editor/ChordFlight';
+import type { Flight } from '../editor/ChordFlight';
 import { ChordPicker } from '../editor/ChordPicker';
+import type { Point } from '../editor/ChordPicker';
 import { HistoryButtons } from '../editor/HistoryButtons';
 import { canRedo, canUndo, record, redo, startHistory, stepKey, undo } from '../editor/history';
 import type { History } from '../editor/history';
@@ -36,6 +39,7 @@ import { haptic } from '../ui/haptics';
 import { duration, easing, spring, timing } from '../ui/motion';
 import { Reveal } from '../ui/Reveal';
 import { useKeyboardShown } from '../ui/useKeyboardShown';
+import type { Rect } from '../ui/popoverLayout';
 import { COLUMN, color } from '../ui/theme';
 
 interface Props {
@@ -59,6 +63,10 @@ const TOAST_MS = 2400;
 const TOAST_UNDO_MS = 4500;
 /** Where the toast sits so it clears the edit sheet, or the hint bar. */
 const TOAST_ABOVE_SHEET = 168;
+/** A pill starts 3 pt left of its letter (`ChordLine`). */
+const PILL_LEFT = 3;
+/** About how wide a chord pill is: 7 pt each side and the symbol at 13 pt bold. Only for where a flight lands. */
+const pillWidth = (symbol: string) => 14 + symbol.length * 8.5;
 const TOAST_ABOVE_HINT = 84;
 /** The gap between the section bar and the toast above it. */
 const TOAST_GAP = 10;
@@ -123,14 +131,20 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   const insets = useSafeAreaInsets();
   const keyboardShown = useKeyboardShown();
   const [picker, setPicker] = useState<PickerState | null>(null);
-  // The picker sheet's position, 0 closed to 1 open, on the UI thread.
-  const pickerProgress = useSharedValue(0);
-  // While the keyboard is up for a lyric line, or the chord picker is open, the header folds to its top
-  // row so the song has room (owner, 2026-12-04). The fold follows the keyboard frame by frame, and the
-  // picker's own motion. Not for the title or the tempo field: the keyboard going down ends it.
+  // Where the picker's letter is on screen, for its popover to point at. Measured by the letter's line.
+  const [pickerAnchor, setPickerAnchor] = useState<{ box: Rect; pillY: number } | null>(null);
+  if (!picker && pickerAnchor) setPickerAnchor(null);
+  const measureTarget = (box: Rect, pillY: number) => setPickerAnchor({ box, pillY });
+  // A placed chord flying from its chip to its letter, and the line it lands on.
+  const [flight, setFlight] = useState<(Flight & { lineKey: string }) | null>(null);
+  const flightId = useRef(0);
+  const closePicker = () => setPicker(null);
+  // While the keyboard is up for a lyric line, the header folds to its top row so the song has room
+  // (owner, 2026-12-04). The fold follows the keyboard frame by frame. Not for the title or the tempo
+  // field: the keyboard going down ends it. The chord picker doesn't fold it (#79).
   const { progress: keyboardProgress } = useReanimatedKeyboardAnimation();
   const lyricFocus = useSharedValue(0);
-  const fold = useDerivedValue(() => foldAmount(lyricFocus.get(), keyboardProgress.get(), pickerProgress.get()));
+  const fold = useDerivedValue(() => foldAmount(lyricFocus.get(), keyboardProgress.get()));
   useKeyboardHandler(
     {
       onEnd: (e) => {
@@ -210,12 +224,26 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     const focus = tapLetter(latest.current, { sectionId, lineId }, offset);
     setPicker('picker' in focus ? focus.picker : null);
     setSelected('selected' in focus ? focus.selected : null);
-    if (pageY !== undefined) scheduleOnUI(scrollToTap, pageY);
+    if ('picker' in focus) haptic.tick();
+    // The picker is a popover at the letter, so the song stays still. The edit sheet sits at the bottom, so a
+    // selected chord scrolls up clear of it.
+    if (pageY !== undefined && 'selected' in focus) scheduleOnUI(scrollToTap, pageY);
   };
-  const place = (symbol: string) => {
+  const place = (symbol: string, from?: Point) => {
     const placed = picker && placeFromPicker(latest.current, picker, symbol);
-    if (placed && commit(placed.song)) haptic.land();
+    const flies = placed && from && pickerAnchor;
+    if (flies) {
+      // The chord flies from the chip to its letter; its pill pops in, with the haptic, as it lands.
+      const { box, pillY } = pickerAnchor;
+      const to = { x: box.x - PILL_LEFT + pillWidth(symbol) / 2, y: pillY };
+      setFlight({ id: ++flightId.current, symbol, from, to, lineKey: `${picker.sectionId}:${picker.lineId}` });
+    }
+    if (placed && commit(placed.song) && !flies) haptic.land();
     setPicker(null);
+  };
+  const landed = () => {
+    setFlight(null);
+    haptic.land();
   };
   const nudge = (dir: -1 | 1) => {
     const result = selected && nudgeSelected(latest.current, selected, dir);
@@ -340,80 +368,87 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
           <KeyboardAwareScrollView
             ref={doc}
             style={styles.doc}
-            contentContainerStyle={[styles.column, styles.docInner, mode === 'chords' && styles.docChords]}
+            contentContainerStyle={[styles.column, styles.docInner]}
             bottomOffset={CARET_CLEARANCE}
             keyboardDismissMode="interactive"
             keyboardShouldPersistTaps="handled"
+            // The picker's popover points at a letter: it closes once the song moves under it.
+            onScrollBeginDrag={picker ? closePicker : undefined}
             onContentSizeChange={() => {
               if (!scrollToEnd.current) return;
               scrollToEnd.current = false;
               doc.current?.scrollToEnd({ animated: true });
             }}
           >
-            {song.arrangement.length === 0 ? (
-              <View style={styles.empty}>
-                <Text style={styles.emptyTitle}>{NO_SECTIONS}</Text>
-                <Text style={styles.emptyText} testID="no-sections">
-                  {noSectionsHint(mode)}
-                </Text>
-              </View>
-            ) : null}
-            {song.arrangement.map((occ) => {
-              const section = song.sections[occ.sectionId];
-              if (!section) return null;
-              const [bg, ink] = TAG[section.kind];
-              const count = counts[section.id] ?? 1;
-              return (
-                <Animated.View key={occ.id} style={styles.sec} entering={knownOcc.includes(occ.id) ? undefined : SECTION_IN} exiting={SECTION_OUT}>
-                  <View style={styles.sechd}>
-                    <Text style={[styles.stag, { backgroundColor: bg, color: ink }]} testID="section-name">
-                      {section.name}
-                    </Text>
-                    {count > 1 ? <LinkedBadge count={count} expanded={info === occ.id} onPress={() => setInfo(info === occ.id ? null : occ.id)} /> : null}
-                  </View>
-                  <Reveal open={info === occ.id && count > 1}>
-                    <LinkedInfo text={linkedInfo(section.kind, count)} onMakeUnique={() => makeUniqueAt(occ.id)} />
-                  </Reveal>
-                  <View style={[styles.card, count > 1 && styles.linked]} testID="section-card">
-                    {section.lines.map((line) => {
-                      const key = `${occ.id}:${line.id}`;
-                      const here = (p: { sectionId: string; lineId: string } | null) => p?.sectionId === section.id && p.lineId === line.id;
-                      if (mode === 'chords') {
+            {/* A tap on empty space in the song closes the picker; a tap on a letter or a chord is theirs. */}
+            <View onStartShouldSetResponder={() => picker !== null} onResponderRelease={closePicker} style={mode === 'chords' && styles.docChords}>
+              {song.arrangement.length === 0 ? (
+                <View style={styles.empty}>
+                  <Text style={styles.emptyTitle}>{NO_SECTIONS}</Text>
+                  <Text style={styles.emptyText} testID="no-sections">
+                    {noSectionsHint(mode)}
+                  </Text>
+                </View>
+              ) : null}
+              {song.arrangement.map((occ) => {
+                const section = song.sections[occ.sectionId];
+                if (!section) return null;
+                const [bg, ink] = TAG[section.kind];
+                const count = counts[section.id] ?? 1;
+                return (
+                  <Animated.View key={occ.id} style={styles.sec} entering={knownOcc.includes(occ.id) ? undefined : SECTION_IN} exiting={SECTION_OUT}>
+                    <View style={styles.sechd}>
+                      <Text style={[styles.stag, { backgroundColor: bg, color: ink }]} testID="section-name">
+                        {section.name}
+                      </Text>
+                      {count > 1 ? <LinkedBadge count={count} expanded={info === occ.id} onPress={() => setInfo(info === occ.id ? null : occ.id)} /> : null}
+                    </View>
+                    <Reveal open={info === occ.id && count > 1}>
+                      <LinkedInfo text={linkedInfo(section.kind, count)} onMakeUnique={() => makeUniqueAt(occ.id)} />
+                    </Reveal>
+                    <View style={[styles.card, count > 1 && styles.linked]} testID="section-card">
+                      {section.lines.map((line) => {
+                        const key = `${occ.id}:${line.id}`;
+                        const here = (p: { sectionId: string; lineId: string } | null) => p?.sectionId === section.id && p.lineId === line.id;
+                        if (mode === 'chords') {
+                          return (
+                            <ChordLine
+                              key={line.id}
+                              mode="chords"
+                              text={line.text}
+                              chords={line.chords}
+                              selectedChordId={here(selected) ? selected?.chordId : undefined}
+                              targetOffset={here(picker) ? picker?.offset : undefined}
+                              onTargetMeasured={measureTarget}
+                            landing={flight?.lineKey === `${section.id}:${line.id}`}
+                              onTapOffset={(offset, pageY) => tapOffset(section.id, line.id, offset, pageY)}
+                              onTapChord={(chord, pageY) => tapOffset(section.id, line.id, chord.offset, pageY)}
+                            />
+                          );
+                        }
                         return (
-                          <ChordLine
-                            key={line.id}
-                            mode="chords"
-                            text={line.text}
-                            chords={line.chords}
-                            selectedChordId={here(selected) ? selected?.chordId : undefined}
-                            targetOffset={here(picker) ? picker?.offset : undefined}
-                            onTapOffset={(offset, pageY) => tapOffset(section.id, line.id, offset, pageY)}
-                            onTapChord={(chord, pageY) => tapOffset(section.id, line.id, chord.offset, pageY)}
-                          />
+                          <ChordLine key={line.id} mode="lyrics" text={line.text} chords={line.chords}>
+                            <LineField
+                              text={line.text}
+                              handleRef={(h) => (h ? handles.current.set(key, h) : handles.current.delete(key))}
+                              onChangeText={(text) => apply(typeText(latest.current, section.id, line.id, text), occ.id)}
+                              onEnter={(at) => apply(enter(latest.current, section.id, line.id, at), occ.id)}
+                              onFocus={focusLyric}
+                              onBackspace={(selection) => {
+                                const edited = backspace(latest.current, section.id, line.id, selection);
+                                if (!edited) return false;
+                                apply(edited, occ.id);
+                                return true;
+                              }}
+                            />
+                          </ChordLine>
                         );
-                      }
-                      return (
-                        <ChordLine key={line.id} mode="lyrics" text={line.text} chords={line.chords}>
-                          <LineField
-                            text={line.text}
-                            handleRef={(h) => (h ? handles.current.set(key, h) : handles.current.delete(key))}
-                            onChangeText={(text) => apply(typeText(latest.current, section.id, line.id, text), occ.id)}
-                            onEnter={(at) => apply(enter(latest.current, section.id, line.id, at), occ.id)}
-                            onFocus={focusLyric}
-                            onBackspace={(selection) => {
-                              const edited = backspace(latest.current, section.id, line.id, selection);
-                              if (!edited) return false;
-                              apply(edited, occ.id);
-                              return true;
-                            }}
-                          />
-                        </ChordLine>
-                      );
-                    })}
-                  </View>
-                </Animated.View>
-              );
-            })}
+                      })}
+                    </View>
+                  </Animated.View>
+                );
+              })}
+            </View>
           </KeyboardAwareScrollView>
           {mode === 'lyrics' ? (
             <KeyboardStickyView style={[styles.barSlot, { paddingBottom: barPadBottom }]} offset={{ closed: 0, opened: barOpenedOffset(insets.bottom) }}>
@@ -444,12 +479,13 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
         ) : null}
         <ChordPicker
           open={picker && pickerLine ? { key: `${picker.sectionId}:${picker.lineId}:${picker.offset}:${picker.replace ?? ''}`, swapping: picker.replace !== undefined, context: letterContext(pickerLine.text, picker.offset) } : null}
+          anchor={pickerAnchor?.box ?? null}
           used={usedChords(song)}
           songKey={song.key}
           onPlace={place}
-          onClose={() => setPicker(null)}
-          progress={pickerProgress}
+          onClose={closePicker}
         />
+        <ChordFlight flight={flight} onLanded={landed} />
         {toast && mode === 'chords' ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={selectedView ? TOAST_ABOVE_SHEET : !picker ? TOAST_ABOVE_HINT + insets.bottom : undefined} /> : null}
       </View>
     </LayoutAnimationConfig>
@@ -482,8 +518,8 @@ const styles = StyleSheet.create({
   gesture: { flex: 1 },
   doc: { flex: 1 },
   docInner: { paddingTop: 18, paddingHorizontal: 16, paddingBottom: 160 },
-  /** Room under the last line so a tap near the end can scroll it up above the picker. */
-  docChords: { paddingBottom: 560 },
+  /** Room under the last line so a chord near the end can scroll up above the edit sheet (with docInner's 160). */
+  docChords: { paddingBottom: 400 },
   sec: { marginBottom: 24 },
   sechd: { flexDirection: 'row', gap: 8, marginBottom: 8, marginLeft: 2, minHeight: 36, alignItems: 'center' },
   stag: { fontSize: 14, fontWeight: '800', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, overflow: 'hidden', transform: [{ rotate: '-2deg' }] },

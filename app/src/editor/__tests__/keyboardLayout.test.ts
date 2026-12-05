@@ -19,21 +19,17 @@ describe('CARET_CLEARANCE', () => {
 
 describe('foldAmount', () => {
   it('follows the keyboard while a lyric line has focus', () => {
-    expect(foldAmount(1, 0.4, 0)).toBe(0.4);
-    expect(foldAmount(1, 1, 0)).toBe(1);
+    expect(foldAmount(1, 0.4)).toBe(0.4);
+    expect(foldAmount(1, 1)).toBe(1);
   });
   it('does not fold for typing when there is no keyboard', () => {
-    expect(foldAmount(1, 0, 0)).toBe(0);
+    expect(foldAmount(1, 0)).toBe(0);
   });
   it('does not fold when the keyboard is up for another field', () => {
-    expect(foldAmount(0, 1, 0)).toBe(0);
-  });
-  it('lets the picker win when it is further along', () => {
-    expect(foldAmount(1, 0.3, 0.8)).toBe(0.8);
-    expect(foldAmount(0, 0, 1)).toBe(1);
+    expect(foldAmount(0, 1)).toBe(0);
   });
   it('clamps to 0..1', () => {
-    expect(foldAmount(1, 1.2, 0)).toBe(1);
-    expect(foldAmount(1, -0.1, -0.5)).toBe(0);
+    expect(foldAmount(1, 1.2)).toBe(1);
+    expect(foldAmount(1, -0.1)).toBe(0);
   });
 });

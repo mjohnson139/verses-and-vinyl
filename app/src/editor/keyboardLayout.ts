@@ -21,10 +21,11 @@ export function barOpenedOffset(insetBottom: number): number {
 
 /**
  * How folded the header is, 0 open to 1 folded: with a lyric line focused it
- * follows the keyboard's progress; the chord picker folds it on its own. With
- * no keyboard, typing folds nothing.
+ * follows the keyboard's progress. With no keyboard, typing folds nothing. The
+ * chord picker no longer folds it: it is a popover at the letter, and the song
+ * stays still under it (#79).
  */
-export function foldAmount(lyricFocus: number, keyboardProgress: number, pickerProgress: number): number {
+export function foldAmount(lyricFocus: number, keyboardProgress: number): number {
   'worklet';
-  return Math.min(1, Math.max(0, Math.max(lyricFocus * keyboardProgress, pickerProgress)));
+  return Math.min(1, Math.max(0, lyricFocus * keyboardProgress));
 }

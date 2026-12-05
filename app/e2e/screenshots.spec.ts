@@ -113,13 +113,10 @@ for (const { name, width, height } of chordSizes) {
     }, 17);
     await line.click({ position: at });
     await expect(page.getByTestId('chord-picker')).toBeVisible();
-    // The header folds while the picker is open (#29); let it finish.
-    await expect(page.getByTestId('song-title')).toBeHidden();
+    await page.waitForTimeout(800);
     await page.screenshot({ path: `${dir}/picker-${name}.png` });
-    // #29: the header folds while the picker is open.
-    await page.screenshot({ path: `../docs/screenshots/29/picker-${name}.png` });
 
-    await page.getByLabel('Close', { exact: true }).click();
+    await page.getByTestId('picker-close').click();
     await expect(page.getByTestId('chord-picker')).toHaveCount(0);
     // And unfolds when it closes.
     await expect(page.getByTestId('mode-chords')).toBeInViewport({ ratio: 1 });
@@ -257,8 +254,8 @@ const smoothSizes = [
 for (const { name, width, height } of smoothSizes) {
   test(`smooth editor screenshots at ${name} width`, async ({ page }) => {
     const dir = '../docs/screenshots/57';
-    // The sheets' springs settle in about half a second.
-    const settle = () => page.waitForTimeout(600);
+    // The sheets' and the popover's springs settle in under a second.
+    const settle = () => page.waitForTimeout(900);
     await page.setViewportSize({ width, height });
     await page.addInitScript((files) => {
       if (!localStorage.getItem('verses-and-vinyl:files')) {
@@ -300,13 +297,15 @@ for (const { name, width, height } of smoothSizes) {
     }, 17);
     await line.click({ position: at });
     await expect(page.getByTestId('chord-picker')).toBeVisible();
-    await expect(page.getByTestId('song-title')).toBeHidden();
     await settle();
-    await page.screenshot({ path: `${dir}/picker-${name}.png` });
+    // #79: the picker is a popover at the letter.
+    await page.screenshot({ path: `../docs/screenshots/79/picker-${name}.png` });
+    await page.getByTestId('picker-build').click();
+    await settle();
+    await page.screenshot({ path: `../docs/screenshots/79/build-${name}.png` });
 
-    await page.getByLabel('Close chord picker').click({ position: { x: 20, y: 20 } });
+    await page.getByTestId('picker-close').click();
     await expect(page.getByTestId('chord-picker')).toHaveCount(0);
-    await expect(page.getByTestId('song-title')).toBeVisible();
     await page.getByTestId('chord-pill').nth(1).click();
     await expect(page.getByTestId('chord-edit')).toBeVisible();
     await settle();

@@ -504,9 +504,8 @@ test.describe('chords', () => {
     await expect(page.getByTestId('chord-hint')).toBeVisible();
     await tapLetter(page, 0);
     await expect(page.getByTestId('chord-picker')).toContainText('Common chords');
-    // The header folds to its top row while the picker is open (#29).
-    await expect(page.getByTestId('song-title')).toBeHidden();
-    await expect(page.getByTestId('undo')).toBeVisible();
+    // The picker is a popover at the letter: the header stays as it is (#79).
+    await expect(page.getByTestId('song-title')).toBeVisible();
     await chip(page, 'G').first().click();
     await expect(pills(page)).toHaveCount(1);
     await expect(pills(page)).toHaveText('G');
@@ -530,6 +529,8 @@ test.describe('chords', () => {
     await newSong(page);
     await chordsMode(page);
     await tapLetter(page, 0);
+    await expect(page.getByTestId('picker-root')).toHaveCount(0);
+    await page.getByTestId('picker-build').click();
     await page.getByTestId('picker-root').filter({ hasText: /^D$/ }).click();
     await page.getByTestId('picker-quality').filter({ hasText: /^sus4$/ }).click();
     await expect(page.getByTestId('picker-place')).toHaveText('Place Dsus4');
@@ -537,45 +538,92 @@ test.describe('chords', () => {
     await expect(pills(page)).toHaveText('Dsus4');
   });
 
-  test('the picker closes from its scrim, places nothing, and the header comes back', async ({ page }) => {
+  test('a tap on empty space closes the picker and places nothing', async ({ page }) => {
     await newSong(page);
     await chordsMode(page);
     await tapLetter(page, 0);
-    await expect(page.getByTestId('chord-picker')).toBeVisible();
-    await expect(page.getByTestId('song-title')).toBeHidden();
-    // The sheet covers the middle of the scrim, so tap its top strip.
-    await page.getByLabel('Close chord picker').click({ position: { x: 100, y: 40 } });
+    const picker = page.getByTestId('chord-picker');
+    await expect(picker).toBeVisible();
+    // Beside the section's name, clear of the popover under the line.
+    const tag = (await page.getByTestId('section-name').first().boundingBox())!;
+    await page.mouse.click(tag.x + tag.width + 120, tag.y + tag.height / 2);
+    await expect(picker).toHaveCount(0);
+    await expect(pills(page)).toHaveCount(0);
+  });
+
+  test('the close button closes the picker', async ({ page }) => {
+    await newSong(page);
+    await chordsMode(page);
+    await tapLetter(page, 0);
+    await page.getByTestId('picker-close').click();
     await expect(page.getByTestId('chord-picker')).toHaveCount(0);
     await expect(pills(page)).toHaveCount(0);
-    await expect(page.getByTestId('song-title')).toBeVisible();
   });
 
-  test('the tapped letter stays above the picker', async ({ page }) => {
+  /** The middle of letter `offset` in the first chord line, on the page. */
+  async function letterCenter(page: Page, offset: number) {
+    return page.getByTestId('chord-line').first().evaluate((el, n) => {
+      const range = document.createRange();
+      range.setStart(el.firstChild as Text, n);
+      range.setEnd(el.firstChild as Text, n + 1);
+      const r = range.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, bottom: r.bottom };
+    }, offset);
+  }
+
+  /** The tip of the popover's arrow: the x of its middle. */
+  const arrowX = async (page: Page) => {
+    const box = (await page.getByTestId('chord-picker').locator('xpath=preceding-sibling::*[1]').boundingBox())!;
+    return box.x + box.width / 2;
+  };
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1024, height: 1366 }]) {
+    test(`the popover opens at the tapped letter, its arrow on it (${viewport.width} px)`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await newSong(page);
+      await chordsMode(page);
+      const before = (await page.getByTestId('chord-line').first().boundingBox())!.y;
+      const letter = await letterCenter(page, 6);
+      await tapLetter(page, 6);
+      const picker = page.getByTestId('chord-picker');
+      await expect(picker).toBeVisible();
+      // Let the spring settle.
+      await page.waitForTimeout(1000);
+      const box = (await picker.boundingBox())!;
+      // Below the letter, close to it, compact and on screen.
+      expect(box.y).toBeGreaterThan(letter.bottom);
+      expect(box.y - letter.bottom).toBeLessThanOrEqual(30);
+      expect(box.height).toBeLessThanOrEqual(380);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+      if (viewport.width > 600) expect(box.width).toBeLessThanOrEqual(381);
+      expect(Math.abs((await arrowX(page)) - letter.x)).toBeLessThanOrEqual(4);
+      // The song didn't move.
+      expect(Math.abs((await page.getByTestId('chord-line').first().boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+    });
+  }
+
+  test('a tap on another letter moves the popover there', async ({ page }) => {
+    await newSong(page);
+    await chordsMode(page);
+    await tapLetter(page, 0);
+    await expect(page.getByTestId('chord-picker')).toContainText('Paper');
+    const far = await letterCenter(page, 20);
+    await tapLetter(page, 20);
+    await expect(page.getByTestId('chord-picker')).toContainText('ceiling');
+    await expect.poll(async () => Math.abs((await arrowX(page)) - far.x)).toBeLessThanOrEqual(4);
+    await chip(page, 'G').first().click();
+    await expect(pills(page)).toHaveCount(1);
+  });
+
+  test('Build your own opens in the popover and places its chord', async ({ page }) => {
     await newSong(page);
     await chordsMode(page);
     await tapLetter(page, 0);
     const picker = page.getByTestId('chord-picker');
     await expect(picker).toBeVisible();
-    // The sheet springs up and the song scrolls with it: wait for both to settle.
-    await expect
-      .poll(async () => {
-        const line = await page.getByTestId('chord-line').first().boundingBox();
-        const sheet = await picker.boundingBox();
-        return line && sheet ? sheet.y - (line.y + line.height) : -1;
-      })
-      .toBeGreaterThanOrEqual(0);
-  });
-
-  test('the picker is at most 55% of the screen, and Build your own scrolls into view', async ({ page }) => {
-    await newSong(page);
-    await chordsMode(page);
-    await tapLetter(page, 0);
-    const picker = page.getByTestId('chord-picker');
-    await expect(picker).toBeVisible();
-    const viewport = page.viewportSize()!;
-    await expect
-      .poll(async () => (await picker.boundingBox())?.height ?? Infinity)
-      .toBeLessThanOrEqual(viewport.height * 0.55 + 1);
+    await page.getByTestId('picker-build').click();
     await page.getByTestId('picker-root').filter({ hasText: /^A$/ }).click();
     await expect(page.getByTestId('picker-place')).toHaveText('Place A');
     await page.getByTestId('picker-place').scrollIntoViewIfNeeded();
@@ -734,6 +782,7 @@ test.describe('chords', () => {
     expect(word.length).toBeGreaterThan(0);
     // 4px padding, then one 60px row, then the middle of the second.
     await line.click({ position: { x: 1, y: 4 + 60 + 30 } });
+    await page.getByTestId('picker-build').click();
     await page.getByTestId('picker-root').filter({ hasText: /^E$/ }).click();
     await page.getByTestId('picker-place').click();
     await expect(pills(page)).toHaveText('E');
@@ -824,8 +873,7 @@ test.describe('reduced motion', () => {
     await expect(line).toBeVisible();
     await line.click({ position: { x: 4, y: 20 } });
     await expect(page.getByTestId('chord-picker')).toBeVisible();
-    await page.getByLabel('Close chord picker').click({ position: { x: 100, y: 40 } });
+    await page.getByTestId('picker-close').click();
     await expect(page.getByTestId('chord-picker')).toHaveCount(0);
-    await expect(page.getByTestId('song-title')).toBeVisible();
   });
 });

@@ -10,10 +10,12 @@ import { Easing, ReduceMotion } from 'react-native-reanimated';
 
 /** Plain fades and slides, in ms. */
 export const duration = {
-  /** A toast or the edit sheet leaving. */
-  quick: 160,
+  /** A toast, the edit sheet or a popover leaving. Slower than a system default on purpose (owner, 2026-12-05: "a little slower"). */
+  quick: 200,
   /** The header folding when the keyboard isn't moving (a field change), the linked banner opening. */
-  base: 240,
+  base: 320,
+  /** A placed chord flying from its chip to its letter. */
+  flight: 420,
 } as const;
 
 /** Material's standard curve: quick to start, gentle to land. */
@@ -32,15 +34,18 @@ export const timing = {
 /** Spring configs, ready for `withSpring` and for layout animations' `.springify()`. */
 export const spring = {
   /**
-   * A sheet coming up or settling back: about 0.38 s, the faintest overshoot,
-   * close to an iPhone sheet. The song scroll and the header fold that go with
-   * a sheet use the same spring, so the three move as one.
+   * A sheet coming up or settling back: about 0.5 s, the faintest overshoot.
+   * Softer than an iPhone sheet (owner, 2026-12-05: the 0.38 s sheet felt
+   * "abrupt"). The song scroll and the header fold that go with a sheet use
+   * the same spring, so they move as one.
    */
-  sheet: { stiffness: 275, damping: 30, mass: 1, reduceMotion: ReduceMotion.System },
+  sheet: { stiffness: 180, damping: 25, mass: 1, reduceMotion: ReduceMotion.System },
+  /** A popover growing out of its arrow: about 0.45 s, with a small, playful overshoot. */
+  popover: { stiffness: 230, damping: 19, mass: 0.9, reduceMotion: ReduceMotion.System },
   /** Something small arriving: a chord pill, with a little bounce. */
-  pop: { stiffness: 420, damping: 18, mass: 0.8, reduceMotion: ReduceMotion.System },
-  /** Something sliding to a new place: a nudged chord, the mode switch's thumb. */
-  glide: { stiffness: 380, damping: 30, mass: 0.9, reduceMotion: ReduceMotion.System },
+  pop: { stiffness: 320, damping: 17, mass: 0.8, reduceMotion: ReduceMotion.System },
+  /** Something sliding to a new place: a nudged chord, the mode switch's thumb, a popover moving to another letter. */
+  glide: { stiffness: 260, damping: 26, mass: 0.9, reduceMotion: ReduceMotion.System },
 } as const;
 
 // The sheet's drag-to-close thresholds are with its other drag rules, in sheetDrag.ts.
