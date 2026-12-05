@@ -1,6 +1,6 @@
 # Diff-triggered checklist
 
-Checks that came from real misses. Each line has a **trigger** that you can read from a diff, the **check** to run when it matches, and the **source** (the bug, PR or investigation it came from). The reviewer and the orchestrator run only the lines whose trigger matches the diff. Rule 9 in `.github/dev-process.md`, "Verification and success rubrics", says when to add a line. Remove a line when its cause is gone.
+Checks that came from real misses. Each line has a **trigger** that you can read from a diff, the **check** to run when it matches, and the **source** (the bug, PR or investigation it came from). The reviewer and the orchestrator run only the lines whose trigger matches the diff. Rule 9 in `.github/dev-process.md`, "Verification and success rubrics", says when to add a line: after a missed bug is fixed, run `ce-compound`, then add the line here with a link to its `docs/solutions/` document. Remove a line when its cause is gone.
 
 | Trigger in the diff | Check | Source |
 |---|---|---|

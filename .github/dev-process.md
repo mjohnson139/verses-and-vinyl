@@ -127,7 +127,11 @@ Agents make output cheap. Output has value only when a check proves it. Write th
 - Harder to undo (`domain/` rules, the song format, the backup queue): strong evidence for each rubric row first.
 - Hard to undo (anything that can lose a songwriter's words, a native change, a store release, a new host): the PR says so in its first line, and only the owner merges it, after the device check.
 
-**9. Add a check for each bug that the checks did not find.** When a bug gets past the checks (the owner finds it on a device, or a change is reverted), its `fix` issue adds a test that fails before the fix, and one line in [`docs/verification/checklist.md`](../docs/verification/checklist.md): the trigger in a diff, the check, and the bug it came from. Remove a line when its cause is gone.
+**9. Add a check for each bug that the checks did not find.** A bug that got past the checks (the owner finds it on a device, or a change is reverted) goes through the Compound Engineering feedback loop (owner, 2026-12-05):
+- Its `fix` issue adds a test that fails before the fix.
+- After the fix is verified, run the `ce-compound` skill on it. It records the cause, why the checks missed it and the fix in `docs/solutions/` (see "Capture and reuse learnings").
+- Add one line to [`docs/verification/checklist.md`](../docs/verification/checklist.md): the trigger in a diff, the check, and a link to the `docs/solutions/` document or the bug.
+- Run `ce-compound-refresh` on the checklist and `docs/solutions/` when an epic closes. Remove a line when its cause is gone.
 
 **10. Measure the checks.** The epic scorecard counts escaped bugs (bugs found on a device after merge), reverts, and the days from evidence to decision (PR ready to merge or device check). When escaped bugs or reverts go up, the next issue adds the missing checks before more features. A task that failed because no check or no model could do it goes in `docs/verification/impossible.md` with the brief, the context and the check that failed. Try it again when a new model comes out.
 
