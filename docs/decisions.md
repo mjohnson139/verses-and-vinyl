@@ -4,6 +4,13 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-05: Arrange is an in-page sheet held to the song's column; its delete toast sits on top
+Decided by the session in #30, on the issue's defaults; the owner can overrule on the V&V Preview build.
+- **The delete toast's Undo works on Android.** While Arrange is open, the toast renders at the editor's root, after the sheet, pinned near the top on the scrim (the sheet is at most 80% high, so that band is always clear). Its Undo is inside its parent's bounds, so Android delivers the tap; the Lyrics-mode toast in the bar's slot sits outside its parent and couldn't take one. Once the sheet closes, toasts go back to their usual places. The prototype's editor toast also sits high on the screen (`.toast`, `top: 222px`).
+- **On a tablet the sheet is held to the song's column** (560 pt, `COLUMN`), as Key & tempo; the prototype says nothing for tablets. #36 may change both.
+- **The section bar hides while Arrange is open** (prototype `barHTML`) by turning invisible and untappable, not by unmounting: the bar sits in the page's layout, so removing it would move the song under the scrim.
+- **Haptics:** a move ticks (`haptic.tick`), a delete is the soft `haptic.remove`, as for a removed chord.
+
 ### 2026-12-05: The chord picker is a popover at the letter; softer motion; the chord flies to its letter
 Decided by the session in #79, on the issue's defaults; the owner judges the feel on the V&V Preview build and can overrule. Owner, 2026-12-05, after testing #57 on an iPhone: "my biggest complaint is just this bottom sheet for chords. When I tap, it's just really abrupt and it's big … a little floating window with an arrow from where you tapped"; "anytime we're animating the keyboard in or anything like that, it just needs to be a little slower"; "a game and how everything's kind of animated from one thing to the next we kind of want that feel".
 - **A popover, not a sheet** (`app/src/ui/Popover.tsx`, placement rules in `popoverLayout.ts`). It opens below the tapped letter if it fits, else above it, else on the side with more room (it then scrolls). Above the letter, the arrow points at the chord row, so it never covers the place where the chord lands. 380 pt wide at most, and never wider than the screen less 12 pt each side: almost full width on a phone, narrow on a tablet. It grows out of its arrow on a soft spring with a small overshoot (`spring.popover`), and shrinks back into it as it closes. This replaces the 55% sheet of the #57 entry above.
