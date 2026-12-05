@@ -22,7 +22,8 @@ import { canNudge, findSelected, letterContext, nudgeSelected, placeFromPicker, 
 import type { PickerState, RemovedChord, SelectedChord } from '../editor/chordMode';
 import type { SaveStatus } from '../library/autosave';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { FadeInDown, FadeOut, LayoutAnimationConfig, scrollTo, useAnimatedReaction, useAnimatedRef, useDerivedValue, useScrollViewOffset, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { scheduleOnUI } from 'react-native-worklets';
+import Animated, { FadeInDown, FadeOut, LayoutAnimationConfig, measure, scrollTo, useAnimatedReaction, useAnimatedRef, useDerivedValue, useScrollViewOffset, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { BAR_HEIGHT, BAR_KEYBOARD_GAP, BAR_REST_GAP, CARET_CLEARANCE, LYRIC_NATIVE_ID, barOpenedOffset, foldAmount } from '../editor/keyboardLayout';
 import { LinkedBadge } from '../editor/LinkedBadge';
 import { LinkedInfo } from '../editor/LinkedInfo';
@@ -140,7 +141,12 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     [],
   );
   // With the keyboard already up the fold eases in by itself; otherwise it rides the keyboard as it rises.
-  const focusLyric = () => lyricFocus.set(keyboardProgress.get() > 0 ? withTiming(1, timing.base) : 1);
+  // Decided on the UI thread: reading the keyboard's progress from here would block while it moves.
+  const focusLyric = () =>
+    scheduleOnUI(() => {
+      'worklet';
+      lyricFocus.set(keyboardProgress.get() > 0 ? withTiming(1, timing.base) : 1);
+    });
   const focusTitle = () => lyricFocus.set(withTiming(0, timing.base));
   const [selected, setSelected] = useState<SelectedChord | null>(null);
   const [toast, setToast] = useState<ChordToast | null>(null);
@@ -179,9 +185,8 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     scrollToEnd.current = false;
     show(next);
   };
-  // Where the song is scrolled, and where its top is on screen, so a tap can bring its letter up clear of the sheets.
+  // Where the song is scrolled, so a tap can bring its letter up clear of the sheets.
   const doc = useAnimatedRef<KeyboardAwareScrollViewRef>();
-  const docTop = useRef(0);
   const docOffset = useScrollViewOffset(doc);
   // The tapped letter's scroll runs as the sheet's spring, so the scroll, the sheet and the fold are one motion.
   const scrollTarget = useSharedValue(0);
@@ -191,14 +196,21 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
       if (previous !== null) scrollTo(doc, 0, y, false);
     },
   );
+  // On the UI thread: the song's top on screen is measured at the tap (the header is still then), and the scroll
+  // starts from where the song is. Nothing is read back on the JS thread.
+  const scrollToTap = (pageY: number) => {
+    'worklet';
+    const top = measure(doc);
+    if (!top) return;
+    const from = docOffset.get();
+    scrollTarget.set(from);
+    scrollTarget.set(withSpring(scrollForTap(from, pageY, top.pageY), spring.sheet));
+  };
   const tapOffset = (sectionId: string, lineId: string, offset: number, pageY?: number) => {
     const focus = tapLetter(latest.current, { sectionId, lineId }, offset);
     setPicker('picker' in focus ? focus.picker : null);
     setSelected('selected' in focus ? focus.selected : null);
-    if (pageY === undefined) return;
-    const from = docOffset.get();
-    scrollTarget.set(from);
-    scrollTarget.set(withSpring(scrollForTap(from, pageY, docTop.current), spring.sheet));
+    if (pageY !== undefined) scheduleOnUI(scrollToTap, pageY);
   };
   const place = (symbol: string) => {
     const placed = picker && placeFromPicker(latest.current, picker, symbol);
@@ -337,7 +349,6 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
               scrollToEnd.current = false;
               doc.current?.scrollToEnd({ animated: true });
             }}
-            onLayout={() => doc.current?.measure?.((_x, _y, _w, _h, _px, py) => (docTop.current = py))}
           >
             {song.arrangement.length === 0 ? (
               <View style={styles.empty}>
@@ -412,7 +423,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
           ) : null}
         </KeyboardGestureArea>
         {mode === 'chords' && !picker && !selected ? (
-          <View style={[styles.hintWrap, { bottom: 14 + insets.bottom }]} pointerEvents="none">
+          <View style={[styles.hintWrap, { bottom: BAR_REST_GAP + insets.bottom }]} pointerEvents="none">
             <View style={styles.hint} testID="chord-hint">
               <Text style={styles.spark}>✦</Text>
               <Text style={styles.hintText}>Tap any letter to drop a chord. Tap a chord to slide or swap it.</Text>
@@ -464,7 +475,7 @@ const styles = StyleSheet.create({
   crumb: { fontSize: 12, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: color.muted },
   title: { ...noOutline, fontSize: 32, lineHeight: 38, fontWeight: '800', color: color.ink, padding: 0 },
   save: { marginTop: 8, fontSize: 12, color: color.muted },
-  hintWrap: { position: 'absolute', left: 12, right: 12, bottom: 14, alignItems: 'center' },
+  hintWrap: { position: 'absolute', left: 12, right: 12, alignItems: 'center' },
   hint: { flexDirection: 'row', alignItems: 'center', gap: 12, width: '100%', maxWidth: COLUMN, backgroundColor: color.ink, borderRadius: 22, paddingVertical: 13, paddingHorizontal: 16 },
   spark: { fontSize: 22, color: color.sparkle },
   hintText: { flex: 1, fontSize: 14, lineHeight: 19, color: '#fff' },

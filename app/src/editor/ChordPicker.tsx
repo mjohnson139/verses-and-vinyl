@@ -87,7 +87,7 @@ export function ChordPicker({ open, used, songKey, onPlace, onClose, progress }:
     </Pressable>
   );
   return (
-    <Sheet visible={open !== null} onClose={onClose} progress={progress} maxHeight={0.55} closeLabel="Close chord picker" style={styles.sheet}>
+    <Sheet visible={open !== null} onClose={onClose} progress={progress} maxHeight={0.55} inline closeLabel="Close chord picker" style={styles.sheet}>
       <SheetScrollView contentContainerStyle={styles.sheetInner} keyboardShouldPersistTaps="handled" accessibilityLabel="Chord picker" testID="chord-picker">
         <View style={styles.grab} />
         <View style={styles.head}>

@@ -12,10 +12,8 @@ import { Easing, ReduceMotion } from 'react-native-reanimated';
 export const duration = {
   /** A toast or the edit sheet leaving. */
   quick: 160,
-  /** The header folding when the keyboard isn't moving (a field change, a mode change). */
+  /** The header folding when the keyboard isn't moving (a field change), the linked banner opening. */
   base: 240,
-  /** A scrim fading in under a sheet. */
-  slow: 320,
 } as const;
 
 /** Material's standard curve: quick to start, gentle to land. */
@@ -29,7 +27,6 @@ export const easing = {
 export const timing = {
   quick: { duration: duration.quick, easing: easing.exit, reduceMotion: ReduceMotion.System },
   base: { duration: duration.base, easing: easing.standard, reduceMotion: ReduceMotion.System },
-  slow: { duration: duration.slow, easing: easing.standard, reduceMotion: ReduceMotion.System },
 } as const;
 
 /** Spring configs, ready for `withSpring` and for layout animations' `.springify()`. */
@@ -46,6 +43,4 @@ export const spring = {
   glide: { stiffness: 380, damping: 30, mass: 0.9, reduceMotion: ReduceMotion.System },
 } as const;
 
-/** A sheet flung down faster than this (pt/s), or dragged past this share of its height, closes. */
-export const SHEET_CLOSE_VELOCITY = 900;
-export const SHEET_CLOSE_SHARE = 0.3;
+// The sheet's drag-to-close thresholds are with its other drag rules, in sheetDrag.ts.

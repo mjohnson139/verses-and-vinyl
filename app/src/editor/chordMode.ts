@@ -144,8 +144,9 @@ export function undoRemoval(song: Song, removed: RemovedChord): { song: Song } |
 /** Space left above a tapped letter when the song scrolls it up, clear of the sheet (prototype `tapChar`: 30 px over the letter's box, which includes its chord row). */
 export const TAP_SCROLL_MARGIN = 60;
 
-/** Where the song scrolls after a tap in Chords mode, so the letter sits near the top, above the picker or the edit sheet. */
+/** Where the song scrolls after a tap in Chords mode, so the letter sits near the top, above the picker or the edit sheet. A worklet: the screen runs it on the UI thread. */
 export function scrollForTap(scrollY: number, tapPageY: number, docTopPageY: number): number {
+  'worklet';
   return Math.max(0, Math.round(scrollY + tapPageY - docTopPageY - TAP_SCROLL_MARGIN));
 }
 

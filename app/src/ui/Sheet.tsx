@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
+import { BackHandler, Keyboard, Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import type { GestureType } from 'react-native-gesture-handler';
@@ -8,17 +8,12 @@ import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller
 import Animated, { ReduceMotion, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import type { SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { SHEET_CLOSE_SHARE, SHEET_CLOSE_VELOCITY, spring, timing } from './motion';
+import { spring, timing } from './motion';
+import { sheetDragOffset, sheetReveal, shouldCloseSheet } from './sheetDrag';
 import { COLUMN } from './theme';
 
-/** How far an upward drag may pull the sheet (pt) before it stops. */
-const PULL_UP_MAX = 16;
 /** Room kept above a sheet that shrinks for the keyboard (pt). */
 const TOP_ROOM = 40;
-const clamp01 = (n: number) => {
-  'worklet';
-  return Math.min(1, Math.max(0, n));
-};
 
 interface SheetScroll {
   native: GestureType;
@@ -34,8 +29,14 @@ interface SheetProps {
   progress?: SharedValue<number>;
   /** A share of the window height. */
   maxHeight?: number;
-  /** Rises with the keyboard, and shrinks so its top stays on screen. */
+  /** Rises with the keyboard, and shrinks so its top stays on screen. Closing puts the keyboard away with it. */
   avoidKeyboard?: boolean;
+  /**
+   * Drawn in the page, over the screen it is rendered in, instead of in a Modal window. While it closes, taps go
+   * straight through to the page (the chord picker: the next letter can be tapped at once). Render it where it
+   * isn't clipped, last among its siblings.
+   */
+  inline?: boolean;
   /** The scrim button's accessibility label. */
   closeLabel: string;
   scrimTestID?: string;
@@ -50,7 +51,7 @@ interface SheetProps {
  * dragging down, tapping the scrim or Android back. It stays mounted while it
  * closes, so the parent keeps passing the last content for the exit.
  */
-export function Sheet({ visible, onClose, progress, maxHeight = 0.9, avoidKeyboard, closeLabel, scrimTestID, scrimOpacity = 0.16, style, children }: SheetProps) {
+export function Sheet({ visible, onClose, progress, maxHeight = 0.9, avoidKeyboard, inline, closeLabel, scrimTestID, scrimOpacity = 0.16, style, children }: SheetProps) {
   const { height: windowHeight } = useWindowDimensions();
   const reduced = useReducedMotion();
   const keyboard = useReanimatedKeyboardAnimation();
@@ -59,6 +60,7 @@ export function Sheet({ visible, onClose, progress, maxHeight = 0.9, avoidKeyboa
   if (visible && !shown) setShown(true);
   // Closed again before it was ever measured: nothing to animate.
   if (!visible && shown && height === 0) setShown(false);
+  const measured = height > 0;
 
   const offscreen = reduced ? 0 : windowHeight;
   // translateY in pt: 0 open, the sheet's height closed. Reduce Motion fades in place instead.
@@ -80,35 +82,48 @@ export function Sheet({ visible, onClose, progress, maxHeight = 0.9, avoidKeyboa
     scrollY.set(0);
   };
 
+  // The keyboard leaves with the sheet, not after it (a tempo typed in Key & tempo).
   useEffect(() => {
-    if (height === 0) return;
+    if (!visible && avoidKeyboard) Keyboard.dismiss();
+  }, [visible, avoidKeyboard]);
+
+  // Runs when the sheet opens or closes, and once it is first measured; not when its height changes while it moves.
+  useEffect(() => {
+    if (!measured) return;
     if (reduced) {
       y.set(0);
       const fadeTo = { ...timing.quick, reduceMotion: ReduceMotion.Never };
       fade.set(withTiming(visible ? 1 : 0, fadeTo, (finished) => (!visible && finished ? scheduleOnRN(hide) : undefined)));
     } else if (visible) {
       // From just below the screen, not the window's height away, so the header fold and the song's scroll start with it.
-      if (y.get() > height) y.set(height);
+      if (y.get() > sheetHeight.get()) y.set(sheetHeight.get());
       y.set(withSpring(0, spring.sheet));
     } else {
       const keyboardGap = avoidKeyboard ? Math.max(0, -keyboard.height.get()) : 0;
       const config = { ...spring.sheet, velocity: releaseVelocity.get() };
-      y.set(withSpring(height + keyboardGap, config, (finished) => (finished ? scheduleOnRN(hide) : undefined)));
+      y.set(withSpring(sheetHeight.get() + keyboardGap, config, (finished) => (finished ? scheduleOnRN(hide) : undefined)));
     }
     releaseVelocity.set(0);
     // `hide` and the shared values are stable for a mounted sheet.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, height, reduced]);
+  }, [visible, measured, reduced]);
+
+  // Android back closes an in-page sheet (a Modal gets it through onRequestClose).
+  useEffect(() => {
+    if (!inline || !visible) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [inline, visible, onClose]);
 
   // How much of the sheet is showing, 0..1: the scrim's opacity and the screen's `progress`.
-  useAnimatedReaction(
-    () => {
-      const h = sheetHeight.get();
-      const slid = h > 0 ? clamp01(y.get() / h) : reduced ? 0 : 1;
-      return (reduced ? fade.get() : 1) * (1 - slid);
-    },
-    (reveal) => progress?.set(reveal),
-  );
+  const reveal = () => {
+    'worklet';
+    return reduced ? fade.get() : sheetReveal(y.get(), sheetHeight.get());
+  };
+  useAnimatedReaction(reveal, (r) => progress?.set(r));
 
   const pan = useMemo(() => {
     return Gesture.Pan()
@@ -128,15 +143,11 @@ export function Sheet({ visible, onClose, progress, maxHeight = 0.9, avoidKeyboa
           return;
         }
         if (Number.isNaN(base.get())) base.set(e.translationY);
-        const drag = startY.get() + e.translationY - base.get();
-        y.set(drag >= 0 ? drag : Math.max(-PULL_UP_MAX, drag * 0.3));
+        y.set(sheetDragOffset(startY.get(), e.translationY, base.get()));
       })
       .onEnd((e) => {
         'worklet';
-        const h = sheetHeight.get();
-        const far = y.get() > h * SHEET_CLOSE_SHARE;
-        const flung = y.get() > 4 && e.velocityY > SHEET_CLOSE_VELOCITY;
-        if (far || flung) {
+        if (shouldCloseSheet(y.get(), sheetHeight.get(), e.velocityY)) {
           releaseVelocity.set(e.velocityY);
           scheduleOnRN(onClose);
         } else {
@@ -157,36 +168,43 @@ export function Sheet({ visible, onClose, progress, maxHeight = 0.9, avoidKeyboa
       transform: [{ translateY: y.get() }],
     };
   });
-  const scrimStyle = useAnimatedStyle(() => {
-    const h = sheetHeight.get();
-    const slid = h > 0 ? clamp01(y.get() / h) : reduced ? 0 : 1;
-    return { opacity: (reduced ? fade.get() : 1) * (1 - slid) };
-  });
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: reveal() }));
 
   const scroll = useMemo(() => ({ native, scrollY }), [native, scrollY]);
 
+  const body = (
+    <>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(42, 20, 56, ${scrimOpacity})` }, scrimStyle]} pointerEvents={visible ? 'auto' : 'none'}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={closeLabel} testID={scrimTestID} />
+      </Animated.View>
+      <Animated.View style={[styles.overlay, rootStyle]} pointerEvents="box-none">
+        <GestureDetector gesture={pan}>
+          <Animated.View
+            style={[styles.sheet, style, sheetStyle]}
+            accessibilityViewIsModal
+            pointerEvents={visible ? 'auto' : 'none'}
+            onLayout={(e) => {
+              sheetHeight.set(e.nativeEvent.layout.height);
+              setHeight(e.nativeEvent.layout.height);
+            }}
+          >
+            <SheetScrollContext.Provider value={scroll}>{children}</SheetScrollContext.Provider>
+          </Animated.View>
+        </GestureDetector>
+      </Animated.View>
+    </>
+  );
+
+  if (inline) {
+    return shown ? (
+      <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+        {body}
+      </View>
+    ) : null;
+  }
   return (
     <Modal visible={shown} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <GestureHandlerRootView style={styles.fill}>
-        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(42, 20, 56, ${scrimOpacity})` }, scrimStyle]} pointerEvents={visible ? 'auto' : 'none'}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={closeLabel} testID={scrimTestID} />
-        </Animated.View>
-        <Animated.View style={[styles.overlay, rootStyle]} pointerEvents="box-none">
-          <GestureDetector gesture={pan}>
-            <Animated.View
-              style={[styles.sheet, style, sheetStyle]}
-              accessibilityViewIsModal
-              pointerEvents={visible ? 'auto' : 'none'}
-              onLayout={(e) => {
-                sheetHeight.set(e.nativeEvent.layout.height);
-                setHeight(e.nativeEvent.layout.height);
-              }}
-            >
-              <SheetScrollContext.Provider value={scroll}>{children}</SheetScrollContext.Provider>
-            </Animated.View>
-          </GestureDetector>
-        </Animated.View>
-      </GestureHandlerRootView>
+      <GestureHandlerRootView style={styles.fill}>{body}</GestureHandlerRootView>
     </Modal>
   );
 }
