@@ -3,6 +3,7 @@ import type { ElementRef } from 'react';
 import type { NativeSyntheticEvent, TextInputKeyPressEvent, TextInputSelectionChangeEvent, TextStyle } from 'react-native';
 import { Platform, StyleSheet, TextInput } from 'react-native';
 import { color } from '../ui/theme';
+import { LYRIC_NATIVE_ID } from './keyboardLayout';
 import type { Selection } from './lineEdit';
 import { LYRIC_BREAK_STRATEGY, LYRIC_MIN_HEIGHT, lyricText } from './lyricText';
 
@@ -100,6 +101,7 @@ export function LineField({ text, handleRef, onChangeText, onEnter, onBackspace,
     <TextInput
       ref={input}
       testID="lyric-line"
+      nativeID={LYRIC_NATIVE_ID}
       accessibilityLabel="Lyric line"
       style={styles.line}
       value={text}

@@ -1,20 +1,32 @@
 import { keyChords } from '@verses-and-vinyl/domain';
 import { useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { COLUMN, color } from '../ui/theme';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { SharedValue } from 'react-native-reanimated';
+import { Sheet, SheetScrollView } from '../ui/Sheet';
+import { color } from '../ui/theme';
 import { QUALITIES, ROOTS, letterContext, pickerChordsLabel } from './chordMode';
 
 type Context = ReturnType<typeof letterContext>;
 
-interface Props {
+/** What the picker is open for. */
+export interface PickerOpen {
+  /** Changes for each letter it opens on: the root and ending start empty again (prototype `tapChar`). */
+  key: string;
   /** "Swap chord" when swapping, else "Drop a chord". */
   swapping: boolean;
   context: Context;
+}
+
+interface Props {
+  /** Open for a letter, or null when closed. Closing plays out with the last letter's content. */
+  open: PickerOpen | null;
   /** "In this song" (`usedChords`). */
   used: readonly string[];
   songKey: string | undefined;
   onPlace: (symbol: string) => void;
   onClose: () => void;
+  /** Written on the UI thread as the sheet moves: 0 closed, 1 open. The screen folds its header and scrolls the song with it. */
+  progress?: SharedValue<number>;
 }
 
 /** "on <word with the letter marked>" or "at the end of the line" (prototype `ctxHTML`). */
@@ -34,13 +46,25 @@ export function LetterContext({ context, dark }: { context: Context; dark?: bool
 
 /**
  * The chord picker: a bottom sheet over a scrim. Pick from the chords already
- * in the song, the key's chords, or build a root plus an ending. Mounted
- * fresh each time it opens, so the root and ending start empty (prototype
- * `tapChar` resets `root` and `qual`).
+ * in the song, the key's chords, or build a root plus an ending. The root and
+ * ending start empty for each letter (prototype `tapChar` resets `root` and
+ * `qual`).
  */
-export function ChordPicker({ swapping, context, used, songKey, onPlace, onClose }: Props) {
+export function ChordPicker({ open, used, songKey, onPlace, onClose, progress }: Props) {
   const [root, setRoot] = useState<string | null>(null);
   const [quality, setQuality] = useState('');
+  // The last letter it was open for, so closing can play out with its content.
+  const [last, setLast] = useState<PickerOpen | null>(open);
+  if (open && open !== last) {
+    if (open.key !== last?.key) {
+      setRoot(null);
+      setQuality('');
+    }
+    setLast(open);
+  }
+  const shown = open ?? last;
+  if (!shown) return null;
+  const { swapping, context } = shown;
   const built = root ? root + quality : '';
   const chip = (symbol: string, hot?: boolean) => (
     <Pressable
@@ -63,79 +87,63 @@ export function ChordPicker({ swapping, context, used, songKey, onPlace, onClose
     </Pressable>
   );
   return (
-    <Modal visible transparent animationType={Platform.OS === 'web' ? 'none' : 'slide'} onRequestClose={onClose}>
-      <View style={styles.overlay} accessibilityViewIsModal>
-        <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close chord picker" />
-        <ScrollView
-          style={styles.sheet}
-          contentContainerStyle={styles.sheetInner}
-          keyboardShouldPersistTaps="handled"
-          accessibilityLabel="Chord picker"
-          testID="chord-picker"
-        >
-          <View style={styles.grab} />
-          <View style={styles.head}>
-            <View style={styles.headText}>
-              <Text style={styles.title} accessibilityRole="header">
-                {swapping ? 'Swap chord' : 'Drop a chord'}
-              </Text>
-              <Text style={styles.context}>
-                <LetterContext context={context} />
-              </Text>
-            </View>
-            <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
-              <Text style={styles.closeText}>✕</Text>
-            </Pressable>
+    <Sheet visible={open !== null} onClose={onClose} progress={progress} maxHeight={0.55} inline closeLabel="Close chord picker" style={styles.sheet}>
+      <SheetScrollView contentContainerStyle={styles.sheetInner} keyboardShouldPersistTaps="handled" accessibilityLabel="Chord picker" testID="chord-picker">
+        <View style={styles.grab} />
+        <View style={styles.head}>
+          <View style={styles.headText}>
+            <Text style={styles.title} accessibilityRole="header">
+              {swapping ? 'Swap chord' : 'Drop a chord'}
+            </Text>
+            <Text style={styles.context}>
+              <LetterContext context={context} />
+            </Text>
           </View>
-          {used.length ? (
-            <View>
-              <Text style={styles.label}>In this song</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.row}>
-                {used.map((s) => chip(s, true))}
-              </ScrollView>
-            </View>
-          ) : null}
-          <View>
-            <Text style={styles.label}>{pickerChordsLabel(songKey)}</Text>
-            <View style={styles.grid}>{keyChords(songKey).map((s) => chip(s))}</View>
-          </View>
-          <View>
-            <Text style={styles.label}>Build your own</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.row, styles.rowGap]}>
-              {ROOTS.map((r) => mini(r, root === r, () => setRoot(r), 'picker-root'))}
-            </ScrollView>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.row}>
-              {QUALITIES.map(([q, label]) => mini(label, quality === q, () => setQuality(q), 'picker-quality'))}
-            </ScrollView>
-          </View>
-          <Pressable
-            style={[styles.place, !built && styles.placeOff]}
-            disabled={!built}
-            onPress={() => onPlace(built)}
-            testID="picker-place"
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !built }}
-          >
-            <Text style={[styles.placeText, !built && styles.placeTextOff]}>{built ? `Place ${built}` : 'Pick a root note first'}</Text>
+          <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
+            <Text style={styles.closeText}>✕</Text>
           </Pressable>
-        </ScrollView>
-      </View>
-    </Modal>
+        </View>
+        {used.length ? (
+          <View>
+            <Text style={styles.label}>In this song</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.row}>
+              {used.map((s) => chip(s, true))}
+            </ScrollView>
+          </View>
+        ) : null}
+        <View>
+          <Text style={styles.label}>{pickerChordsLabel(songKey)}</Text>
+          <View style={styles.grid}>{keyChords(songKey).map((s) => chip(s))}</View>
+        </View>
+        <View>
+          <Text style={styles.label}>Build your own</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.row, styles.rowGap]}>
+            {ROOTS.map((r) => mini(r, root === r, () => setRoot(r), 'picker-root'))}
+          </ScrollView>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.row}>
+            {QUALITIES.map(([q, label]) => mini(label, quality === q, () => setQuality(q), 'picker-quality'))}
+          </ScrollView>
+        </View>
+        <Pressable
+          style={[styles.place, !built && styles.placeOff]}
+          disabled={!built}
+          onPress={() => onPlace(built)}
+          testID="picker-place"
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !built }}
+        >
+          <Text style={[styles.placeText, !built && styles.placeTextOff]}>{built ? `Place ${built}` : 'Pick a root note first'}</Text>
+        </Pressable>
+      </SheetScrollView>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'flex-end' },
-  scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(42, 20, 56, 0.16)' },
   sheet: {
-    width: '100%',
-    maxWidth: COLUMN,
-    alignSelf: 'center',
     backgroundColor: '#fff',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    flexGrow: 0,
-    maxHeight: '90%',
   },
   sheetInner: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 24, gap: 12 },
   grab: { width: 44, height: 5, borderRadius: 3, backgroundColor: color.grab, alignSelf: 'center' },
