@@ -11,11 +11,6 @@ import { ARRANGE_EMPTY, ARRANGE_HINT, ARRANGE_TITLE, arrangeButtonLabel, arrange
 import type { ArrangeRow } from './arrange';
 import { SECTION_TAG } from './sectionTag';
 
-// The prototype's highlighted row (.arow.hi) and `.tag.sm` pill.
-const HIGHLIGHT_BG = '#FFF5F9';
-const TAG_INK = '#5E3B6E';
-const TAG_BG = '#F7E4ED';
-
 // The web build (tests only) has no layout or exit motion: its checks read positions the moment a row moves.
 const { stiffness, damping, mass } = spring.glide;
 const SLIDE = Platform.OS === 'web' ? undefined : LinearTransition.springify().stiffness(stiffness).damping(damping).mass(mass);
@@ -155,12 +150,12 @@ const styles = StyleSheet.create({
   list: { gap: 6 },
   empty: { fontSize: 14, lineHeight: 20, color: color.muted },
   row: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingTop: 6, paddingRight: 4, paddingBottom: 6, paddingLeft: 8, borderRadius: 16, borderWidth: 2, borderColor: color.border, backgroundColor: '#FFFFFF' },
-  rowOn: { borderColor: color.linked, backgroundColor: HIGHLIGHT_BG },
+  rowOn: { borderColor: color.linked, backgroundColor: color.rowHighlight },
   num: { width: 22, textAlign: 'center', fontSize: 14, fontWeight: '800', color: color.faint },
   text: { flex: 1, paddingLeft: 6, gap: 3, minWidth: 0 },
   names: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { fontSize: 13, fontWeight: '800', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, overflow: 'hidden' },
-  linked: { fontSize: 10, fontWeight: '700', color: TAG_INK, backgroundColor: TAG_BG, paddingVertical: 3, paddingHorizontal: 7, borderRadius: 999, overflow: 'hidden' },
+  linked: { fontSize: 10, fontWeight: '700', color: color.tagInk, backgroundColor: color.tagBg, paddingVertical: 3, paddingHorizontal: 7, borderRadius: 999, overflow: 'hidden' },
   line: { fontSize: 13, color: color.muted },
   icon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   off: { opacity: 0.35 },

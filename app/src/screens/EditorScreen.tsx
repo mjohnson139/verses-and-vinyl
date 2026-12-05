@@ -308,7 +308,10 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   const moveInArrange = (occId: ID, dir: -1 | 1) => {
     const r = moveAt(latest.current, occId, dir);
     setArrange((a) => ({ ...a, focusId: r.focusId }));
-    if (commit(r.song)) haptic.tick();
+    if (!commit(r.song)) return;
+    haptic.tick();
+    // A delete's toast would now undo this move instead (the prototype kept it; its Undo would say the wrong thing).
+    hideToast();
   };
   const deleteInArrange = (occId: ID) => {
     const r = deleteAt(latest.current, occId);
@@ -363,7 +366,8 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     // Leaving the song unmounts the screen: its sections, pills, sheet and toast vanish with it instead of fading out over My Songs.
     <LayoutAnimationConfig skipExiting>
       <View style={styles.page} testID="editor">
-        <View style={styles.hdr}>
+        {/* Behind the Arrange sheet, the song is out of reach for VoiceOver and TalkBack too. */}
+        <View style={styles.hdr} accessibilityElementsHidden={arrange.open} importantForAccessibility={arrange.open ? 'no-hide-descendants' : 'auto'}>
           <View style={[styles.column, styles.padded, styles.row]}>
             {/* The arrow and "My Songs" are one button. */}
             <Pressable
@@ -405,7 +409,14 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
             </View>
           </Fold>
         </View>
-        <KeyboardGestureArea style={styles.gesture} interpolator="ios" offset={BAR_KEYBOARD_GAP + BAR_HEIGHT} textInputNativeID={LYRIC_NATIVE_ID}>
+        <KeyboardGestureArea
+          style={styles.gesture}
+          accessibilityElementsHidden={arrange.open}
+          importantForAccessibility={arrange.open ? 'no-hide-descendants' : 'auto'}
+          interpolator="ios"
+          offset={BAR_KEYBOARD_GAP + BAR_HEIGHT}
+          textInputNativeID={LYRIC_NATIVE_ID}
+        >
           <KeyboardAwareScrollView
             ref={doc}
             style={styles.doc}

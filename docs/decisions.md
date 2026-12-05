@@ -9,6 +9,7 @@ Decided by the session in #30, on the issue's defaults; the owner can overrule o
 - **The delete toast's Undo works on Android.** While Arrange is open, the toast renders at the editor's root, after the sheet, pinned near the top on the scrim (the sheet is at most 80% high, so that band is always clear). Its Undo is inside its parent's bounds, so Android delivers the tap; the Lyrics-mode toast in the bar's slot sits outside its parent and couldn't take one. Once the sheet closes, toasts go back to their usual places. The prototype's editor toast also sits high on the screen (`.toast`, `top: 222px`).
 - **On a tablet the sheet is held to the song's column** (560 pt, `COLUMN`), as Key & tempo; the prototype says nothing for tablets. #36 may change both.
 - **The section bar hides while Arrange is open** (prototype `barHTML`) by turning invisible and untappable, not by unmounting: the bar sits in the page's layout, so removing it would move the song under the scrim.
+- **A move clears a delete's toast.** The prototype left "Deleted Bridge" up after a move, so its Undo would have taken back the move instead. Undo in the header still steps back through both.
 - **Haptics:** a move ticks (`haptic.tick`), a delete is the soft `haptic.remove`, as for a removed chord.
 
 ### 2026-12-05: The chord picker is a popover at the letter; softer motion; the chord flies to its letter

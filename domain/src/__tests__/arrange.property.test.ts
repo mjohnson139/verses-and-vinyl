@@ -7,7 +7,7 @@ import type { LyricLine, Section, SectionKind, Song } from '../types';
 /** Epic rubric R1: arranging never loses words, and survives save and reload. */
 const RUNS = 1000;
 const KINDS: SectionKind[] = ['verse', 'chorus', 'bridge', 'intro', 'outro', 'custom'];
-const WORDS = ['moon', 'river', 'hello', 'night', 'ça va', 'la la', ''];
+const WORDS = ['🎵 la', 'moon', 'river', 'hello', 'night', 'ça va', 'la la', ''];
 const SYMBOLS = ['G', 'Am', 'C/E', 'F#m7', 'D'];
 
 function mulberry32(seed: number) {
@@ -26,11 +26,13 @@ const pick = <T>(r: Rand, xs: readonly T[]): T => xs[int(r, 0, xs.length - 1)]!;
 function randomSong(r: Rand, seed: number): Song {
   const sections: Record<string, Section> = {};
   const sectionIds: string[] = [];
-  for (let s = 0; s < int(r, 1, 6); s++) {
+  const sectionCount = int(r, 1, 6);
+  for (let s = 0; s < sectionCount; s++) {
     const id = `s${s}`;
     sectionIds.push(id);
     const lines: LyricLine[] = [];
-    for (let l = 0; l < int(r, 0, 3); l++) {
+    const lineCount = int(r, 0, 3);
+    for (let l = 0; l < lineCount; l++) {
       const text = `${pick(r, WORDS)} ${pick(r, WORDS)}`.trim();
       // One chord per letter, as a valid saved song has.
       const offsets = new Set(Array.from({ length: int(r, 0, 3) }, () => int(r, 0, text.length)));
@@ -49,7 +51,8 @@ const occIds = (s: Song) => s.arrangement.map((o) => o.id);
 function scramble(r: Rand, start: Song, ops: ('move' | 'delete')[]) {
   let song = start;
   const deleted: string[] = [];
-  for (let k = 0; k < int(r, 1, 20); k++) {
+  const opCount = int(r, 1, 20);
+  for (let k = 0; k < opCount; k++) {
     if (song.arrangement.length === 0) break;
     const id = pick(r, occIds(song));
     const op = pick(r, ops);
