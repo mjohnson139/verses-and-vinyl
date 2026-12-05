@@ -26,6 +26,8 @@ export function ModeSwitch({ mode, onChange }: Props) {
             testID={s.testID}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
+            // react-native-web doesn't turn accessibilityState into aria-selected.
+            aria-selected={on}
           >
             <Text style={[styles.text, on && styles.textOn]}>{s.label}</Text>
           </Pressable>
