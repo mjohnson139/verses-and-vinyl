@@ -19,7 +19,8 @@ export interface Flight {
 
 interface Props {
   flight: Flight | null;
-  onLanded: () => void;
+  /** Called with the flight's id when it lands or is cut short by the next one. */
+  onLanded: (id: number) => void;
 }
 
 const FLY = { duration: duration.flight, easing: Easing.bezier(0.3, 0, 0.2, 1), reduceMotion: ReduceMotion.System };
@@ -37,8 +38,9 @@ export function ChordFlight({ flight, onLanded }: Props) {
 
   useEffect(() => {
     if (!flight) return;
+    const id = flight.id;
     t.set(0);
-    t.set(withTiming(1, FLY, (finished) => (finished ? scheduleOnRN(onLanded) : undefined)));
+    t.set(withTiming(1, FLY, () => scheduleOnRN(onLanded, id)));
     // One flight per id; `onLanded` is stable enough for the flight it was given.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flight?.id]);
@@ -48,7 +50,8 @@ export function ChordFlight({ flight, onLanded }: Props) {
   const style = useAnimatedStyle(() => {
     const p = flightPath(from, to, t.get());
     return {
-      opacity: p.opacity,
+      // Hidden for the frame before its width is known, so it doesn't start half a token off.
+      opacity: width.get() > 0 ? p.opacity : 0,
       transform: [{ translateX: p.x - width.get() / 2 }, { translateY: p.y - TOKEN_HEIGHT / 2 }, { scale: p.scale }],
     };
   });

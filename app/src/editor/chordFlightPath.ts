@@ -30,3 +30,17 @@ export function flightPath(from: { x: number; y: number }, to: { x: number; y: n
     opacity: p < FADE_FROM ? 1 : (1 - p) / (1 - FADE_FROM),
   };
 }
+
+/** A pill starts 3 pt left of its letter (`ChordLine`). */
+export const PILL_LEFT = 3;
+
+/**
+ * Where a chord placed on a letter lands: the middle of its pill, from the
+ * letter's box and the pill row's middle (both in window coordinates). The
+ * pill's width is estimated from the symbol (7 pt each side, about 8.5 pt a
+ * character at 13 pt bold); a pill pushed right by a neighbour lands a little
+ * off, and the token fades into it anyway.
+ */
+export function flightLanding(letter: { x: number }, pillY: number, symbol: string): { x: number; y: number } {
+  return { x: letter.x - PILL_LEFT + (14 + Array.from(symbol).length * 8.5) / 2, y: pillY };
+}

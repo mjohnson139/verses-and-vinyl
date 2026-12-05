@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAND_SCALE, flightPath } from '../chordFlightPath';
+import { LAND_SCALE, PILL_LEFT, flightLanding, flightPath } from '../chordFlightPath';
 
 const from = { x: 100, y: 600 };
 const to = { x: 220, y: 300 };
@@ -34,5 +34,14 @@ describe('flightPath', () => {
     expect(flightPath(from, to, 0.8).opacity).toBe(1);
     expect(flightPath(from, to, 0.9).opacity).toBeGreaterThan(0);
     expect(flightPath(from, to, 0.9).opacity).toBeLessThan(1);
+  });
+});
+
+describe('flightLanding', () => {
+  it('lands on the middle of the pill over the letter, wider for a longer symbol', () => {
+    const g = flightLanding({ x: 100 }, 250, 'G');
+    expect(g.y).toBe(250);
+    expect(g.x).toBeCloseTo(100 - PILL_LEFT + (14 + 8.5) / 2);
+    expect(flightLanding({ x: 100 }, 250, 'Cadd9').x).toBeGreaterThan(g.x);
   });
 });

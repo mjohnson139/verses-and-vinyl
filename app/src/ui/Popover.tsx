@@ -35,8 +35,8 @@ const ARROW = POPOVER.arrow * Math.SQRT2;
  * outside it go to the page, so the parent decides what closes it. It grows
  * out of its arrow on a soft spring, glides when the anchor moves on the same
  * side, and fades as it shrinks when it closes. It stays mounted while it
- * closes, with the last anchor and the last content. Draw it last, over the
- * whole screen it belongs to.
+ * closes, with the last anchor; the parent keeps passing the last content for
+ * the exit. Draw it last, over the whole screen it belongs to.
  */
 export function Popover({ anchor, onClose, background, testID, accessibilityLabel, keyboardShouldPersistTaps, style, children }: Props) {
   const reduced = useReducedMotion();
@@ -47,15 +47,16 @@ export function Popover({ anchor, onClose, background, testID, accessibilityLabe
   const open = anchor !== null;
   const [shown, setShown] = useState(open);
   const [kept, setKept] = useState(anchor);
-  const [content, setContent] = useState(children);
   if (open && !shown) setShown(true);
   if (anchor && anchor !== kept) setKept(anchor);
-  if (open && content !== children) setContent(children);
   const [measured, setMeasured] = useState(false);
   const naturalHeight = useRef(0);
   const [placement, setPlacement] = useState<Placement | null>(null);
   // Closed again before it was ever placed: nothing to animate.
-  if (!open && shown && !placement) setShown(false);
+  if (!open && shown && !placement) {
+    setShown(false);
+    setMeasured(false);
+  }
 
   const progress = useSharedValue(0);
   const left = useSharedValue(0);
@@ -153,7 +154,7 @@ export function Popover({ anchor, onClose, background, testID, accessibilityLabe
           onLayout={(e) => boxHeight.set(e.nativeEvent.layout.height)}
         >
           <Animated.View style={[styles.arrow, side === 'below' ? styles.arrowTop : styles.arrowBottom, { backgroundColor: background }, arrowStyle]} />
-          <View style={[styles.box, { backgroundColor: background, maxHeight: placement?.maxHeight }, style]} testID={testID} accessibilityLabel={accessibilityLabel}>
+          <View style={[styles.box, { backgroundColor: background, maxHeight: placement?.maxHeight }, style]} testID={testID} accessibilityLabel={accessibilityLabel} accessibilityViewIsModal={open}>
             <ScrollView bounces={false} keyboardShouldPersistTaps={keyboardShouldPersistTaps} style={styles.scroll}>
               <View
                 onLayout={(e) => {
@@ -161,7 +162,7 @@ export function Popover({ anchor, onClose, background, testID, accessibilityLabe
                   if (!measured) setMeasured(true);
                 }}
               >
-                {content}
+                {children}
               </View>
             </ScrollView>
           </View>
