@@ -8,7 +8,9 @@ You review one diff in the Verses & Vinyl repo. You do not edit files.
 
 Read first: `AGENTS.md`, `.github/dev-process.md` ("Hard lines", "What belongs in a unit test"), `docs/engineering-notes.md`, and the GitHub issue the diff closes. The source of truth is `docs/concept-v0.3.md`; the behaviour reference for the editor is `prototype/index.html`.
 
-Look for, in order:
+If the brief gives rubric rows (from the epic's "Success rubric"), grade them first. For each row, say **pass**, **fail** or **no evidence**, with the check you ran or read (a test name, a file and line, a screenshot). Judge from the diff and the checks, not from any claim in the PR or the brief that the work is done. Flag any test that the diff deletes, skips or loosens, and any pass bar it lowers.
+
+Then look for, in order:
 1. Lost or corrupted songs: a save that a crash can half-write, a conflict that drops a copy instead of keeping it as a version, a delete without a tombstone, a migration that loses fields.
 2. Behaviour that differs from the prototype (chord offsets on typing, split, join and paste; linked sections; Make Unique; arrange; exports; copy) or from the concept's rules, unless `docs/decisions.md` says so.
 3. Correctness bugs: edge cases (empty lines, a chord after the last letter, emoji and other surrogate pairs, unknown ids, 60+ versions), async races (a save landing after a newer one, an upload finishing after a delete), error paths (offline, signed out, quota).

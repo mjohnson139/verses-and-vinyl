@@ -22,3 +22,10 @@ body:
     id: version
     attributes:
       label: Version or date
+  - type: textarea
+    id: check
+    attributes:
+      label: The check that will catch it
+      description: >-
+        The test that fails before the fix and passes after it, and the line for
+        docs/verification/checklist.md (trigger, check, this bug)
