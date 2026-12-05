@@ -3,6 +3,9 @@ import type { ID, Song } from '@verses-and-vinyl/domain';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, StyleSheet, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
+import { LayoutAnimationConfig } from 'react-native-reanimated';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { checkMessage, createUpdater } from './src/build/updater';
 import { realUpdatesPort } from './src/build/updatesPort';
@@ -278,20 +281,28 @@ export default function App() {
     [autosave],
   );
 
+  // The sheets' drag to close needs the gesture root; the editor follows the keyboard frame by frame through the keyboard provider.
   return (
-    <SafeAreaProvider>
-      <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
-        {open ? (
-          <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} />
-        ) : (
-          <View style={styles.root}>
-            <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} />
-            {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : shareNote ? <Toast text={shareNote} /> : null}
-          </View>
-        )}
-        <StatusBar style="dark" />
-      </SafeAreaView>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={styles.root}>
+      <KeyboardProvider>
+        <SafeAreaProvider>
+          <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
+            {open ? (
+              <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} />
+            ) : (
+              // Opening a song unmounts My Songs at once: a toast on it doesn't fade out over the song.
+              <LayoutAnimationConfig skipExiting>
+                <View style={styles.root}>
+                  <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} />
+                  {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : shareNote ? <Toast text={shareNote} /> : null}
+                </View>
+              </LayoutAnimationConfig>
+            )}
+            <StatusBar style="dark" />
+          </SafeAreaView>
+        </SafeAreaProvider>
+      </KeyboardProvider>
+    </GestureHandlerRootView>
   );
 }
 

@@ -1,11 +1,18 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
+import { duration, easing, spring } from './motion';
 import { color } from './theme';
+
+const { stiffness, damping, mass } = spring.pop;
+// Rises about 12 pt as it fades in; fades out when its parent unmounts it.
+const ENTERING = FadeInDown.withInitialValues({ opacity: 0, transform: [{ translateY: 12 }] }).springify().stiffness(stiffness).damping(damping).mass(mass);
+const EXITING = FadeOut.duration(duration.quick).easing(easing.exit);
 
 /** The dark pill at the bottom of the library, with an optional Undo (prototype `paintToast`). */
 /** `bottom` lifts it above something fixed at the bottom of the screen (the Chords edit sheet and hint). */
 export function Toast({ text, onUndo, bottom }: { text: string; onUndo?: () => void; bottom?: number }) {
   return (
-    <View style={[styles.wrap, bottom !== undefined && { bottom }]} pointerEvents="box-none">
+    <Animated.View style={[styles.wrap, bottom !== undefined && { bottom }]} pointerEvents="box-none" entering={ENTERING} exiting={EXITING}>
       <View style={styles.pill} testID="toast" accessibilityRole="alert">
         <Text style={styles.text}>{text}</Text>
         {onUndo ? (
@@ -14,7 +21,7 @@ export function Toast({ text, onUndo, bottom }: { text: string; onUndo?: () => v
           </Pressable>
         ) : null}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 

@@ -1,4 +1,7 @@
+import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown, FadeOutDown, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { duration, easing, spring } from '../ui/motion';
 import { COLUMN, color } from '../ui/theme';
 import { LetterContext } from './ChordPicker';
 import type { letterContext } from './chordMode';
@@ -14,18 +17,34 @@ interface Props {
   onClose: () => void;
 }
 
+const { stiffness, damping, mass } = spring.sheet;
+// Rises about 24 pt as it fades in; falls and fades out when the screen unmounts it.
+const ENTERING = FadeInDown.withInitialValues({ opacity: 0, transform: [{ translateY: 24 }] }).springify().stiffness(stiffness).damping(damping).mass(mass);
+const EXITING = FadeOutDown.duration(duration.quick).easing(easing.exit);
+
 /**
  * The dark sheet floating at the bottom while a chord is selected. No scrim,
  * so the other letters stay tappable (prototype `overlayHTML`, `.sheet.dark`).
  */
 export function ChordEditSheet({ symbol, context, canLeft, canRight, onNudge, onSwap, onDelete, onClose }: Props) {
+  // The big symbol pops when the chord changes while the sheet stays open (a swap, or another chord selected).
+  const pop = useSharedValue(1);
+  const shown = useRef(symbol);
+  useEffect(() => {
+    if (shown.current === symbol) return;
+    shown.current = symbol;
+    pop.set(0.86);
+    pop.set(withSpring(1, spring.pop));
+  }, [symbol, pop]);
+  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.get() }] }));
+
   return (
-    <View style={styles.wrap} pointerEvents="box-none">
+    <Animated.View style={styles.wrap} pointerEvents="box-none" entering={ENTERING} exiting={EXITING}>
       <View style={styles.sheet} accessibilityLabel="Edit chord" testID="chord-edit">
         <View style={styles.head}>
-          <View style={styles.big}>
+          <Animated.View style={[styles.big, popStyle]}>
             <Text style={styles.bigText}>{symbol}</Text>
-          </View>
+          </Animated.View>
           <View style={styles.sd}>
             <Text style={styles.sdText}>
               <LetterContext context={context} dark />
@@ -51,7 +70,7 @@ export function ChordEditSheet({ symbol, context, canLeft, canRight, onNudge, on
           </Pressable>
         </View>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
