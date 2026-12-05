@@ -305,89 +305,89 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
         </Fold>
       </View>
       <KeyboardGestureArea style={styles.gesture} interpolator="ios" offset={BAR_KEYBOARD_GAP + BAR_HEIGHT} textInputNativeID={LYRIC_NATIVE_ID}>
-      <KeyboardAwareScrollView
-        ref={doc}
-        style={styles.doc}
-        contentContainerStyle={[styles.column, styles.docInner, mode === 'chords' && styles.docChords]}
-        bottomOffset={CARET_CLEARANCE}
-        keyboardDismissMode="interactive"
-        keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => {
-          if (!scrollToEnd.current) return;
-          scrollToEnd.current = false;
-          doc.current?.scrollToEnd({ animated: true });
-        }}
-        onLayout={() => doc.current?.measure?.((_x, _y, _w, _h, _px, py) => (docTop.current = py))}
-      >
-        {song.arrangement.length === 0 ? (
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>{NO_SECTIONS}</Text>
-            <Text style={styles.emptyText} testID="no-sections">
-              {noSectionsHint(mode)}
-            </Text>
-          </View>
-        ) : null}
-        {song.arrangement.map((occ) => {
-          const section = song.sections[occ.sectionId];
-          if (!section) return null;
-          const [bg, ink] = TAG[section.kind];
-          const count = counts[section.id] ?? 1;
-          return (
-            <View key={occ.id} style={styles.sec}>
-              <View style={styles.sechd}>
-                <Text style={[styles.stag, { backgroundColor: bg, color: ink }]} testID="section-name">
-                  {section.name}
-                </Text>
-                {count > 1 ? <LinkedBadge count={count} expanded={info === occ.id} onPress={() => setInfo(info === occ.id ? null : occ.id)} /> : null}
-              </View>
-              {info === occ.id && count > 1 ? <LinkedInfo text={linkedInfo(section.kind, count)} onMakeUnique={() => makeUniqueAt(occ.id)} /> : null}
-              <View style={[styles.card, count > 1 && styles.linked]} testID="section-card">
-                {section.lines.map((line) => {
-                  const key = `${occ.id}:${line.id}`;
-                  const here = (p: { sectionId: string; lineId: string } | null) => p?.sectionId === section.id && p.lineId === line.id;
-                  if (mode === 'chords') {
-                    return (
-                      <ChordLine
-                        key={line.id}
-                        mode="chords"
-                        text={line.text}
-                        chords={line.chords}
-                        selectedChordId={here(selected) ? selected?.chordId : undefined}
-                        targetOffset={here(picker) ? picker?.offset : undefined}
-                        onTapOffset={(offset, pageY) => tapOffset(section.id, line.id, offset, pageY)}
-                        onTapChord={(chord, pageY) => tapOffset(section.id, line.id, chord.offset, pageY)}
-                      />
-                    );
-                  }
-                  return (
-                    <ChordLine key={line.id} mode="lyrics" text={line.text} chords={line.chords}>
-                      <LineField
-                        text={line.text}
-                        handleRef={(h) => (h ? handles.current.set(key, h) : handles.current.delete(key))}
-                        onChangeText={(text) => apply(typeText(latest.current, section.id, line.id, text), occ.id)}
-                        onEnter={(at) => apply(enter(latest.current, section.id, line.id, at), occ.id)}
-                        onFocus={focusLyric}
-                        onBackspace={(selection) => {
-                          const edited = backspace(latest.current, section.id, line.id, selection);
-                          if (!edited) return false;
-                          apply(edited, occ.id);
-                          return true;
-                        }}
-                      />
-                    </ChordLine>
-                  );
-                })}
-              </View>
+        <KeyboardAwareScrollView
+          ref={doc}
+          style={styles.doc}
+          contentContainerStyle={[styles.column, styles.docInner, mode === 'chords' && styles.docChords]}
+          bottomOffset={CARET_CLEARANCE}
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() => {
+            if (!scrollToEnd.current) return;
+            scrollToEnd.current = false;
+            doc.current?.scrollToEnd({ animated: true });
+          }}
+          onLayout={() => doc.current?.measure?.((_x, _y, _w, _h, _px, py) => (docTop.current = py))}
+        >
+          {song.arrangement.length === 0 ? (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>{NO_SECTIONS}</Text>
+              <Text style={styles.emptyText} testID="no-sections">
+                {noSectionsHint(mode)}
+              </Text>
             </View>
-          );
-        })}
-      </KeyboardAwareScrollView>
-      {mode === 'lyrics' ? (
-        <KeyboardStickyView style={[styles.barSlot, { paddingBottom: barPadBottom }]} offset={{ closed: 0, opened: barOpenedOffset(insets.bottom) }}>
-          <SectionBar onAdd={addFromBar} chorusLabel={chorusButtonLabel(song)} onHideKeyboard={keyboardShown ? Keyboard.dismiss : undefined} />
-          {toast ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={barPadBottom + BAR_HEIGHT + TOAST_GAP} /> : null}
-        </KeyboardStickyView>
-      ) : null}
+          ) : null}
+          {song.arrangement.map((occ) => {
+            const section = song.sections[occ.sectionId];
+            if (!section) return null;
+            const [bg, ink] = TAG[section.kind];
+            const count = counts[section.id] ?? 1;
+            return (
+              <View key={occ.id} style={styles.sec}>
+                <View style={styles.sechd}>
+                  <Text style={[styles.stag, { backgroundColor: bg, color: ink }]} testID="section-name">
+                    {section.name}
+                  </Text>
+                  {count > 1 ? <LinkedBadge count={count} expanded={info === occ.id} onPress={() => setInfo(info === occ.id ? null : occ.id)} /> : null}
+                </View>
+                {info === occ.id && count > 1 ? <LinkedInfo text={linkedInfo(section.kind, count)} onMakeUnique={() => makeUniqueAt(occ.id)} /> : null}
+                <View style={[styles.card, count > 1 && styles.linked]} testID="section-card">
+                  {section.lines.map((line) => {
+                    const key = `${occ.id}:${line.id}`;
+                    const here = (p: { sectionId: string; lineId: string } | null) => p?.sectionId === section.id && p.lineId === line.id;
+                    if (mode === 'chords') {
+                      return (
+                        <ChordLine
+                          key={line.id}
+                          mode="chords"
+                          text={line.text}
+                          chords={line.chords}
+                          selectedChordId={here(selected) ? selected?.chordId : undefined}
+                          targetOffset={here(picker) ? picker?.offset : undefined}
+                          onTapOffset={(offset, pageY) => tapOffset(section.id, line.id, offset, pageY)}
+                          onTapChord={(chord, pageY) => tapOffset(section.id, line.id, chord.offset, pageY)}
+                        />
+                      );
+                    }
+                    return (
+                      <ChordLine key={line.id} mode="lyrics" text={line.text} chords={line.chords}>
+                        <LineField
+                          text={line.text}
+                          handleRef={(h) => (h ? handles.current.set(key, h) : handles.current.delete(key))}
+                          onChangeText={(text) => apply(typeText(latest.current, section.id, line.id, text), occ.id)}
+                          onEnter={(at) => apply(enter(latest.current, section.id, line.id, at), occ.id)}
+                          onFocus={focusLyric}
+                          onBackspace={(selection) => {
+                            const edited = backspace(latest.current, section.id, line.id, selection);
+                            if (!edited) return false;
+                            apply(edited, occ.id);
+                            return true;
+                          }}
+                        />
+                      </ChordLine>
+                    );
+                  })}
+                </View>
+              </View>
+            );
+          })}
+        </KeyboardAwareScrollView>
+        {mode === 'lyrics' ? (
+          <KeyboardStickyView style={[styles.barSlot, { paddingBottom: barPadBottom }]} offset={{ closed: 0, opened: barOpenedOffset(insets.bottom) }}>
+            <SectionBar onAdd={addFromBar} chorusLabel={chorusButtonLabel(song)} onHideKeyboard={keyboardShown ? Keyboard.dismiss : undefined} />
+            {toast ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={barPadBottom + BAR_HEIGHT + TOAST_GAP} /> : null}
+          </KeyboardStickyView>
+        ) : null}
       </KeyboardGestureArea>
       {mode === 'chords' && !picker && !selected ? (
         <View style={[styles.hintWrap, { bottom: 14 + insets.bottom }]} pointerEvents="none">

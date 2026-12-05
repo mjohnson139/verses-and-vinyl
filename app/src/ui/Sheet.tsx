@@ -87,6 +87,8 @@ export function Sheet({ visible, onClose, progress, maxHeight = 0.9, avoidKeyboa
       const fadeTo = { ...timing.quick, reduceMotion: ReduceMotion.Never };
       fade.set(withTiming(visible ? 1 : 0, fadeTo, (finished) => (!visible && finished ? scheduleOnRN(hide) : undefined)));
     } else if (visible) {
+      // From just below the screen, not the window's height away, so the header fold and the song's scroll start with it.
+      if (y.get() > height) y.set(height);
       y.set(withSpring(0, spring.sheet));
     } else {
       const keyboardGap = avoidKeyboard ? Math.max(0, -keyboard.height.get()) : 0;
