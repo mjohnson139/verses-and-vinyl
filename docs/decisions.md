@@ -4,6 +4,13 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-05: Tablet layout: two panes in landscape, a wider column in portrait
+
+- **The owner chose two panes in landscape** (2026-12-05, #36). At a window width of 1000 pt or more, My Songs is on the left (320 pt) and the open song is on the right. From 700 pt to 999 pt, one pane with a 680 pt song column. Less than 700 pt, the phone layout.
+- The layout comes from the window width, not the device, so Split View and Slide Over get the correct layout.
+- In two panes, "‹ My Songs" is hidden in the editor. With no song open, the right pane says "Pick a song, or start a new one."
+- Plan: `docs/plans/2026-12-05-phone-and-tablet-layouts.md`.
+
 ### 2026-12-05: Arrange is an in-page sheet held to the song's column; its delete toast sits on top
 Decided by the session in #30, on the issue's defaults; the owner can overrule on the V&V Preview build.
 - **The delete toast's Undo works on Android.** While Arrange is open, the toast renders at the editor's root, after the sheet, pinned near the top on the scrim (the sheet is at most 80% high, so that band is always clear). Its Undo is inside its parent's bounds, so Android delivers the tap; the Lyrics-mode toast in the bar's slot sits outside its parent and couldn't take one. Once the sheet closes, toasts go back to their usual places. The prototype's editor toast also sits high on the screen (`.toast`, `top: 222px`).
