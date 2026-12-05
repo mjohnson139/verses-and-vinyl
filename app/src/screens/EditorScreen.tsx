@@ -112,17 +112,19 @@ export function EditorScreen({ initial, status, onChange, onBack, versions }: Pr
   const [saved, setSaved] = useState<Version[]>([]);
   const [compare, setCompare] = useState<{ version: Version; review: Review; summary: string } | null>(null);
   const refreshVersions = async () => setSaved(await versions.list());
-  const keepEdits = async (at: number) => {
-    if (!shouldCheckpoint(latest.current)) return;
-    const point = checkpoint(await versions.list(), latest.current, at);
+  const keepEdits = async (of: Song, at: number) => {
+    if (!shouldCheckpoint(of)) return;
+    const point = checkpoint(await versions.list(), of, at);
     if (point) await versions.save(point);
   };
+  // The song as stored, not with the editable empty lines the editor adds, so reopening adds no copy.
   useEffect(() => {
-    void keepEdits(now()).catch(() => undefined);
+    void keepEdits(initial, now()).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const leave = () => {
-    void keepEdits(now()).catch(() => undefined);
+    // Only when something changed while the song was open; otherwise the open checkpoint covers it.
+    if (latest.current.updatedAt !== initial.updatedAt) void keepEdits(latest.current, now()).catch(() => undefined);
     onBack(latest.current);
   };
   const [mode, setMode] = useState<ChordMode>('lyrics');
@@ -276,19 +278,27 @@ export function EditorScreen({ initial, status, onChange, onBack, versions }: Pr
     setHistoryOpen(false);
     setCompare({ version, review, summary: compareSummary(version, now()) });
   };
+  // One restore at a time: a second tap would replay a review built from the song before the first.
+  const restoring = useRef(false);
   const restore = async (kept: (index: number) => boolean) => {
-    if (!compare) return;
+    if (!compare || restoring.current) return;
+    restoring.current = true;
     try {
       const plan = restorePlan(await versions.list(), latest.current, compare.review, kept, compare.version, now());
       if ('song' in plan) {
+        // "Your edits" must be safe before the song changes; if it can't be saved, nothing changes.
         if (plan.before) await versions.save(plan.before);
         commit(plan.song);
-        await versions.save(plan.after);
+        setCompare(null);
+        // The restore itself is done; a missing "Restored from" note loses no words.
+        await versions.save(plan.after).catch(() => undefined);
       }
       setCompare(null);
       flash({ text: plan.message });
     } catch {
       flash({ text: "Couldn't restore that version" });
+    } finally {
+      restoring.current = false;
     }
   };
   const selectedView = selected ? findSelected(song, selected) : null;

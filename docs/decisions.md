@@ -4,6 +4,13 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-05: Saved versions: when they are kept, and how a restore works
+
+- **"Your edits" is kept on its own** when a song opens, when the songwriter leaves it after a change, and before a restore, unless the newest version already has the same words. The prototype kept it only before a restore; the issue's default added opening and leaving (#35), so a session's work can always be compared later. A blank song gets none.
+- **"Save version"** in the History sheet keeps the song now, with an optional name ("Saved version" when empty).
+- **Compare and restore** follow the prototype's review: each change (title, key, tempo, song order, a section's name, a line edited, added or removed) can be kept or skipped; Restore applies what is kept as one Undo step and notes it as `Restored from “<name>”`. Nothing kept changes nothing. The change-by-change playback animation is left out for now.
+- **The latest 60 versions** are kept, named or not, as in the prototype. If named versions get pushed out in real use, we keep named ones first.
+
 ### 2026-12-04: The section bar, linked copies and Make unique
 Decided by the session in #29, on the issue's defaults; the owner can overrule.
 - **A dark bar at the bottom in Lyrics mode** with + Verse, Chorus and + Bridge, as in the prototype. Chorus repeats the song's first chorus as a linked copy ("Chorus repeated. It stays linked."), or adds a chorus when there is none. There is no button for a second, separate chorus: Make unique makes one from a copy. Chords mode keeps its hint in the same place.
