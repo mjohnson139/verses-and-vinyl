@@ -907,3 +907,97 @@ test.describe('reduced motion', () => {
     await expect(page.getByTestId('chord-picker')).toHaveCount(0);
   });
 });
+
+// Arrange (#30): the "⋯" button on each section opens a sheet to move or delete parts.
+test.describe('arrange', () => {
+  const names = (page: Page) => page.getByTestId('section-name');
+  const rows = (page: Page) => page.getByTestId('arrange-row');
+  const toastWith = (page: Page, text: string) => page.getByTestId('toast').filter({ hasText: text });
+
+  /** Verse 1, Chorus ("Hold on"), the chorus again (linked), Bridge. */
+  async function songWithParts(page: Page) {
+    await page.getByTestId('new-song').click();
+    await expect(page.getByTestId('editor')).toBeVisible();
+    await page.getByTestId('lyric-line').first().fill('Verse line');
+    await page.getByTestId('add-chorus').click();
+    await page.getByTestId('lyric-line').nth(1).click();
+    await page.keyboard.type('Hold on');
+    await page.getByTestId('add-chorus').click();
+    await page.getByTestId('add-bridge').click();
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus', 'Chorus', 'Bridge']);
+  }
+
+  async function openFrom(page: Page, n: number) {
+    await page.getByTestId('section-more').nth(n).click();
+    await expect(page.getByTestId('arrange-sheet')).toBeVisible();
+  }
+
+  async function done(page: Page) {
+    await page.getByTestId('arrange-done').click();
+    await expect(page.getByTestId('arrange-sheet')).toHaveCount(0);
+  }
+
+  test('"⋯" opens Arrange with that part highlighted, and a part moves down', async ({ page }) => {
+    await songWithParts(page);
+    await expect(page.getByTestId('section-more').first()).toHaveAccessibleName('Move or delete Verse 1');
+    await openFrom(page, 3);
+    await expect(page.getByText('Arrange song')).toBeVisible();
+    await expect(page.getByText('Move parts up or down, or delete them. Undo brings anything back.')).toBeVisible();
+    await expect(rows(page)).toHaveCount(4);
+    await expect(rows(page).nth(3)).toHaveAttribute('aria-selected', 'true');
+    await expect(rows(page).nth(0)).toContainText('Verse line');
+    await expect(rows(page).nth(1)).toContainText('linked');
+    await expect(rows(page).nth(3)).toContainText('Empty');
+    await expect(page.getByTestId('arrange-up').first()).toBeDisabled();
+    await expect(page.getByTestId('arrange-down').last()).toBeDisabled();
+    // The section bar is out of the way while the sheet is open.
+    await expect(page.getByTestId('section-bar')).toHaveCount(0);
+
+    await page.getByTestId('arrange-up').nth(3).click();
+    await expect(rows(page).nth(2)).toHaveAttribute('aria-selected', 'true');
+    await expect(rows(page).nth(2)).toContainText('Bridge');
+    await done(page);
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus', 'Bridge', 'Chorus']);
+    await expect(page.getByTestId('section-bar')).toBeVisible();
+  });
+
+  test('deleting one linked copy leaves the other with its words, and Undo from the toast brings it back', async ({ page }) => {
+    await songWithParts(page);
+    await openFrom(page, 1);
+    await page.getByTestId('arrange-delete').nth(1).click();
+    await expect(toastWith(page, 'Removed one Chorus. The other copies stay.')).toBeVisible();
+    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+    await done(page);
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus', 'Bridge']);
+    await expect(page.getByTestId('linked')).toHaveCount(0);
+    await expect(page.getByTestId('lyric-line').nth(1)).toHaveValue('Hold on');
+
+    await toastWith(page, 'Removed one Chorus').getByTestId('toast-undo').click();
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus', 'Chorus', 'Bridge']);
+    await expect(page.getByTestId('lyric-line').nth(2)).toHaveValue('Hold on');
+  });
+
+  test('deleting the last copy says Deleted, and the header Undo brings it back', async ({ page }) => {
+    await songWithParts(page);
+    await openFrom(page, 3);
+    await page.getByTestId('arrange-delete').nth(3).click();
+    await expect(toastWith(page, 'Deleted Bridge')).toBeVisible();
+    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page).nth(2)).toHaveAttribute('aria-selected', 'true');
+    await done(page);
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus', 'Chorus']);
+
+    await page.getByTestId('undo').click();
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus', 'Chorus', 'Bridge']);
+  });
+
+  test('every part deleted shows the empty hint', async ({ page }) => {
+    await page.getByTestId('new-song').click();
+    await openFrom(page, 0);
+    await page.getByTestId('arrange-delete').click();
+    await expect(page.getByTestId('arrange-empty')).toHaveText('No sections left. Add one from the bar below the song.');
+    await done(page);
+    await expect(page.getByTestId('no-sections')).toBeVisible();
+  });
+});

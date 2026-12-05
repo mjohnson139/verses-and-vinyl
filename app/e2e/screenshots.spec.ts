@@ -312,3 +312,26 @@ for (const { name, width, height } of smoothSizes) {
     await page.screenshot({ path: `${dir}/edit-${name}.png` });
   });
 }
+
+// Arrange (#30): written to e2e/screenshots/ (test artefacts, not tracked).
+for (const { name, width, height } of sizes) {
+  test(`arrange screenshots at ${name} width`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.getByTestId('new-song').click();
+    await page.getByTestId('lyric-line').first().fill('Paper planets over the bay');
+    await page.getByTestId('add-chorus').click();
+    await page.getByTestId('lyric-line').nth(1).click();
+    await page.keyboard.type('Hold on, hold on');
+    await page.getByTestId('add-chorus').click();
+    await page.getByTestId('add-bridge').click();
+    await page.getByTestId('section-more').nth(1).click();
+    await expect(page.getByTestId('arrange-sheet')).toBeVisible();
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: `e2e/screenshots/arrange-${name}.png` });
+    await page.getByTestId('arrange-delete').nth(1).click();
+    await expect(page.getByTestId('toast').filter({ hasText: 'Removed one Chorus' })).toBeVisible();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `e2e/screenshots/arrange-delete-${name}.png` });
+  });
+}

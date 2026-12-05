@@ -4,6 +4,12 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-05: Arrange: where the toast and the sheet go
+Decided by the session in #30, on the issue's defaults; the owner can overrule.
+- **The delete toast sits at the editor's root, above the section bar,** as Chords mode's toast does, so its Undo is inside its parent's bounds on Android. Its Undo is the header's Undo (`step(undo)`). Other Lyrics toasts stay in the bar's slot.
+- **The Arrange sheet is drawn at the screen's root** (`Sheet` with `inline`) and held to the song's width on a tablet (`COLUMN`), as Key & tempo is. The section bar hides while it is open, as in the prototype.
+- **Haptics:** a medium tap on delete (`haptic.section`), a selection tick on move.
+
 ### 2026-12-05: The chord picker is a popover at the letter; softer motion; the chord flies to its letter
 Decided by the session in #79, on the issue's defaults; the owner judges the feel on the V&V Preview build and can overrule. Owner, 2026-12-05, after testing #57 on an iPhone: "my biggest complaint is just this bottom sheet for chords. When I tap, it's just really abrupt and it's big … a little floating window with an arrow from where you tapped"; "anytime we're animating the keyboard in or anything like that, it just needs to be a little slower"; "a game and how everything's kind of animated from one thing to the next we kind of want that feel".
 - **A popover, not a sheet** (`app/src/ui/Popover.tsx`, placement rules in `popoverLayout.ts`). It opens below the tapped letter if it fits, else above it, else on the side with more room (it then scrolls). Above the letter, the arrow points at the chord row, so it never covers the place where the chord lands. 380 pt wide at most, and never wider than the screen less 12 pt each side: almost full width on a phone, narrow on a tablet. It grows out of its arrow on a soft spring with a small overshoot (`spring.popover`), and shrinks back into it as it closes. This replaces the 55% sheet of the #57 entry above.

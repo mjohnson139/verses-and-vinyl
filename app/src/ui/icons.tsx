@@ -72,4 +72,56 @@ export function ChevronDownIcon({ color }: IconProps) {
   );
 }
 
+/** Three dots in a row: the "⋯" button (prototype `I.dots`, 24-unit box, dots at x 5, 12, 19). */
+export function DotsIcon({ color }: IconProps) {
+  const size = 20;
+  const u = size / 24;
+  const dot = 3.6 * u;
+  return (
+    <View style={{ width: size, height: size }}>
+      {[5, 12, 19].map((x) => (
+        <View key={x} style={{ position: 'absolute', left: x * u - dot / 2, top: 12 * u - dot / 2, width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color }} />
+      ))}
+    </View>
+  );
+}
+
+/** A chevron: the square's two sides drawn, turned 45° (prototype `I.up` "M18 15l-6-6-6 6", `I.down` "M6 9l6 6 6-6"). */
+function Chevron({ color, up }: IconProps & { up: boolean }) {
+  const size = 22;
+  const u = size / 24;
+  const stroke = 2.6 * u;
+  const side = 6 * Math.SQRT2 * u;
+  // The square's centre sits 6 units from the tip: below it for ^, above it for v.
+  const centre = up ? 15 * u : 9 * u;
+  const sides = up ? { borderLeftWidth: stroke, borderTopWidth: stroke } : { borderRightWidth: stroke, borderBottomWidth: stroke };
+  return (
+    <View style={{ width: size, height: size }}>
+      <View style={{ position: 'absolute', left: 12 * u - side / 2, top: centre - side / 2, width: side, height: side, borderColor: color, transform: [{ rotate: '45deg' }], ...sides }} />
+    </View>
+  );
+}
+
+export function UpIcon({ color }: IconProps) {
+  return <Chevron color={color} up />;
+}
+
+export function DownIcon({ color }: IconProps) {
+  return <Chevron color={color} up={false} />;
+}
+
+/** A bin: lid, handle and a body that narrows to the bottom (prototype `I.trash`). */
+export function TrashIcon({ color }: IconProps) {
+  const size = 20;
+  const u = size / 24;
+  const stroke = 2.4 * u;
+  return (
+    <View style={{ width: size, height: size }}>
+      <View style={{ position: 'absolute', left: 3 * u, top: 6 * u - stroke / 2, width: 18 * u, height: stroke, borderRadius: stroke / 2, backgroundColor: color }} />
+      <View style={{ position: 'absolute', left: 8 * u, top: 3 * u, width: 8 * u, height: 3 * u, borderTopWidth: stroke, borderLeftWidth: stroke, borderRightWidth: stroke, borderColor: color }} />
+      <View style={{ position: 'absolute', left: 5.5 * u, top: 6 * u, width: 13 * u, height: 14 * u, borderLeftWidth: stroke, borderRightWidth: stroke, borderBottomWidth: stroke, borderBottomLeftRadius: 2 * u, borderBottomRightRadius: 2 * u, borderColor: color }} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({ fill: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 } });

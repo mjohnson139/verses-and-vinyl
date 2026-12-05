@@ -1,16 +1,18 @@
 import { touch } from '@verses-and-vinyl/domain';
-import type { SectionKind, Song } from '@verses-and-vinyl/domain';
+import type { Song } from '@verses-and-vinyl/domain';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { TextStyle } from 'react-native';
+import type { LayoutChangeEvent, TextStyle } from 'react-native';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { KeyboardAwareScrollView, KeyboardGestureArea, KeyboardStickyView, useKeyboardHandler, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import type { KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
+import { arrangeRows, deleteInArrange, moveInArrange } from '../editor/arrange';
 import { ChordEditSheet } from '../editor/ChordEditSheet';
 import { ChordLine } from '../editor/ChordLine';
 import type { ChordMode } from '../editor/ChordLine';
 import { ChordFlight } from '../editor/ChordFlight';
 import type { Flight } from '../editor/ChordFlight';
 import { flightLanding } from '../editor/chordFlightPath';
+import { ArrangeSheet, KIND_COLORS } from '../editor/ArrangeSheet';
 import { ChordPicker } from '../editor/ChordPicker';
 import type { Point } from '../editor/ChordPicker';
 import { HistoryButtons } from '../editor/HistoryButtons';
@@ -38,6 +40,7 @@ import { Toast } from '../ui/Toast';
 import { Fold } from '../ui/Fold';
 import { haptic } from '../ui/haptics';
 import { duration, easing, spring, timing } from '../ui/motion';
+import { DotsIcon } from '../ui/icons';
 import { Reveal } from '../ui/Reveal';
 import { useKeyboardShown } from '../ui/useKeyboardShown';
 import type { Rect } from '../ui/popoverLayout';
@@ -65,27 +68,23 @@ const TOAST_UNDO_MS = 4500;
 /** Where the toast sits so it clears the edit sheet, or the hint bar. */
 const TOAST_ABOVE_SHEET = 168;
 const TOAST_ABOVE_HINT = 84;
+/** The song's top padding (`docInner`): a part's place in the page is its place in the song plus this. */
+const DOC_PAD_TOP = 18;
 /** The gap between the section bar and the toast above it. */
 const TOAST_GAP = 10;
 
-interface ChordToast {
+interface ToastState {
   text: string;
+  /** A removed chord: Undo puts it back (#34). */
   removed?: RemovedChord;
+  /** A deleted part: Undo is the header's Undo (prototype `tundo`). */
+  history?: boolean;
 }
 
 const SAVE_TEXT: Record<SaveStatus, string> = {
   saving: 'Saving…',
   saved: 'Saved on this device',
   error: "Couldn't save. Will retry",
-};
-
-const TAG: Record<SectionKind, [string, string]> = {
-  verse: [color.verseBg, color.verseInk],
-  chorus: [color.chorusBg, color.chorusInk],
-  bridge: [color.bridgeBg, color.bridgeInk],
-  intro: [color.otherBg, color.ink],
-  outro: [color.otherBg, color.ink],
-  custom: [color.otherBg, color.ink],
 };
 
 /**
@@ -171,13 +170,13 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     });
   const focusTitle = () => lyricFocus.set(withTiming(0, timing.base));
   const [selected, setSelected] = useState<SelectedChord | null>(null);
-  const [toast, setToast] = useState<ChordToast | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
-  const flash = (next: ChordToast) => {
+  const flash = (next: ToastState) => {
     clearTimeout(toastTimer.current);
     setToast(next);
-    toastTimer.current = setTimeout(() => setToast(null), next.removed ? TOAST_UNDO_MS : TOAST_MS);
+    toastTimer.current = setTimeout(() => setToast(null), next.removed || next.history ? TOAST_UNDO_MS : TOAST_MS);
   };
   const hideToast = () => {
     clearTimeout(toastTimer.current);
@@ -284,6 +283,38 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     if (result && commit(result.song)) haptic.land();
     hideToast();
   };
+  const toastUndo = toast?.removed ? undoRemove : toast?.history ? () => step(undo) : undefined;
+  // Arrange (prototype `openArrange`, `moveOcc`, `deleteOcc`). Every move and delete is one Undo step.
+  const [arrangeOpen, setArrangeOpen] = useState(false);
+  const [arrangeFocus, setArrangeFocus] = useState<string | null>(null);
+  const openArrange = (occId: string) => {
+    Keyboard.dismiss();
+    setPicker(null);
+    setSelected(null);
+    setInfo(null);
+    setArrangeFocus(occId);
+    setArrangeOpen(true);
+  };
+  const moveInSheet = (occId: string, delta: -1 | 1) => {
+    const r = moveInArrange(latest.current, occId, delta);
+    if (commit(r.song)) haptic.tick();
+    setArrangeFocus(r.focus);
+  };
+  const deleteInSheet = (occId: string) => {
+    const r = deleteInArrange(latest.current, occId);
+    if (!r) return;
+    commit(r.song);
+    haptic.section();
+    setArrangeFocus(r.focus);
+    if (r.message) flash({ text: r.message, history: true });
+  };
+  // Where each part sits in the song, to scroll the highlighted one into view when Arrange closes.
+  const sectionTops = useRef(new Map<string, number>());
+  const closeArrange = useCallback(() => {
+    setArrangeOpen(false);
+    const top = arrangeFocus ? sectionTops.current.get(arrangeFocus) : undefined;
+    if (top !== undefined) doc.current?.scrollTo({ y: Math.max(0, top + DOC_PAD_TOP), animated: !reducedMotion });
+  }, [arrangeFocus, doc, reducedMotion]);
   const addFromBar = (action: BarAction) => {
     const r = fromBar(latest.current, action);
     if (commit(r.song)) haptic.section();
@@ -402,10 +433,16 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
               {song.arrangement.map((occ) => {
                 const section = song.sections[occ.sectionId];
                 if (!section) return null;
-                const [bg, ink] = TAG[section.kind];
+                const [bg, ink] = KIND_COLORS[section.kind];
                 const count = counts[section.id] ?? 1;
                 return (
-                  <Animated.View key={occ.id} style={styles.sec} entering={knownOcc.includes(occ.id) ? undefined : SECTION_IN} exiting={SECTION_OUT}>
+                  <Animated.View
+                    key={occ.id}
+                    style={styles.sec}
+                    entering={knownOcc.includes(occ.id) ? undefined : SECTION_IN}
+                    exiting={SECTION_OUT}
+                    onLayout={(e: LayoutChangeEvent) => sectionTops.current.set(occ.id, e.nativeEvent.layout.y)}
+                  >
                     <View style={styles.sechd}>
                       <Text style={[styles.stag, { backgroundColor: bg, color: ink }]} testID="section-name">
                         {section.name}
@@ -415,6 +452,16 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
                           closePicker();
                           setInfo(info === occ.id ? null : occ.id);
                         }} /> : null}
+                      <View style={styles.grow} />
+                      <Pressable
+                        style={({ pressed }) => [styles.more36, pressed && styles.pressedMore]}
+                        onPress={() => openArrange(occ.id)}
+                        testID="section-more"
+                        accessibilityRole="button"
+                        accessibilityLabel={`Move or delete ${section.name}`}
+                      >
+                        <DotsIcon color={color.muted} />
+                      </Pressable>
                     </View>
                     <Reveal open={info === occ.id && count > 1}>
                       <LinkedInfo text={linkedInfo(section.kind, count)} onMakeUnique={() => makeUniqueAt(occ.id)} />
@@ -463,10 +510,10 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
               })}
             </View>
           </KeyboardAwareScrollView>
-          {mode === 'lyrics' ? (
+          {mode === 'lyrics' && !arrangeOpen ? (
             <KeyboardStickyView style={[styles.barSlot, { paddingBottom: barPadBottom }]} offset={{ closed: 0, opened: barOpenedOffset(insets.bottom) }}>
               <SectionBar onAdd={addFromBar} chorusLabel={chorusButtonLabel(song)} onHideKeyboard={keyboardShown ? Keyboard.dismiss : undefined} />
-              {toast ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={barPadBottom + BAR_HEIGHT + TOAST_GAP} /> : null}
+              {toast && !toast.history ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={barPadBottom + BAR_HEIGHT + TOAST_GAP} /> : null}
             </KeyboardStickyView>
           ) : null}
         </KeyboardGestureArea>
@@ -499,7 +546,15 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
           onClose={closePicker}
         />
         <ChordFlight flight={flight} onLanded={landed} />
-        {toast && mode === 'chords' ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={selectedView ? TOAST_ABOVE_SHEET : !picker ? TOAST_ABOVE_HINT + insets.bottom : undefined} /> : null}
+        <ArrangeSheet visible={arrangeOpen} rows={arrangeRows(song)} focus={arrangeFocus} onMove={moveInSheet} onDelete={deleteInSheet} onClose={closeArrange} />
+        {/* A delete toast has an Undo, so it sits here, inside the page's bounds (the bar's slot is a sticky view: on Android its touches outside it are lost). */}
+        {toast && (mode === 'chords' || toast.history) ? (
+          <Toast
+            text={toast.text}
+            onUndo={toastUndo}
+            bottom={mode === 'lyrics' ? barPadBottom + BAR_HEIGHT + TOAST_GAP : selectedView ? TOAST_ABOVE_SHEET : !picker ? TOAST_ABOVE_HINT + insets.bottom : undefined}
+          />
+        ) : null}
       </View>
     </LayoutAnimationConfig>
   );
@@ -530,10 +585,12 @@ const styles = StyleSheet.create({
   hintText: { flex: 1, fontSize: 14, lineHeight: 19, color: '#fff' },
   gesture: { flex: 1 },
   doc: { flex: 1 },
-  docInner: { paddingTop: 18, paddingHorizontal: 16, paddingBottom: 160 },
+  docInner: { paddingTop: DOC_PAD_TOP, paddingHorizontal: 16, paddingBottom: 160 },
   /** Room under the last line so a chord near the end can scroll up above the edit sheet (with docInner's 160). */
   docChords: { paddingBottom: 400 },
   sec: { marginBottom: 24 },
+  more36: { width: 44, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  pressedMore: { backgroundColor: color.pressed },
   sechd: { flexDirection: 'row', gap: 8, marginBottom: 8, marginLeft: 2, minHeight: 36, alignItems: 'center' },
   stag: { fontSize: 14, fontWeight: '800', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, overflow: 'hidden', transform: [{ rotate: '-2deg' }] },
   linked: { borderStyle: 'dashed', borderColor: color.linked },
