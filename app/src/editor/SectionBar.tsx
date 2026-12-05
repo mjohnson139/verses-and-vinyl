@@ -1,20 +1,37 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { PlusIcon, RepeatIcon } from '../ui/icons';
+import { ChevronDownIcon, PlusIcon, RepeatIcon } from '../ui/icons';
 import { COLUMN, color } from '../ui/theme';
 import type { BarAction } from './sections';
 
 interface Props {
   onAdd: (action: BarAction) => void;
   chorusLabel: string;
+  /** Given while the keyboard is up: a key at the end of the bar puts it away. */
+  onHideKeyboard?: () => void;
 }
 
-/** The dark bar of Lyrics mode (prototype `barHTML`, `.bar`, `.bb`): add a verse, repeat the chorus, add a bridge. */
-export function SectionBar({ onAdd, chorusLabel }: Props) {
+/**
+ * The dark bar of Lyrics mode (prototype `barHTML`, `.bar`, `.bb`): add a
+ * verse, repeat the chorus, add a bridge. While the keyboard is up it also has
+ * a key that puts it away, under the thumb, just above the keyboard.
+ */
+export function SectionBar({ onAdd, chorusLabel, onHideKeyboard }: Props) {
   return (
     <View style={styles.bar} testID="section-bar">
       <BarButton action="verse" label="Add verse" text="Verse" bg={color.verseBg} ink={color.verseInk} onAdd={onAdd} />
       <BarButton action="chorus" label={chorusLabel} text="Chorus" bg={color.chorusBg} ink={color.chorusInk} onAdd={onAdd} grow={1.35} repeat />
       <BarButton action="bridge" label="Add bridge" text="Bridge" bg={color.bridgeBg} ink={color.bridgeInk} onAdd={onAdd} />
+      {onHideKeyboard ? (
+        <Pressable
+          style={({ pressed }) => [styles.hide, pressed && styles.pressed]}
+          onPress={onHideKeyboard}
+          testID="hide-keyboard"
+          accessibilityRole="button"
+          accessibilityLabel="Hide keyboard"
+        >
+          <ChevronDownIcon color={color.darkText} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -40,7 +57,9 @@ function BarButton({ action, label, text, bg, ink, onAdd, grow = 1, repeat }: Bu
       accessibilityLabel={label}
     >
       {repeat ? <RepeatIcon color={ink} /> : <PlusIcon color={ink} />}
-      <Text style={[styles.text, { color: ink }]}>{text}</Text>
+      <Text style={[styles.text, { color: ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+        {text}
+      </Text>
     </Pressable>
   );
 }
@@ -62,6 +81,7 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   button: { height: 46, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  hide: { width: 46, height: 46, borderRadius: 16, backgroundColor: color.darkButton, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.7 },
   text: { fontSize: 15, fontWeight: '800' },
 });

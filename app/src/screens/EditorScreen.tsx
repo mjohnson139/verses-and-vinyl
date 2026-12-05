@@ -357,7 +357,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
       </ScrollView>
       {mode === 'lyrics' ? (
         <View style={[styles.barSlot, { paddingBottom: barPadBottom }]}>
-          <SectionBar onAdd={addFromBar} chorusLabel={chorusButtonLabel(song)} />
+          <SectionBar onAdd={addFromBar} chorusLabel={chorusButtonLabel(song)} onHideKeyboard={keyboardShown ? Keyboard.dismiss : undefined} />
           {toast ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={barPadBottom + BAR_HEIGHT + TOAST_GAP} /> : null}
         </View>
       ) : null}

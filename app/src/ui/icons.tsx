@@ -57,4 +57,19 @@ export function LinkIcon({ color }: IconProps) {
   );
 }
 
+/** A chevron pointing down, for "Hide keyboard": a square turned 45° with two sides drawn, from (4, 8) down to (12, 16) and up to (20, 8). */
+export function ChevronDownIcon({ color }: IconProps) {
+  const size = 20;
+  const u = size / 24;
+  const stroke = 3 * u;
+  const side = 8 * Math.SQRT2 * u;
+  return (
+    <View style={{ width: size, height: size }}>
+      <View
+        style={{ position: 'absolute', left: 12 * u - side / 2, top: 8 * u - side / 2, width: side, height: side, borderRightWidth: stroke, borderBottomWidth: stroke, borderColor: color, transform: [{ rotate: '45deg' }] }}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({ fill: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 } });
