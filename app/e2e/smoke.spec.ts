@@ -182,6 +182,26 @@ test('key and tempo show under the title and survive a reload', async ({ page })
   await expect(page.getByTestId('details-open')).toBeVisible();
 });
 
+test('Key & tempo closes from its backdrop and keeps a typed tempo', async ({ page }) => {
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('lyric-line').first().fill('First line');
+  await page.getByTestId('details-open').click();
+  await expect(page.getByTestId('details-sheet')).toBeVisible();
+  await page.getByTestId('bpm-input').fill('120');
+  // The sheet covers the middle of the backdrop, so tap its top strip.
+  await page.getByTestId('details-backdrop').click({ position: { x: 100, y: 20 } });
+  await expect(page.getByTestId('details-sheet')).toHaveCount(0);
+  await expect(page.getByTestId('bpm-tag')).toHaveText('120 bpm');
+});
+
+test('Key & tempo closes from Done', async ({ page }) => {
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('details-open').click();
+  await expect(page.getByTestId('details-sheet')).toBeVisible();
+  await page.getByTestId('details-done').click();
+  await expect(page.getByTestId('details-sheet')).toHaveCount(0);
+});
+
 test.describe('undo and redo', () => {
   const undo = (page: Page) => page.getByTestId('undo');
   const redo = (page: Page) => page.getByTestId('redo');
@@ -398,6 +418,36 @@ test.describe('sections', () => {
     await expect(linked(page)).toHaveText(['Linked ×2', 'Linked ×2']);
   });
 
+  test('the Linked banner opens and closes from the same tap', async ({ page }) => {
+    await newSong(page);
+    await add(page, 'chorus');
+    await add(page, 'chorus');
+    await linked(page).first().click();
+    await expect(page.getByTestId('linked-info')).toHaveCount(1);
+    await linked(page).first().click();
+    await expect(page.getByTestId('linked-info')).toHaveCount(0);
+  });
+
+  test('the mode switch reports the selected tab', async ({ page }) => {
+    await newSong(page);
+    await expect(page.getByTestId('mode-lyrics')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('mode-chords')).toHaveAttribute('aria-selected', 'false');
+    await page.getByTestId('mode-chords').click();
+    await expect(page.getByTestId('mode-chords')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('mode-lyrics')).toHaveAttribute('aria-selected', 'false');
+    await page.getByTestId('mode-lyrics').click();
+    await expect(page.getByTestId('mode-lyrics')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('mode-chords')).toHaveAttribute('aria-selected', 'false');
+  });
+
+  test('there is no Hide keyboard key without a keyboard', async ({ page }) => {
+    await newSong(page);
+    await line(page, 0).click();
+    // The web export has no on-screen keyboard, so the key never shows here. That it
+    // appears with the keyboard, and hides it, is only checked on devices.
+    await expect(page.getByTestId('hide-keyboard')).toHaveCount(0);
+  });
+
   test('Chords mode shows the hint instead of the bar', async ({ page }) => {
     await newSong(page);
     await expect(page.getByTestId('section-bar')).toBeVisible();
@@ -485,6 +535,52 @@ test.describe('chords', () => {
     await expect(page.getByTestId('picker-place')).toHaveText('Place Dsus4');
     await page.getByTestId('picker-place').click();
     await expect(pills(page)).toHaveText('Dsus4');
+  });
+
+  test('the picker closes from its scrim, places nothing, and the header comes back', async ({ page }) => {
+    await newSong(page);
+    await chordsMode(page);
+    await tapLetter(page, 0);
+    await expect(page.getByTestId('chord-picker')).toBeVisible();
+    await expect(page.getByTestId('song-title')).toBeHidden();
+    // The sheet covers the middle of the scrim, so tap its top strip.
+    await page.getByLabel('Close chord picker').click({ position: { x: 100, y: 40 } });
+    await expect(page.getByTestId('chord-picker')).toHaveCount(0);
+    await expect(pills(page)).toHaveCount(0);
+    await expect(page.getByTestId('song-title')).toBeVisible();
+  });
+
+  test('the tapped letter stays above the picker', async ({ page }) => {
+    await newSong(page);
+    await chordsMode(page);
+    await tapLetter(page, 0);
+    const picker = page.getByTestId('chord-picker');
+    await expect(picker).toBeVisible();
+    // The sheet springs up and the song scrolls with it: wait for both to settle.
+    await expect
+      .poll(async () => {
+        const line = await page.getByTestId('chord-line').first().boundingBox();
+        const sheet = await picker.boundingBox();
+        return line && sheet ? sheet.y - (line.y + line.height) : -1;
+      })
+      .toBeGreaterThanOrEqual(0);
+  });
+
+  test('the picker is at most 55% of the screen, and Build your own scrolls into view', async ({ page }) => {
+    await newSong(page);
+    await chordsMode(page);
+    await tapLetter(page, 0);
+    const picker = page.getByTestId('chord-picker');
+    await expect(picker).toBeVisible();
+    const viewport = page.viewportSize()!;
+    await expect
+      .poll(async () => (await picker.boundingBox())?.height ?? Infinity)
+      .toBeLessThanOrEqual(viewport.height * 0.55 + 1);
+    await page.getByTestId('picker-root').filter({ hasText: /^A$/ }).click();
+    await expect(page.getByTestId('picker-place')).toHaveText('Place A');
+    await page.getByTestId('picker-place').scrollIntoViewIfNeeded();
+    await page.getByTestId('picker-place').click();
+    await expect(pills(page)).toHaveText('A');
   });
 
   test('nudge a chord along the line', async ({ page }) => {
@@ -709,4 +805,27 @@ test('a file that is not a song is skipped and said so', async ({ page }) => {
   await (await choosing).setFiles({ name: 'notes.json', mimeType: 'application/json', buffer: Buffer.from('{"hello": 1}') });
   await expect(page.getByTestId('toast')).toHaveText("Couldn't read 1 file");
   await expect(page.getByTestId('song-row')).toHaveCount(0);
+});
+
+test.describe('reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('the picker and the details sheet still open and close', async ({ page }) => {
+    await page.getByTestId('new-song').click();
+    await page.getByTestId('lyric-line').first().fill('Paper planets');
+
+    await page.getByTestId('details-open').click();
+    await expect(page.getByTestId('details-sheet')).toBeVisible();
+    await page.getByTestId('details-done').click();
+    await expect(page.getByTestId('details-sheet')).toHaveCount(0);
+
+    await page.getByTestId('mode-chords').click();
+    const line = page.getByTestId('chord-line').first();
+    await expect(line).toBeVisible();
+    await line.click({ position: { x: 4, y: 20 } });
+    await expect(page.getByTestId('chord-picker')).toBeVisible();
+    await page.getByLabel('Close chord picker').click({ position: { x: 100, y: 40 } });
+    await expect(page.getByTestId('chord-picker')).toHaveCount(0);
+    await expect(page.getByTestId('song-title')).toBeVisible();
+  });
 });
