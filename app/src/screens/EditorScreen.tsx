@@ -1,5 +1,5 @@
-import { touch } from '@verses-and-vinyl/domain';
-import type { SectionKind, Song } from '@verses-and-vinyl/domain';
+import { buildReview, checkpoint, makeVersion, touch } from '@verses-and-vinyl/domain';
+import type { Review, SectionKind, Song, Version } from '@verses-and-vinyl/domain';
 import type { ElementRef } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TextStyle } from 'react-native';
@@ -8,6 +8,11 @@ import { ChordEditSheet } from '../editor/ChordEditSheet';
 import { ChordLine } from '../editor/ChordLine';
 import type { ChordMode } from '../editor/ChordLine';
 import { ChordPicker } from '../editor/ChordPicker';
+import { CompareView } from '../editor/CompareView';
+import { HistoryButton } from '../editor/HistoryButton';
+import { HistorySheet } from '../editor/HistorySheet';
+import { TOAST, compareSummary, restorePlan, shouldCheckpoint } from '../editor/historySheet';
+import type { VersionsPort } from '../editor/historySheet';
 import { HistoryButtons } from '../editor/HistoryButtons';
 import { canRedo, canUndo, record, redo, startHistory, stepKey, undo } from '../editor/history';
 import type { History } from '../editor/history';
@@ -37,6 +42,8 @@ interface Props {
   /** Every committed change, already stamped with `touch`. */
   onChange: (song: Song) => void;
   onBack: (song: Song) => void;
+  /** The song's saved versions. */
+  versions: VersionsPort;
 }
 
 const now = () => Date.now();
@@ -76,7 +83,7 @@ const TAG: Record<SectionKind, [string, string]> = {
  * wrapping text field per lyric line. Enter, Backspace and paste are decided
  * by `editor/lineEdit`; this screen applies the result and moves focus.
  */
-export function EditorScreen({ initial, status, onChange, onBack }: Props) {
+export function EditorScreen({ initial, status, onChange, onBack, versions }: Props) {
   // Undo and Redo (editor/history): the stack lives while this song is open, as in the prototype.
   const [history, setHistory] = useState(() => startHistory(withEditableLines(initial)));
   const song = history.present;
@@ -99,6 +106,24 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     if (next === latest.current) return false;
     show(record(latestHistory.current, touch(next, now()), key));
     return true;
+  };
+  // Saved versions: "Your edits" is kept when the song opens, before a restore and on leaving (fire and forget).
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [saved, setSaved] = useState<Version[]>([]);
+  const [compare, setCompare] = useState<{ version: Version; review: Review; summary: string } | null>(null);
+  const refreshVersions = async () => setSaved(await versions.list());
+  const keepEdits = async (at: number) => {
+    if (!shouldCheckpoint(latest.current)) return;
+    const point = checkpoint(await versions.list(), latest.current, at);
+    if (point) await versions.save(point);
+  };
+  useEffect(() => {
+    void keepEdits(now()).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const leave = () => {
+    void keepEdits(now()).catch(() => undefined);
+    onBack(latest.current);
   };
   const [mode, setMode] = useState<ChordMode>('lyrics');
   // The occurrence whose "Linked ×N" banner is open (prototype `S.info`).
@@ -227,6 +252,45 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     const first = occ && song.sections[occ.sectionId]?.lines[0];
     if (occ && first) handles.current.get(`${occ.id}:${first.id}`)?.focusAt(0);
   };
+  const openHistory = () => {
+    Keyboard.dismiss();
+    setPicker(null);
+    setSelected(null);
+    setInfo(null);
+    hideToast();
+    setHistoryOpen(true);
+    void refreshVersions().catch(() => undefined);
+  };
+  const saveVersion = async (name: string) => {
+    try {
+      await versions.save(makeVersion(latest.current, name, 'you', now()));
+      await refreshVersions();
+      flash({ text: TOAST.saved });
+    } catch {
+      flash({ text: "Couldn't save that version" });
+    }
+  };
+  const openCompare = (version: Version) => {
+    const review = buildReview(latest.current, version.snapshot);
+    if (!review.changes.length) return flash({ text: TOAST.matches });
+    setHistoryOpen(false);
+    setCompare({ version, review, summary: compareSummary(version, now()) });
+  };
+  const restore = async (kept: (index: number) => boolean) => {
+    if (!compare) return;
+    try {
+      const plan = restorePlan(await versions.list(), latest.current, compare.review, kept, compare.version, now());
+      if ('song' in plan) {
+        if (plan.before) await versions.save(plan.before);
+        commit(plan.song);
+        await versions.save(plan.after);
+      }
+      setCompare(null);
+      flash({ text: plan.message });
+    } catch {
+      flash({ text: "Couldn't restore that version" });
+    }
+  };
   const selectedView = selected ? findSelected(song, selected) : null;
   const nudgeable = selectedView ? canNudge(selectedView.line, selectedView.chord) : { left: false, right: false };
   const pickerLine = picker ? song.sections[picker.sectionId]?.lines.find((l) => l.id === picker.lineId) : undefined;
@@ -241,7 +305,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
           {/* The arrow and "My Songs" are one button. */}
           <Pressable
             style={({ pressed }) => [styles.backRow, pressed && styles.pressed]}
-            onPress={() => onBack(song)}
+            onPress={leave}
             testID="back"
             accessibilityRole="button"
             accessibilityLabel="Back to My Songs"
@@ -252,6 +316,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
             <Text style={styles.crumb}>My Songs</Text>
           </Pressable>
           <View style={styles.grow} />
+          <HistoryButton onPress={openHistory} />
           <HistoryButtons canUndo={canUndo(history)} canRedo={canRedo(history)} onUndo={() => step(undo)} onRedo={() => step(redo)} />
         </View>
         {/* Folded, not unmounted: the title would autofocus again on a new song. */}
@@ -392,6 +457,8 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
           onClose={() => setPicker(null)}
         />
       ) : null}
+      {historyOpen ? <HistorySheet song={song} versions={saved} now={now()} onSave={(name) => void saveVersion(name)} onCompare={openCompare} onClose={() => setHistoryOpen(false)} /> : null}
+      {compare ? <CompareView review={compare.review} summary={compare.summary} onClose={() => setCompare(null)} onRestore={(kept) => void restore(kept)} /> : null}
       {toast && mode === 'chords' ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={selectedView ? TOAST_ABOVE_SHEET : !picker ? TOAST_ABOVE_HINT + insets.bottom : undefined} /> : null}
     </KeyboardAvoidingView>
   );

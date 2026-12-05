@@ -710,3 +710,76 @@ test('a file that is not a song is skipped and said so', async ({ page }) => {
   await expect(page.getByTestId('toast')).toHaveText("Couldn't read 1 file");
   await expect(page.getByTestId('song-row')).toHaveCount(0);
 });
+
+// Saved versions (#35): History sheet, Save version, compare and partial restore.
+async function newSongWithTwoLines(page: Page) {
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('song-title').fill('Morning Light');
+  await page.getByTestId('lyric-line').first().fill('First line\nSecond line');
+  await expectLines(page, ['First line', 'Second line']);
+}
+
+async function saveVersionNamed(page: Page, name: string) {
+  await page.getByTestId('history').click();
+  await page.getByTestId('version-name').fill(name);
+  await page.getByTestId('version-save').click();
+  await expect(page.getByTestId('toast')).toHaveText('Version saved');
+}
+
+test('save a version in History', async ({ page }) => {
+  await newSongWithTwoLines(page);
+  await page.getByTestId('history').click();
+  await expect(page.getByTestId('history-sheet')).toBeVisible();
+  await expect(page.getByText('No versions yet')).toBeVisible();
+  await page.getByTestId('version-name').fill('First draft');
+  await page.getByTestId('version-save').click();
+  await expect(page.getByTestId('toast')).toHaveText('Version saved');
+  const row = page.getByTestId('version-row');
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('First draft');
+  await expect(row).toContainText('matches now');
+  await expect(page.getByTestId('version-compare')).toHaveCount(0);
+});
+
+test('compare and restore a version, then undo', async ({ page }) => {
+  await newSongWithTwoLines(page);
+  await saveVersionNamed(page, 'First draft');
+  await page.getByLabel('Close history').click();
+  await expect(page.getByTestId('history-sheet')).toHaveCount(0);
+  await page.getByTestId('lyric-line').nth(1).fill('Changed line');
+
+  await page.getByTestId('history').click();
+  await page.getByTestId('version-compare').click();
+  await expect(page.getByTestId('compare')).toBeVisible();
+  await expect(page.getByTestId('change-toggle')).toHaveCount(1);
+  await expect(page.getByTestId('kept-count')).toHaveText('1 of 1 kept');
+  await page.getByTestId('compare-restore').click();
+  await expect(page.getByTestId('toast')).toHaveText('Version restored');
+  await expect(page.getByTestId('compare')).toHaveCount(0);
+  await expectLines(page, ['First line', 'Second line']);
+
+  await page.getByTestId('history').click();
+  const rows = page.getByTestId('version-row');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText('Restored from “First draft”');
+  await expect(rows.nth(1)).toContainText('Your edits');
+  await page.getByLabel('Close history').click();
+
+  // One Undo brings the edit back.
+  await page.getByTestId('undo').click();
+  await expectLines(page, ['First line', 'Changed line']);
+});
+
+test('skip all, then restore changes nothing', async ({ page }) => {
+  await newSongWithTwoLines(page);
+  await saveVersionNamed(page, 'First draft');
+  await page.getByLabel('Close history').click();
+  await page.getByTestId('lyric-line').nth(1).fill('Changed line');
+  await page.getByTestId('history').click();
+  await page.getByTestId('version-compare').click();
+  await page.getByTestId('skip-all').click();
+  await expect(page.getByTestId('kept-count')).toHaveText('0 of 1 kept');
+  await page.getByTestId('compare-restore').click();
+  await expect(page.getByTestId('toast')).toHaveText('Nothing kept, so nothing changed');
+  await expectLines(page, ['First line', 'Changed line']);
+});

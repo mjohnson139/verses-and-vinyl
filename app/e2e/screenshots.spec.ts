@@ -238,3 +238,25 @@ for (const { name, width, height } of chordSizes) {
     await page.screenshot({ path: `../docs/screenshots/29/unique-${name}.png` });
   });
 }
+
+// History and compare (#35).
+for (const { name, width, height } of sizes) {
+  test(`history screenshots at ${name} width`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.getByTestId('new-song').click();
+    await page.getByTestId('song-title').fill('Morning Light');
+    await page.getByTestId('lyric-line').first().fill('First line\nSecond line');
+    await page.getByTestId('history').click();
+    await page.getByTestId('version-name').fill('First draft');
+    await page.getByTestId('version-save').click();
+    await expect(page.getByTestId('version-row')).toHaveCount(1);
+    await page.screenshot({ path: `e2e/screenshots/history-${name}.png` });
+    await page.getByLabel('Close history').click();
+    await page.getByTestId('lyric-line').nth(1).fill('Changed line');
+    await page.getByTestId('history').click();
+    await page.getByTestId('version-compare').click();
+    await expect(page.getByTestId('compare')).toBeVisible();
+    await page.screenshot({ path: `e2e/screenshots/compare-${name}.png` });
+  });
+}
