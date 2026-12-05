@@ -19,6 +19,11 @@ for (const { name, width, height } of sizes) {
     await page.getByTestId('details-done').click();
     await expect(page.getByTestId('details-sheet')).toHaveCount(0);
     await page.screenshot({ path: `e2e/screenshots/editor-${name}.png`, fullPage: true });
+    await page.getByTestId('export').click();
+    await expect(page.getByTestId('export-sheet')).toBeVisible();
+    await page.screenshot({ path: `e2e/screenshots/export-${name}.png` });
+    await page.getByTestId('export-close').click();
+    await expect(page.getByTestId('export-sheet')).toHaveCount(0);
     await page.getByTestId('back').click();
     await expect(page.getByTestId('song-row')).toContainText('Morning Light');
     await page.screenshot({ path: `e2e/screenshots/library-${name}.png`, fullPage: true });
