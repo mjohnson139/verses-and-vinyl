@@ -2,8 +2,9 @@ import { KEYS, bpmTag, keyTag, setKey, typeBpm } from '@verses-and-vinyl/domain'
 import type { Song } from '@verses-and-vinyl/domain';
 import { useState } from 'react';
 import type { TextStyle } from 'react-native';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { COLUMN, color } from '../ui/theme';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Sheet, SheetScrollView } from '../ui/Sheet';
+import { color } from '../ui/theme';
 import { stepKey } from './history';
 
 interface Props {
@@ -71,68 +72,46 @@ export function SongDetails({ song, onChange }: Props) {
           </Pressable>
         ) : null}
       </View>
-      <Modal
-        visible={open}
-        transparent
-        // The web build is for tests only: no animation, so screenshots catch the sheet settled.
-        animationType={Platform.OS === 'web' ? 'none' : 'slide'}
-        onRequestClose={close}
-      >
-        <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <Pressable
-            style={styles.backdrop}
-            onPress={close}
-            accessibilityRole="button"
-            accessibilityLabel="Close details"
-            testID="details-backdrop"
+      <Sheet visible={open} onClose={close} avoidKeyboard closeLabel="Close details" scrimTestID="details-backdrop" scrimOpacity={0.45} style={styles.sheet}>
+        {/* Scrolls when a short phone, landscape or the keyboard leaves too little room. */}
+        <SheetScrollView contentContainerStyle={styles.sheetInner} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" testID="details-sheet">
+          <Text style={styles.heading} accessibilityRole="header">
+            Details
+          </Text>
+          <Text style={styles.label}>Tempo</Text>
+          <TextInput
+            testID="bpm-input"
+            style={styles.input}
+            value={draft}
+            onChangeText={(text) => {
+              setDraft(text);
+              onChange((latest) => typeBpm(latest, text), stepKey.tempo);
+            }}
+            onBlur={() => setDraft(stored)}
+            keyboardType="number-pad"
+            placeholder="bpm"
+            placeholderTextColor={color.faint}
+            maxLength={3}
+            accessibilityLabel="Tempo"
           />
-          {/* Scrolls when a short phone, landscape or the keyboard leaves too little room. */}
-          <ScrollView
-            style={styles.sheet}
-            contentContainerStyle={styles.sheetInner}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            accessibilityViewIsModal
-            testID="details-sheet"
-          >
-            <Text style={styles.heading} accessibilityRole="header">
-              Details
-            </Text>
-            <Text style={styles.label}>Tempo</Text>
-            <TextInput
-              testID="bpm-input"
-              style={styles.input}
-              value={draft}
-              onChangeText={(text) => {
-                setDraft(text);
-                onChange((latest) => typeBpm(latest, text), stepKey.tempo);
-              }}
-              onBlur={() => setDraft(stored)}
-              keyboardType="number-pad"
-              placeholder="bpm"
-              placeholderTextColor={color.faint}
-              maxLength={3}
-              accessibilityLabel="Tempo"
-            />
-            <Text style={styles.label}>Key</Text>
-            <View accessibilityRole="radiogroup" style={styles.groups}>
-              <View style={styles.chips}>
-                <Chip label="Not set" testID="key-option-none" checked={!song.key} onPress={() => onChange((s) => setKey(s, ''), stepKey.songKey)} />
-              </View>
-              {[MAJORS, MINORS].map((group) => (
-                <View key={group[0]} style={styles.chips}>
-                  {group.map((k) => (
-                    <Chip key={k} label={k} testID={`key-option-${k}`} checked={song.key === k} onPress={() => onChange((s) => setKey(s, k), stepKey.songKey)} />
-                  ))}
-                </View>
-              ))}
+          <Text style={styles.label}>Key</Text>
+          <View accessibilityRole="radiogroup" style={styles.groups}>
+            <View style={styles.chips}>
+              <Chip label="Not set" testID="key-option-none" checked={!song.key} onPress={() => onChange((s) => setKey(s, ''), stepKey.songKey)} />
             </View>
-            <Pressable testID="details-done" style={styles.done} onPress={close} accessibilityRole="button">
-              <Text style={styles.doneText}>Done</Text>
-            </Pressable>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </Modal>
+            {[MAJORS, MINORS].map((group) => (
+              <View key={group[0]} style={styles.chips}>
+                {group.map((k) => (
+                  <Chip key={k} label={k} testID={`key-option-${k}`} checked={song.key === k} onPress={() => onChange((s) => setKey(s, k), stepKey.songKey)} />
+                ))}
+              </View>
+            ))}
+          </View>
+          <Pressable testID="details-done" style={styles.done} onPress={close} accessibilityRole="button">
+            <Text style={styles.doneText}>Done</Text>
+          </Pressable>
+        </SheetScrollView>
+      </Sheet>
     </>
   );
 }
@@ -160,20 +139,13 @@ const styles = StyleSheet.create({
   tagText: { fontSize: 12, fontWeight: '700', color: TAG_INK },
   quiet: { backgroundColor: 'transparent', borderWidth: 2, borderColor: color.border, borderStyle: 'dashed', paddingHorizontal: 10 },
   quietText: { color: color.muted },
-  overlay: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(42, 20, 56, 0.45)' },
   sheet: {
-    width: '100%',
-    maxWidth: COLUMN,
-    alignSelf: 'center',
     backgroundColor: color.page,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderWidth: 2,
     borderBottomWidth: 0,
     borderColor: color.border,
-    flexGrow: 0,
-    maxHeight: '90%',
   },
   sheetInner: { padding: 18, paddingBottom: 28 },
   heading: { fontSize: 22, fontWeight: '800', color: color.ink, marginBottom: 12 },
