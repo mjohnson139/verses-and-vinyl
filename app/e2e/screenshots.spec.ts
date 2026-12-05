@@ -19,9 +19,10 @@ for (const { name, width, height } of sizes) {
     await page.getByTestId('details-done').click();
     await expect(page.getByTestId('details-sheet')).toHaveCount(0);
     await page.screenshot({ path: `e2e/screenshots/editor-${name}.png`, fullPage: true });
+    // Export (#31): written to docs/screenshots/31/ for the PR.
     await page.getByTestId('export').click();
     await expect(page.getByTestId('export-sheet')).toBeVisible();
-    await page.screenshot({ path: `e2e/screenshots/export-${name}.png` });
+    await page.screenshot({ path: `../docs/screenshots/31/export-${name}.png` });
     await page.getByTestId('export-close').click();
     await expect(page.getByTestId('export-sheet')).toHaveCount(0);
     await page.getByTestId('back').click();
