@@ -38,6 +38,11 @@ export const color = {
   remove: '#FF9CC0',
   sparkle: '#FF8DB7',
   bigShadow: '#8E0C40',
+  // The small grey-pink pill (prototype .tag): key and tempo, "linked" in Arrange.
+  tagInk: '#5E3B6E',
+  tagBg: '#F7E4ED',
+  // The highlighted row in Arrange (prototype .arow.hi).
+  rowHighlight: '#FFF5F9',
   // Linked sections (prototype .card.linked border, .linkbtn ring).
   linked: '#F0A3C1',
   linkedRing: '#F2B3CB',
