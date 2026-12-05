@@ -1,20 +1,33 @@
 import { keyChords } from '@verses-and-vinyl/domain';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { SharedValue } from 'react-native-reanimated';
+import { withTiming } from 'react-native-reanimated';
+import { timing } from '../ui/motion';
 import { COLUMN, color } from '../ui/theme';
 import { QUALITIES, ROOTS, letterContext, pickerChordsLabel } from './chordMode';
 
 type Context = ReturnType<typeof letterContext>;
 
-interface Props {
+/** What the picker is open for. */
+export interface PickerOpen {
+  /** Changes for each letter it opens on: the root and ending start empty again (prototype `tapChar`). */
+  key: string;
   /** "Swap chord" when swapping, else "Drop a chord". */
   swapping: boolean;
   context: Context;
+}
+
+interface Props {
+  /** Open for a letter, or null when closed. Closing plays out with the last letter's content. */
+  open: PickerOpen | null;
   /** "In this song" (`usedChords`). */
   used: readonly string[];
   songKey: string | undefined;
   onPlace: (symbol: string) => void;
   onClose: () => void;
+  /** Written on the UI thread as the sheet moves: 0 closed, 1 open. The screen folds its header and scrolls the song with it. */
+  progress?: SharedValue<number>;
 }
 
 /** "on <word with the letter marked>" or "at the end of the line" (prototype `ctxHTML`). */
@@ -34,13 +47,28 @@ export function LetterContext({ context, dark }: { context: Context; dark?: bool
 
 /**
  * The chord picker: a bottom sheet over a scrim. Pick from the chords already
- * in the song, the key's chords, or build a root plus an ending. Mounted
- * fresh each time it opens, so the root and ending start empty (prototype
- * `tapChar` resets `root` and `qual`).
+ * in the song, the key's chords, or build a root plus an ending. The root and
+ * ending start empty for each letter (prototype `tapChar` resets `root` and
+ * `qual`).
  */
-export function ChordPicker({ swapping, context, used, songKey, onPlace, onClose }: Props) {
+export function ChordPicker({ open, used, songKey, onPlace, onClose, progress }: Props) {
   const [root, setRoot] = useState<string | null>(null);
   const [quality, setQuality] = useState('');
+  // The last letter it was open for, so closing can play out with its content.
+  const [last, setLast] = useState<PickerOpen | null>(open);
+  if (open && open !== last) {
+    if (open.key !== last?.key) {
+      setRoot(null);
+      setQuality('');
+    }
+    setLast(open);
+  }
+  useEffect(() => {
+    progress?.set(withTiming(open ? 1 : 0, timing.base));
+  }, [open, progress]);
+  const shown = open ?? last;
+  if (!shown) return null;
+  const { swapping, context } = shown;
   const built = root ? root + quality : '';
   const chip = (symbol: string, hot?: boolean) => (
     <Pressable
@@ -63,7 +91,7 @@ export function ChordPicker({ swapping, context, used, songKey, onPlace, onClose
     </Pressable>
   );
   return (
-    <Modal visible transparent animationType={Platform.OS === 'web' ? 'none' : 'slide'} onRequestClose={onClose}>
+    <Modal visible={open !== null} transparent animationType={Platform.OS === 'web' ? 'none' : 'slide'} onRequestClose={onClose}>
       <View style={styles.overlay} accessibilityViewIsModal>
         <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close chord picker" />
         <ScrollView

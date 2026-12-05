@@ -21,6 +21,7 @@ import { canNudge, findSelected, letterContext, nudgeSelected, placeFromPicker, 
 import type { PickerState, RemovedChord, SelectedChord } from '../editor/chordMode';
 import type { SaveStatus } from '../library/autosave';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSharedValue } from 'react-native-reanimated';
 import { LinkedBadge } from '../editor/LinkedBadge';
 import { LinkedInfo } from '../editor/LinkedInfo';
 import { SectionBar } from '../editor/SectionBar';
@@ -114,6 +115,8 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     return () => sub.remove();
   }, []);
   const [picker, setPicker] = useState<PickerState | null>(null);
+  // The picker sheet's position, 0 closed to 1 open, on the UI thread.
+  const pickerProgress = useSharedValue(0);
   const folded = (typing && keyboardShown) || (mode === 'chords' && picker !== null);
   const [selected, setSelected] = useState<SelectedChord | null>(null);
   const [toast, setToast] = useState<ChordToast | null>(null);
@@ -381,17 +384,14 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
           onClose={() => setSelected(null)}
         />
       ) : null}
-      {picker && pickerLine ? (
-        <ChordPicker
-          key={`${picker.sectionId}:${picker.lineId}:${picker.offset}:${picker.replace ?? ''}`}
-          swapping={picker.replace !== undefined}
-          context={letterContext(pickerLine.text, picker.offset)}
-          used={usedChords(song)}
-          songKey={song.key}
-          onPlace={place}
-          onClose={() => setPicker(null)}
-        />
-      ) : null}
+      <ChordPicker
+        open={picker && pickerLine ? { key: `${picker.sectionId}:${picker.lineId}:${picker.offset}:${picker.replace ?? ''}`, swapping: picker.replace !== undefined, context: letterContext(pickerLine.text, picker.offset) } : null}
+        used={usedChords(song)}
+        songKey={song.key}
+        onPlace={place}
+        onClose={() => setPicker(null)}
+        progress={pickerProgress}
+      />
       {toast && mode === 'chords' ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={selectedView ? TOAST_ABOVE_SHEET : !picker ? TOAST_ABOVE_HINT + insets.bottom : undefined} /> : null}
     </KeyboardAvoidingView>
   );
