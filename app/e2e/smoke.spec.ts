@@ -617,6 +617,36 @@ test.describe('chords', () => {
     await expect(pills(page)).toHaveCount(1);
   });
 
+  test('the popover is whole when it moves from below one line to above a lower line', async ({ page }) => {
+    // Owner, 2026-12-05, iPhone: after a popover under an upper line, a tap on the last line showed only the
+    // popover's title strip. The old `top` stayed set when it moved above, so it was squeezed between two edges.
+    await newSong(page, 'One line at the top');
+    for (const words of ['Two', 'Three', 'Four', 'Five', 'Six by the bottom']) {
+      await page.keyboard.press('Enter');
+      await page.keyboard.type(words);
+    }
+    await chordsMode(page);
+    const lines = page.getByTestId('chord-line');
+    await expect(lines).toHaveCount(6);
+    const picker = page.getByTestId('chord-picker');
+    await lines.first().click({ position: { x: 6, y: 30 } });
+    await expect(picker).toBeVisible();
+    await page.waitForTimeout(800);
+    expect((await picker.boundingBox())!.y).toBeGreaterThan((await lines.first().boundingBox())!.y);
+    const last = lines.last();
+    await last.click({ position: { x: 6, y: 30 } });
+    await expect(picker).toContainText('Six');
+    await page.waitForTimeout(800);
+    const box = (await picker.boundingBox())!;
+    const line = (await last.boundingBox())!;
+    // Above the line, the whole first view, its chips on screen.
+    expect(box.y + box.height).toBeLessThanOrEqual(line.y + 1);
+    expect(box.height).toBeGreaterThan(200);
+    await expect(chip(page, 'G').first()).toBeInViewport({ ratio: 1 });
+    await chip(page, 'G').first().click();
+    await expect(pills(page)).toHaveCount(1);
+  });
+
   test('Build your own opens in the popover and places its chord', async ({ page }) => {
     await newSong(page);
     await chordsMode(page);

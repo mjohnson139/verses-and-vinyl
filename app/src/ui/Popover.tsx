@@ -123,7 +123,6 @@ export function Popover({ anchor, onClose, background, testID, accessibilityLabe
 
   const side = placement?.side ?? 'below';
   const width = placement?.width ?? Math.min(POPOVER.maxWidth, (frame?.width ?? window.width) - 2 * POPOVER.margin);
-  const frameHeight = frame?.height ?? window.height;
   const boxStyle = useAnimatedStyle(() => {
     const p = progress.get();
     // Grows out of the arrow's tip: scale about that point, not the middle.
@@ -134,7 +133,10 @@ export function Popover({ anchor, onClose, background, testID, accessibilityLabe
     return {
       opacity: Math.min(1, Math.max(0, p)),
       left: left.get(),
-      ...(side === 'below' ? { top: edge.get() } : { bottom: frameHeight - edge.get() }),
+      // Always `top`, never `bottom`: Reanimated leaves a style key it stops returning in place, so a popover that
+      // moved from below one letter to above another kept its old `top` too and was squeezed between the two.
+      // Above, its bottom edge sits on the arrow: its top is the edge less its height (measured, so it follows).
+      top: side === 'below' ? edge.get() : edge.get() - h,
       transform: [{ translateX: dx }, { translateY: dy }, { scale: s }],
     };
   });
