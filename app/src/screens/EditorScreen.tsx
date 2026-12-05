@@ -423,7 +423,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions }: Pr
       {mode === 'lyrics' ? (
         <View style={[styles.barSlot, { paddingBottom: barPadBottom }]}>
           <SectionBar onAdd={addFromBar} chorusLabel={chorusButtonLabel(song)} onHideKeyboard={keyboardShown ? Keyboard.dismiss : undefined} />
-          {toast ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={barPadBottom + BAR_HEIGHT + TOAST_GAP} /> : null}
+          {toast && !historyOpen ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={barPadBottom + BAR_HEIGHT + TOAST_GAP} /> : null}
         </View>
       ) : null}
       {mode === 'chords' && !picker && !selected ? (
@@ -457,9 +457,9 @@ export function EditorScreen({ initial, status, onChange, onBack, versions }: Pr
           onClose={() => setPicker(null)}
         />
       ) : null}
-      {historyOpen ? <HistorySheet song={song} versions={saved} now={now()} onSave={(name) => void saveVersion(name)} onCompare={openCompare} onClose={() => setHistoryOpen(false)} /> : null}
+      {historyOpen ? <HistorySheet song={song} versions={saved} now={now()} onSave={(name) => void saveVersion(name)} onCompare={openCompare} onClose={() => setHistoryOpen(false)} toast={toast?.text} /> : null}
       {compare ? <CompareView review={compare.review} summary={compare.summary} onClose={() => setCompare(null)} onRestore={(kept) => void restore(kept)} /> : null}
-      {toast && mode === 'chords' ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={selectedView ? TOAST_ABOVE_SHEET : !picker ? TOAST_ABOVE_HINT + insets.bottom : undefined} /> : null}
+      {toast && mode === 'chords' && !historyOpen ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={selectedView ? TOAST_ABOVE_SHEET : !picker ? TOAST_ABOVE_HINT + insets.bottom : undefined} /> : null}
     </KeyboardAvoidingView>
   );
 }

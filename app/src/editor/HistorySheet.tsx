@@ -2,6 +2,7 @@ import type { Song, Version } from '@verses-and-vinyl/domain';
 import { useState } from 'react';
 import type { TextStyle } from 'react-native';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Toast } from '../ui/Toast';
 import { COLUMN, color } from '../ui/theme';
 import { versionRow } from './historySheet';
 
@@ -12,10 +13,12 @@ interface Props {
   onSave: (name: string) => void;
   onCompare: (version: Version) => void;
   onClose: () => void;
+  /** The editor's toast, drawn inside the sheet's modal so it shows above the sheet. */
+  toast?: string;
 }
 
 /** The History sheet (prototype `historyHTML`): save a named version, and the versions newest first. */
-export function HistorySheet({ song, versions, now, onSave, onCompare, onClose }: Props) {
+export function HistorySheet({ song, versions, now, onSave, onCompare, onClose, toast }: Props) {
   const [name, setName] = useState('');
   const save = () => {
     onSave(name);
@@ -83,6 +86,7 @@ export function HistorySheet({ song, versions, now, onSave, onCompare, onClose }
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+      {toast ? <Toast text={toast} /> : null}
     </Modal>
   );
 }
@@ -116,6 +120,8 @@ const styles = StyleSheet.create({
   input: {
     ...noOutline,
     flex: 1,
+    // Without it the placeholder's width pushes the row wider than the sheet.
+    minWidth: 0,
     minHeight: 44,
     paddingHorizontal: 12,
     fontSize: 16,
