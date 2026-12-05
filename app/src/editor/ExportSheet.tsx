@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { displayTitle } from '@verses-and-vinyl/domain';
+import { chordSheetHtml, displayTitle } from '@verses-and-vinyl/domain';
 import type { Song } from '@verses-and-vinyl/domain';
 import { useEffect, useRef, useState } from 'react';
 import type { TextStyle } from 'react-native';
@@ -7,8 +7,9 @@ import { Modal, Platform, Pressable, Share, StyleSheet, Text, TextInput, View, u
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Toast } from '../ui/Toast';
 import { COLUMN, color } from '../ui/theme';
-import { COPY_FAILED, EMPTY_EXPORT, EXPORT_FORMATS, NOTHING_TO_COPY, SHARE_FAILED, copiedMessage, copyLabel, exportSubtitle, exportText, hasWords } from './exportSheet';
+import { COPY_FAILED, EMPTY_EXPORT, EXPORT_FORMATS, NOTHING_TO_COPY, PRINT_FAILED, SHARE_FAILED, copiedMessage, copyLabel, exportSubtitle, exportText, hasWords } from './exportSheet';
 import type { ExportFormat } from './exportSheet';
+import { printHtml } from './print';
 
 const TOAST_MS = 2400;
 const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
@@ -67,6 +68,15 @@ export function ExportSheet({ song, onClose }: { song: Song; onClose: () => void
     }
   };
 
+  const print = async () => {
+    if (!words) return flash(NOTHING_TO_COPY);
+    try {
+      await printHtml(chordSheetHtml(song));
+    } catch {
+      flash(PRINT_FAILED);
+    }
+  };
+
   return (
     <Modal visible transparent animationType={Platform.OS === 'web' ? 'none' : 'slide'} onRequestClose={onClose}>
       <View style={styles.overlay}>
@@ -119,6 +129,9 @@ export function ExportSheet({ song, onClose }: { song: Song; onClose: () => void
               <Text style={styles.copyText}>{copyLabel(format)}</Text>
             </Pressable>
           </View>
+          <Pressable style={[styles.action, styles.print, !words && styles.off]} onPress={print} disabled={!words} testID="export-print" accessibilityRole="button" accessibilityState={{ disabled: !words }}>
+            <Text style={styles.copyText}>Print chord sheet</Text>
+          </Pressable>
         </View>
         {toast ? <Toast text={toast} bottom={insets.bottom + 28} /> : null}
       </View>
@@ -180,5 +193,6 @@ const styles = StyleSheet.create({
   shareText: { fontSize: 16, fontWeight: '800', color: '#FFFFFF' },
   copy: { backgroundColor: color.card, borderWidth: 2, borderColor: color.border },
   copyText: { fontSize: 16, fontWeight: '800', color: color.ink },
+  print: { flex: 0, alignSelf: 'stretch', marginTop: 10, backgroundColor: color.card, borderWidth: 2, borderColor: color.border },
   off: { opacity: 0.4 },
 });

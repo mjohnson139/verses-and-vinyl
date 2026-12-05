@@ -743,3 +743,14 @@ test('copy puts the lyrics on the clipboard and says so', async ({ page, context
   await expect(page.getByTestId('toast')).toHaveText('Copied. Paste it into Compose');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('[Verse 1]\nFirst line\nSecond line');
 });
+
+test('print is enabled for a song with words and disabled for an empty one', async ({ page }) => {
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('export').click();
+  await expect(page.getByTestId('export-print')).toBeVisible();
+  await expect(page.getByTestId('export-print')).toBeDisabled();
+  await page.getByTestId('export-close').click();
+  await page.getByTestId('lyric-line').first().fill('First line');
+  await page.getByTestId('export').click();
+  await expect(page.getByTestId('export-print')).toBeEnabled();
+});
