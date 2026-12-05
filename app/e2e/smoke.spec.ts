@@ -675,8 +675,13 @@ test.describe('chords', () => {
     await newSong(page);
     await chordsMode(page);
     await tapLetter(page, 0);
-    await expect(page.getByTestId('picker-root')).toHaveCount(0);
+    // Both pages are always in the popover (#79); the roots page is hidden (aria-hidden) until Build your own.
+    // Wait for the picker first: a count of 0 straight after the tap passed only because the popover hadn't mounted.
+    await expect(page.getByTestId('chord-picker')).toBeVisible();
+    const sharp = page.getByRole('button', { name: 'C#', exact: true });
+    await expect(sharp).toHaveCount(0);
     await page.getByTestId('picker-build').click();
+    await expect(sharp).toBeVisible();
     await page.getByTestId('picker-root').filter({ hasText: /^D$/ }).click();
     await page.getByTestId('picker-quality').filter({ hasText: /^sus4$/ }).click();
     await expect(page.getByTestId('picker-place')).toHaveText('Place Dsus4');
