@@ -101,6 +101,7 @@ export function restorePlan(
   if (!review.changes.some((_, i) => kept(i))) return { message: TOAST.nothingKept };
   const before = checkpoint(versions, song, at, makeId);
   const next = applyChanges(song, review, kept, makeId);
-  const after = makeVersion(next, `Restored from “${version.msg}”`, 'you', at, makeId);
+  // One ms after "Your edits", so the restore note always lists above it (the store sorts by time, then by random id).
+  const after = makeVersion(next, `Restored from “${version.msg}”`, 'you', at + 1, makeId);
   return { before, song: next, after, message: TOAST.restored };
 }
