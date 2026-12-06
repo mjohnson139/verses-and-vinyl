@@ -46,11 +46,6 @@ export function copyLabel(format: ExportFormat): string {
   return `Copy ${NAME[format]}`;
 }
 
-/** On a phone or tablet the share sheet does the copying: it has Copy, and every app to paste into. */
-export function shareLabel(format: ExportFormat): string {
-  return `Share ${NAME[format]}`;
-}
-
 const COPIED: Record<ExportFormat, string> = {
   lyrics: 'Copied. Paste it into Compose',
   chordpro: 'ChordPro copied',

@@ -2,15 +2,18 @@ import { displayTitle } from '@verses-and-vinyl/domain';
 import type { Song } from '@verses-and-vinyl/domain';
 import { useEffect, useRef, useState } from 'react';
 import type { TextStyle } from 'react-native';
-import { Modal, Platform, Pressable, Share, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Modal, Platform, Pressable, Share, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CheckIcon, CopyIcon } from '../ui/icons';
 import { Toast } from '../ui/Toast';
 import { COLUMN, color } from '../ui/theme';
 import { copyText } from './clipboard';
-import { COPY_FAILED, EMPTY_EXPORT, EXPORT_FORMATS, NOTHING_TO_COPY, SHARE_FAILED, copiedMessage, copyLabel, exportSubtitle, exportText, hasWords, shareLabel } from './exportSheet';
+import { COPY_FAILED, EMPTY_EXPORT, EXPORT_FORMATS, NOTHING_TO_COPY, SHARE_FAILED, copiedMessage, copyLabel, exportSubtitle, exportText, hasWords } from './exportSheet';
 import type { ExportFormat } from './exportSheet';
 
 const TOAST_MS = 2400;
+/** How long Copy shows its tick. */
+const COPIED_MS = 1600;
 const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
 /** The header button that opens the export sheet: a tray with an arrow leaving it. */
@@ -37,7 +40,15 @@ export function ExportSheet({ song, onClose }: { song: Song; onClose: () => void
   const [format, setFormat] = useState<ExportFormat>('lyrics');
   const [toast, setToast] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      clearTimeout(copiedTimer.current);
+    },
+    [],
+  );
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
 
@@ -62,7 +73,11 @@ export function ExportSheet({ song, onClose }: { song: Song; onClose: () => void
     if (!copyText) return;
     try {
       await copyText(text);
-      flash(copiedMessage(format));
+      // The button says "Copied"; a toast would sit on top of Share. Screen readers still hear what was copied.
+      AccessibilityInfo.announceForAccessibility(copiedMessage(format));
+      setCopied(true);
+      clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), COPIED_MS);
     } catch {
       flash(COPY_FAILED);
     }
@@ -101,27 +116,38 @@ export function ExportSheet({ song, onClose }: { song: Song; onClose: () => void
               );
             })}
           </View>
-          <TextInput
-            testID="export-text"
-            style={[styles.preview, { height: Math.min(280, height * 0.36) }]}
-            value={text}
-            multiline
-            editable={false}
-            selectTextOnFocus
-            placeholder={EMPTY_EXPORT}
-            placeholderTextColor={color.faint}
-            accessibilityLabel="Exported text"
-          />
-          <View style={styles.actions}>
-            <Pressable style={[styles.action, styles.share, !words && styles.off]} onPress={share} disabled={!words} testID="export-share" accessibilityRole="button" accessibilityState={{ disabled: !words }}>
-              <Text style={styles.shareText}>{copyText ? 'Share' : shareLabel(format)}</Text>
-            </Pressable>
+          <View style={styles.box}>
+            <TextInput
+              testID="export-text"
+              style={[styles.preview, { height: Math.min(280, height * 0.36) }]}
+              value={text}
+              multiline
+              editable={false}
+              selectTextOnFocus
+              placeholder={EMPTY_EXPORT}
+              placeholderTextColor={color.faint}
+              accessibilityLabel="Exported text"
+            />
+            {/* Copy sits on the text's top right corner, as on a code block, and shows a tick for a moment after a copy. */}
             {copyText ? (
-              <Pressable style={[styles.action, styles.copy, !words && styles.off]} onPress={copy} disabled={!words} testID="export-copy" accessibilityRole="button" accessibilityState={{ disabled: !words }}>
-                <Text style={styles.copyText}>{copyLabel(format)}</Text>
+              <Pressable
+                style={({ pressed }) => [styles.copy, copied && styles.copyDone, pressed && styles.copyPressed, !words && styles.off]}
+                onPress={copy}
+                disabled={!words}
+                testID="export-copy"
+                accessibilityRole="button"
+                accessibilityLabel={copyLabel(format)}
+                accessibilityState={{ disabled: !words }}
+                hitSlop={8}
+              >
+                {copied ? <CheckIcon color="#FFFFFF" size={16} /> : <CopyIcon color={color.ink} size={16} />}
+                <Text style={[styles.copyText, copied && styles.copyTextDone]}>{copied ? 'Copied' : 'Copy'}</Text>
               </Pressable>
             ) : null}
           </View>
+          <Pressable style={[styles.share, !words && styles.off]} onPress={share} disabled={!words} testID="export-share" accessibilityRole="button" accessibilityState={{ disabled: !words }}>
+            <Text style={styles.shareText}>Share</Text>
+          </Pressable>
         </View>
         {toast ? <Toast text={toast} bottom={insets.bottom + 28} /> : null}
       </View>
@@ -167,6 +193,8 @@ const styles = StyleSheet.create({
   preview: {
     ...noOutline,
     padding: 12,
+    // Room for the Copy button on the top right corner, so it never covers the first line.
+    paddingTop: 50,
     fontFamily: MONO,
     fontSize: 13,
     lineHeight: 19,
@@ -177,11 +205,26 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     textAlignVertical: 'top',
   },
-  actions: { flexDirection: 'row', gap: 10, marginTop: 14 },
-  action: { flex: 1, minHeight: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  share: { backgroundColor: color.pink },
+  box: { position: 'relative' },
+  share: { minHeight: 48, marginTop: 14, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: color.pink },
   shareText: { fontSize: 16, fontWeight: '800', color: '#FFFFFF' },
-  copy: { backgroundColor: color.card, borderWidth: 2, borderColor: color.border },
-  copyText: { fontSize: 16, fontWeight: '800', color: color.ink },
+  copy: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: color.chip,
+    borderWidth: 1.5,
+    borderColor: color.border,
+  },
+  copyPressed: { backgroundColor: color.pressed },
+  copyDone: { backgroundColor: color.pink, borderColor: color.pink },
+  copyText: { fontSize: 13, fontWeight: '800', color: color.ink },
+  copyTextDone: { color: '#FFFFFF' },
   off: { opacity: 0.4 },
 });

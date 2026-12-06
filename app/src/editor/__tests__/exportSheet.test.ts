@@ -3,7 +3,7 @@ import type { IdFactory, Song } from '@verses-and-vinyl/domain';
 import { describe, expect, it } from 'vitest';
 import { typeText as typeLine } from '../lineEdit';
 import { fromBar } from '../sections';
-import { EXPORT_FORMATS, copiedMessage, copyLabel, exportSubtitle, exportText, hasWords, shareLabel } from '../exportSheet';
+import { EXPORT_FORMATS, copiedMessage, copyLabel, exportSubtitle, exportText, hasWords } from '../exportSheet';
 
 function counter(): IdFactory {
   let n = 0;
@@ -80,7 +80,6 @@ describe('the Sound prompt and the brief', () => {
   it('have their own tabs, labels and messages', () => {
     expect(EXPORT_FORMATS.map((f) => f.label)).toEqual(['Lyrics', 'ChordPro', 'Sound', 'Brief']);
     expect(copyLabel('prompt')).toBe('Copy prompt');
-    expect(shareLabel('brief')).toBe('Share brief');
     expect(copiedMessage('prompt')).toBe('Sound prompt copied');
     expect(copiedMessage('brief')).toBe('Sound brief copied');
     expect(exportSubtitle('prompt')).toBe('One line for the Sound box of a music app');

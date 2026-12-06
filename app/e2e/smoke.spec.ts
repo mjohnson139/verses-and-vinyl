@@ -1099,7 +1099,7 @@ test('export makes a Sound prompt and a brief, and copies the prompt', async ({ 
   expect(prompt).toContain('lead vocals');
   expect(prompt).not.toContain('\n');
   await page.getByTestId('export-copy').click();
-  await expect(page.getByTestId('toast')).toHaveText('Sound prompt copied');
+  await expect(page.getByTestId('export-copy')).toHaveText('Copied');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(prompt);
   await page.getByTestId('export-format-brief').click();
   const brief = await page.getByTestId('export-text').inputValue();
@@ -1121,8 +1121,19 @@ test('copy puts the lyrics on the clipboard and says so', async ({ page, context
   await page.getByTestId('new-song').click();
   await page.getByTestId('lyric-line').first().fill('First line\nSecond line');
   await page.getByTestId('export').click();
+  // Owner, 2026-12-06: Copy sits on the top right corner of the text, as on a code block, on every tab.
+  for (const tab of ['lyrics', 'chordpro', 'prompt', 'brief']) {
+    await page.getByTestId(`export-format-${tab}`).click();
+    const box = (await page.getByTestId('export-text').boundingBox())!;
+    const copyBox = (await page.getByTestId('export-copy').boundingBox())!;
+    expect(copyBox.y - box.y).toBeLessThan(16);
+    expect(box.x + box.width - (copyBox.x + copyBox.width)).toBeLessThan(16);
+  }
+  await page.getByTestId('export-format-lyrics').click();
   await page.getByTestId('export-copy').click();
-  await expect(page.getByTestId('toast')).toHaveText('Copied. Paste it into Compose');
+  await expect(page.getByTestId('export-copy')).toHaveText('Copied');
+  // The button says it; no toast covers Share.
+  await expect(page.getByTestId('toast')).toHaveCount(0);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('[Verse 1]\nFirst line\nSecond line');
 });
 
