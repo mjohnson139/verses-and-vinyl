@@ -157,12 +157,31 @@ This keeps the idea (records and sleeves), but at the volume of the rest of the 
 
 The prototype is a web page, so it can only look like the native controls. It is not the real SwiftUI or Compose control. The owner judges the real feel on a device build.
 
+### What carries over from the demo to the app
+
+The owner likes how the demo works (2026-12-06: "it's working pretty good. Can we just copy that"). The demo is HTML and CSS, so its code cannot go into the app as it is. Its values can. Reanimated takes the same curves (`Easing.bezier`) and durations (`withTiming`), and React Native takes the same sizes and colours.
+
+**Copy directly** (our own views, issues #89 and #90):
+
+| Part | Demo value | In the app |
+|---|---|---|
+| Calm History layout | Plain header (✕, "History"); one row with the name field (44 pt high, 14 pt corners) and a pill "Save" button; the label "Saved versions · N"; one white card with 60 pt rows: a 30 pt record (sleeve colour in the centre), name (16 pt, semibold), "You · time" (13 pt, `color.muted`), a "Now" tag (`color.chorusBg` / `color.chorusInk`) on the newest row, a chevron. | `HistorySheet.tsx`, `Vinyl.tsx`, colours from `ui/theme.ts` |
+| New version slides in | 14 pt down to 0, opacity 0 to 1, 380 ms, `cubic-bezier(0.2, 0.8, 0.2, 1)` | Reanimated entering animation, a new `motion.ts` entry |
+| Record half turn on Save | −180° to 0°, 600 ms, `cubic-bezier(0.2, 0.8, 0.2, 1)`; nothing else moves | Reanimated `withTiming` on the new row's record |
+| Haptics | Save: success; a nudge or a key change: selection tick; a long press: long press | `ui/haptics.ts` (#90) |
+| Press feedback | Scale 0.97, 180 ms ease | `PressableScale` (#90) |
+| Reduce Motion | Every animation off | `ReduceMotion.System`, as today |
+
+**Do not copy; use the real native part** (issues #92 to #94): the push and the edge swipe, the glass header buttons, the menus, the long-press context menu, the segmented control and the sheets with a grabber. In the demo these are look-alikes drawn with CSS (`backdrop-filter` blur, our own springs). On a device, `react-native-screens`, SwiftUI and Jetpack Compose draw them, with the system's own motion, glass and haptics. They will look and feel close to the demo, and more correct. Until #93, the calm History stays in our own `Sheet.tsx`, with `color.card` in place of the glass.
+
+The demo is the reference for these issues: a reviewer compares the app's screenshots with the demo's "Native" screens (R11).
+
 ## Proposed epic
 
 Epic #88, `epic: feel native` (milestone: Phase 2: Editor). The issues are listed in order. Each work issue names its rubric rows.
 
-1. `feat(history): a calm History sheet that matches the app` (#89). Rubric: R1, R2, R9. JavaScript only; can go to the `preview` channel as an update.
-2. `feat(ui): haptics map and press feedback` (#90). Rubric: R6, R9, R10. JavaScript only.
+1. `feat(history): a calm History sheet that matches the app` (#89). Rubric: R1, R2, R9, R11. JavaScript only; can go to the `preview` channel as an update.
+2. `feat(ui): haptics map and press feedback` (#90). Rubric: R6, R9, R10, R11. JavaScript only.
 3. `chore(spike): native sheets for Key & tempo and History` (#91). Rubric: R4, R8. formSheet compared with `@expo/ui` BottomSheet and True Sheet; a text field inside the sheet with keyboard-controller; the web build for the e2e checks. Ends in a decision and a `docs/solutions/` note.
 4. `feat(nav): a native stack from My Songs to a song` (#92). Rubric: R3, R4, R7, R8. Native: new builds.
 5. `feat(ui): native sheets for Key & tempo and History` (#93). Rubric: R4, R7, R8. Native.
@@ -183,6 +202,7 @@ Epic #88, `epic: feel native` (milestone: Phase 2: Editor). The issues are liste
 | R8 | The new packages add no host. | The source check for network code is in the PR; the request recorder (#71) when it exists. | A, B | 0 new hosts. |
 | R9 | The owner says the app feels native and History fits. | The owner uses the `preview` build with the test list from this rubric. | C | Owner: yes. |
 | R10 | Reduce Motion and Reduce Transparency are respected. | Unit checks that every new animation uses `ReduceMotion.System`; device steps with both settings on. | A, C | 0 animations without it; owner: yes. |
+| R11 | The calm History sheet and the press feedback match the demo's values ("What carries over from the demo"). | A unit test checks the History motion entries in `ui/motion.ts` (380 ms slide, 600 ms half turn, the curve) and the press scale; a reviewer compares screenshots at 390 × 844 with the demo's "Native" History. | A, B | Values equal; reviewer, with this rubric: yes. |
 
 Gate: issue 7 passes when every row passes.
 
