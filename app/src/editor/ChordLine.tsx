@@ -9,7 +9,7 @@ import type { EntryExitAnimationFunction } from 'react-native-reanimated';
 import { duration, spring, timing } from '../ui/motion';
 import type { Rect } from '../ui/popoverLayout';
 import { color } from '../ui/theme';
-import { chordOffsets, letterBox, lineStarts, measureRows, offsetAtPoint, offsetXs, placeChords, usableLines } from './chordLayout';
+import { chordOffsets, letterBox, lineStarts, measureRows, offsetAtPoint, offsetXs, placeChords, spreadSpots, usableLines } from './chordLayout';
 import type { ChordSpot, TextLine } from './chordLayout';
 import { LYRIC_BREAK_STRATEGY, LYRIC_LINE_HEIGHT, LYRIC_MIN_HEIGHT, LYRIC_PAD_TOP, lyricFont, lyricText } from './lyricText';
 import { useTextLines } from './textLines';
@@ -188,7 +188,7 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
         </Text>
       ) : null}
       <View style={styles.pills} pointerEvents="box-none" importantForAccessibility={chordsMode ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={!chordsMode}>
-        {spots.map((s) => {
+        {spreadSpots(spots).map((s) => {
           const chord = chords.find((c) => c.id === s.id);
           const place = { left: s.x - 3, top: s.baseline - s.capHeight - PILL_GAP - PILL_HEIGHT };
           const pill =

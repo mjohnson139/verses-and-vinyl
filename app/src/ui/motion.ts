@@ -46,6 +46,16 @@ export const spring = {
   pop: { stiffness: 320, damping: 17, mass: 0.8, reduceMotion: ReduceMotion.System },
   /** Something sliding to a new place: a nudged chord, the mode switch's thumb, a popover moving to another letter. */
   glide: { stiffness: 260, damping: 26, mass: 0.9, reduceMotion: ReduceMotion.System },
+  /** A record dropping into the crate, or a button squashing under a thumb: quick, with a big, toy-like bounce. */
+  bounce: { stiffness: 380, damping: 12, mass: 0.7, reduceMotion: ReduceMotion.System },
+} as const;
+
+/** The History sheet's records (owner, 2026-12-06: "make something fun to use"). One full turn, in ms. */
+export const spin = {
+  /** The record that matches the song now, and the big one in the header. */
+  record: 2400,
+  /** A record sliding out of its sleeve to be compared: one quick turn. */
+  out: 520,
 } as const;
 
 // The sheet's drag-to-close thresholds are with its other drag rules, in sheetDrag.ts.
