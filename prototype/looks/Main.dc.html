@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Three bold looks</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&amp;family=Bungee&amp;family=Caveat+Brush&amp;family=Rubik:wght@500;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2A1438}a:hover{color:#D6246A}
+.go{transition:transform .5s cubic-bezier(.34,1.56,.64,1)}.go:hover{transform:translateY(-4px) rotate(-1deg)}
+</style>
+</helmet>
+<div style="width: 1330px; height: 560px; box-sizing: border-box; padding: 48px 56px; background: #FFF6F9; font-family: 'Bricolage Grotesque', system-ui, sans-serif; color: #2A1438; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h1 style="margin: 0; font-size: 44px; font-weight: 800; letter-spacing: -0.02em">Three bold looks for Verses &amp; Vinyl</h1>
+<p style="margin: 0; font-size: 18px; color: #6E5279; max-width: 1100px">Each phone below is a prototype that you can use. Press Play on a phone. A bar at the top gives you 5 tasks: start a new song, write two lines, put a chord on a word, move a chorus above a verse, and save and bring back a version. The bar ticks each task when you finish it. All three use their own keyboard and chord pad, and all motion is slow and smooth.</p>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; flex-grow: 1">
+<a class="go" href="Mixtape.dc.html" style="text-decoration: none; background: #160B24; color: #F4EAFF; border-radius: 24px; padding: 28px; display: flex; flex-direction: column; gap: 12px">
+<span style="font-family: Bungee, sans-serif; font-size: 28px; color: #FF4FA3">A. Night Mixtape</span>
+<span style="font-size: 16px; line-height: 1.45">A dark studio at night. Songs are records on a shelf. A record slides out and spins when you open it. Chords glow like neon signs.</span>
+<span style="font-size: 16px; line-height: 1.45; color: #C7B3E6">History is a tape reel. Turn the reel to go back in time. Each version is a mark on the tape.</span>
+<span style="margin-top: auto; font-weight: 800; color: #57F2D3">Play the prototype →</span>
+</a>
+<a class="go" href="StickerBook.dc.html" style="text-decoration: none; background: #FBF1DC; color: #3A2A1A; border-radius: 24px; padding: 28px; display: flex; flex-direction: column; gap: 12px; border: 2px dashed #E3B98A">
+<span style="font-family: 'Caveat Brush', cursive; font-size: 36px; color: #E0483E">B. Sticker Book</span>
+<span style="font-size: 16px; line-height: 1.45">A paper notebook. Songs are photos taped to the page. Sections are torn paper strips. Chords are stickers that you peel and press onto a word.</span>
+<span style="font-size: 16px; line-height: 1.45; color: #7A5C3E">History is a stack of pages. Versions fan out like cards, and you flip through them.</span>
+<span style="margin-top: auto; font-weight: 800; color: #2C6FB7">Play the prototype →</span>
+</a>
+<a class="go" href="BoardGame.dc.html" style="text-decoration: none; background: #2D4BFF; color: #FFFFFF; border-radius: 24px; padding: 28px; display: flex; flex-direction: column; gap: 12px">
+<span style="font-family: Rubik, sans-serif; font-weight: 800; font-size: 30px; color: #FFD43B">C. Board Game</span>
+<span style="font-size: 16px; line-height: 1.45">A chunky toy. Big, thick buttons that press down. Songs are game tiles that flip over. Each section is a coloured block that you stack.</span>
+<span style="font-size: 16px; line-height: 1.45; color: #D5DCFF">History is a level map. Each version is a stop on a path. Walk back to an old stop to see it.</span>
+<span style="margin-top: auto; font-weight: 800; color: #FFD43B">Play the prototype →</span>
+</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1330,"height":560}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

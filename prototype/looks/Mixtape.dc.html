@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night Mixtape prototype</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&amp;family=Space+Grotesk:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{opacity:.8}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.song{flex:1;overflow-y:auto;padding:8px 16px 24px;display:flex;flex-direction:column;gap:18px}
+.line{position:relative;padding:22px 0 4px;min-height:30px;display:flex;flex-wrap:wrap;align-items:flex-end}
+.word{position:relative;margin-right:.32em;border-radius:8px;transition:background .5s,box-shadow .5s,transform .5s cubic-bezier(.34,1.56,.64,1)}
+.chord{position:absolute;left:0;bottom:100%;white-space:nowrap;pointer-events:none}
+.land0{animation:land0 .9s cubic-bezier(.34,1.56,.64,1)}.land1{animation:land1 .9s cubic-bezier(.34,1.56,.64,1)}
+.ch{display:inline-block;white-space:pre;animation:pop .55s cubic-bezier(.34,1.56,.64,1)}
+.caret{display:inline-block;width:3px;height:1.1em;margin-left:1px;animation:blink 1.1s steps(2) infinite}
+.kb{overflow:hidden;flex-shrink:0}.track{display:flex;width:200%;transition:transform .8s cubic-bezier(.65,0,.35,1)}.track.show2{transform:translateX(-50%)}.pane{width:50%;box-sizing:border-box}
+.key{transition:transform .25s cubic-bezier(.34,1.56,.64,1),background .3s}.key:active{transform:translateY(3px) scale(.92);transition-duration:.06s}
+.sheet{position:absolute;left:0;right:0;bottom:0;transform:translateY(105%);transition:transform .9s cubic-bezier(.22,1,.36,1)}.sheet.open{transform:none}
+.dim{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .9s}.dim.open{opacity:1;pointer-events:auto}
+.toast{position:absolute;left:50%;top:300px;width:max-content;max-width:330px;text-align:center;box-sizing:border-box;transform:translate(-50%,-30px) scale(.8);opacity:0;transition:all .7s cubic-bezier(.34,1.56,.64,1);pointer-events:none;z-index:30}.pl{animation:pop .55s cubic-bezier(.34,1.56,.64,1)}.toast.show{transform:translate(-50%,0);opacity:1}
+.card{animation:cardin .9s cubic-bezier(.22,1,.36,1)}
+@keyframes blink{50%{opacity:0}}
+.scr{animation:scrin .8s cubic-bezier(.22,1,.36,1)}@keyframes scrin{from{opacity:0;transform:translateX(40px) scale(.97)}}
+.mvu0{animation:mvu0 .8s cubic-bezier(.22,1,.36,1)}.mvu1{animation:mvu1 .8s cubic-bezier(.22,1,.36,1)}.mvd0{animation:mvd0 .8s cubic-bezier(.22,1,.36,1)}.mvd1{animation:mvd1 .8s cubic-bezier(.22,1,.36,1)}
+@keyframes mvu0{from{transform:translateY(90px) scale(1.04)}}@keyframes mvu1{from{transform:translateY(90px) scale(1.04)}}@keyframes mvd0{from{transform:translateY(-90px) scale(1.04)}}@keyframes mvd1{from{transform:translateY(-90px) scale(1.04)}}
+.mvb{width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:12px}
+.tlist{max-height:0;overflow:hidden;transition:max-height .8s cubic-bezier(.22,1,.36,1)}.tasks.open .tlist{max-height:320px}.tprog{height:4px}.tfill{height:100%;transition:width 1.2s cubic-bezier(.22,1,.36,1)}
+.titem{display:flex;gap:10px;padding:7px 14px;font-size:14px;opacity:.7}.titem.now{opacity:1;font-weight:700}.titem.done{opacity:.55;text-decoration:line-through}.treset{margin:4px 14px 12px;font-size:13px;text-decoration:underline;min-height:32px}
+.tdot{width:12px;height:12px;border-radius:50%;flex-shrink:0}.bump0{animation:bump0 .9s cubic-bezier(.34,1.56,.64,1)}.bump1{animation:bump1 .9s cubic-bezier(.34,1.56,.64,1)}@keyframes bump0{40%{transform:scale(2.2)}}@keyframes bump1{40%{transform:scale(2.2)}}
+.app{background:radial-gradient(120% 60% at 50% 0%,#2A1450 0%,#140A22 60%);color:#F4EAFF;font-family:'Space Grotesk',system-ui,sans-serif}
+.title{font-family:Bungee,sans-serif;font-size:24px;font-weight:400;color:#FF4FA3;text-shadow:0 0 18px rgba(255,79,163,.6)}.ib{border-radius:50%;color:#F4EAFF}.ib:active{background:#2E1A4A}
+.card{background:rgba(255,255,255,.04);border:1px solid #3B2560;border-radius:22px;padding:12px 16px 14px}.tag{font-family:Bungee,sans-serif;font-size:13px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;border:1.5px solid currentColor}
+.k-verse .tag{color:#57F2D3}.k-chorus .tag{color:#FF4FA3}.k-bridge .tag{color:#FFE45C}.k-chorus{border-color:#5A2350}.mvb{color:#A893C9;background:#24143C}
+.line{font-size:19px}.line.on{background:linear-gradient(90deg,rgba(87,242,211,.12),transparent);border-radius:10px;margin:0 -8px;padding-left:8px}.caret{background:#57F2D3;box-shadow:0 0 10px #57F2D3}
+.word.tgt{background:rgba(255,79,163,.22);box-shadow:0 0 0 2px #FF4FA3,0 0 18px rgba(255,79,163,.7);transform:translateY(-2px)}.ghost{color:#7D68A3;font-style:italic}
+.chord{font-family:Bungee,sans-serif;font-size:14px;color:#FFE45C;text-shadow:0 0 10px rgba(255,228,92,.9)}
+@keyframes land0{0%{transform:translateY(-140px) scale(2.2) rotate(-20deg);opacity:0;filter:blur(4px)}60%{opacity:1;filter:none}}@keyframes land1{0%{transform:translateY(-140px) scale(2.2) rotate(20deg);opacity:0;filter:blur(4px)}60%{opacity:1;filter:none}}
+@keyframes pop{0%{transform:translateY(-26px) scale(1.8);opacity:0;color:#57F2D3;text-shadow:0 0 16px #57F2D3}100%{color:inherit}}
+@keyframes cardin{from{transform:translateY(60px) rotateX(40deg);opacity:0}}
+.bar{border-top:1px solid #2E1A4A}.seg{background:#24143C;border-radius:999px;padding:3px}.segb{min-width:64px;height:40px;border-radius:999px;padding:0 12px;font-weight:700;color:#A893C9;transition:all .6s cubic-bezier(.34,1.56,.64,1)}.segb.on{background:#57F2D3;color:#140A22;box-shadow:0 0 18px rgba(87,242,211,.6)}
+.add{height:40px;min-width:44px;padding:0 10px;border-radius:12px;font-family:Bungee,sans-serif;font-size:13px;border:1.5px solid}.a-v{color:#57F2D3}.a-c{color:#FF4FA3}.a-b{color:#FFE45C}.add:active{transform:scale(.9)}
+.kb{background:#0E0718;border-top:1px solid #2E1A4A}.lk{width:33px;height:46px;border-radius:10px;background:#24143C;font-size:18px;font-weight:500;box-shadow:inset 0 -3px 0 #160B26,0 0 0 1px #34205A;position:relative}.lk:active{background:#57F2D3;color:#140A22;box-shadow:0 0 22px #57F2D3}
+.lk:active::after{content:attr(data-k);position:absolute;left:50%;bottom:110%;transform:translateX(-50%);width:44px;height:52px;border-radius:12px;background:#57F2D3;color:#140A22;font-size:26px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 24px #57F2D3}
+.fk{width:52px;height:46px;border-radius:10px;background:#34205A;display:flex;align-items:center;justify-content:center}.fk.on{background:#FF4FA3;color:#140A22}.ret{background:#FF4FA3;color:#140A22;box-shadow:0 0 16px rgba(255,79,163,.6)}.sp{flex:1;max-width:190px;height:46px;border-radius:10px;background:#24143C;color:#A893C9;box-shadow:inset 0 -3px 0 #160B26}
+.hint{font-size:13px;color:#A893C9}.rk{width:70px;height:70px;border-radius:50%;background:repeating-radial-gradient(circle,#1A1028 0 3px,#24143C 3px 5px);border:2px solid #3B2560;font-family:Bungee,sans-serif;font-size:18px;color:#FFE45C;position:relative}.rk::before{content:'';position:absolute;inset:23px;border-radius:50%;background:#FF4FA3;opacity:.25}.rk:active{transform:rotate(200deg) scale(.9);transition:transform .5s cubic-bezier(.22,1,.36,1);box-shadow:0 0 26px #FFE45C}
+.qk{height:38px;padding:0 11px;border-radius:999px;background:#24143C;color:#C7B3E6;font-weight:700;font-size:14px}.qk.on{background:#FFE45C;color:#140A22;box-shadow:0 0 16px rgba(255,228,92,.7)}.clr{background:transparent;border:1.5px solid #4A3370}
+.dim{background:rgba(5,2,10,.7)}.sheet{background:#1C0F30;border-top:2px solid #FF4FA3;border-radius:28px 28px 0 0;box-shadow:0 -10px 40px rgba(255,79,163,.35);padding:18px 20px 28px}
+.reel{transition:transform 1.4s cubic-bezier(.22,1,.36,1)}.tick{flex:1;height:44px;border-radius:8px;background:#2E1A4A;font-size:11px;color:#A893C9;transition:all .6s}.tick.on{background:#FF4FA3;color:#140A22;transform:translateY(-6px);box-shadow:0 0 16px #FF4FA3}
+input[type=range]{width:100%;accent-color:#FF4FA3;height:32px}.btn{height:48px;border-radius:14px;font-weight:700;padding:0 16px}.btn1{background:#FF4FA3;color:#140A22}.btn2{border:1.5px solid #57F2D3;color:#57F2D3}.btn:active{transform:scale(.95)}
+.toast{background:#57F2D3;color:#140A22;font-weight:700;padding:10px 18px;border-radius:999px;box-shadow:0 0 26px rgba(87,242,211,.7)}
+.taskbar{font-size:14px;color:#F4EAFF;background:#0E0718}.tdot{background:#57F2D3;box-shadow:0 0 10px #57F2D3}.tmore{font-size:12px;color:#A893C9;border:1px solid #3B2560;border-radius:999px;padding:4px 10px}.tprog{background:#24143C}.tfill{background:linear-gradient(90deg,#57F2D3,#FF4FA3)}.tlist{background:#0E0718}.titem .tn{color:#FF4FA3;font-family:Bungee,sans-serif}.treset{color:#A893C9}
+.sl{display:flex;align-items:center;gap:14px;padding:10px 6px;text-align:left;width:100%;animation:scrin .8s cubic-bezier(.22,1,.36,1) both}.slv{width:64px;height:64px;border-radius:10px;position:relative;flex-shrink:0}.slv::after{content:'';position:absolute;top:4px;left:28px;width:56px;height:56px;border-radius:50%;background:repeating-radial-gradient(circle,#0B0612 0 2px,#1F1530 2px 4px);z-index:-1;transition:left .8s cubic-bezier(.34,1.56,.64,1)}.sl:hover .slv::after,.sl:active .slv::after{left:44px}
+.newrec{width:120px;height:120px;border-radius:50%;background:repeating-radial-gradient(circle,#1A1028 0 3px,#2A1846 3px 5px);border:2px solid #FF4FA3;box-shadow:0 0 30px rgba(255,79,163,.5);font-family:Bungee,sans-serif;color:#FF4FA3;font-size:14px;animation:spin 6s linear infinite}.newrec:active{animation-duration:.6s}@keyframes spin{to{transform:rotate(360deg)}}
+.nlabel{font-family:Bungee,sans-serif;color:#57F2D3;font-size:15px}.nfield{font-size:34px;font-weight:700;border-bottom:2px solid #FF4FA3}.nph{color:#5A4580}.donebtn{height:56px;border-radius:999px;background:#FF4FA3;color:#140A22;font-family:Bungee,sans-serif;font-size:16px;box-shadow:0 0 24px rgba(255,79,163,.6);margin-bottom:8px}.donebtn:active{transform:scale(.95)}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
+</style>
+</helmet>
+<div class="app" style="width: 390px; height: 844px; position: relative; overflow: hidden; display: flex; flex-direction: column; box-sizing: border-box">
+<div class="tasks {{taskOpen}}" style="flex-shrink: 0">
+<button class="taskbar" onClick="{{toggleTasks}}" style="display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 14px; text-align: left; box-sizing: border-box">
+<span class="tdot {{taskBump}}"></span><span style="flex: 1">{{taskNow}}</span><span class="tmore">Tasks</span>
+</button>
+<div class="tprog"><div class="tfill" style="{{taskPct}}"></div></div>
+<div class="tlist">
+<sc-for list="{{tasks}}" as="t" hint-placeholder-count="5"><div class="titem {{t.cls}}"><span class="tn">{{t.n}}</span><span>{{t.t}}</span></div></sc-for>
+<button class="treset" onClick="{{resetAll}}">Start the tasks again</button>
+</div>
+</div>
+<sc-if value="{{isLib}}" hint-placeholder-val="{{true}}">
+<div class="scr libscr" style="flex: 1; display: flex; flex-direction: column; min-height: 0">
+<div style="display: flex; align-items: center; padding: 18px 20px 6px; gap: 16px">
+<div style="flex: 1"><p style="margin: 0; font-family: Bungee, sans-serif; font-size: 30px; color: #FF4FA3; text-shadow: 0 0 18px rgba(255,79,163,.6)">My Songs</p><p style="margin: 4px 0 0; color: #A893C9; font-size: 14px">Your record shelf</p></div>
+<button class="newrec" onClick="{{newSong}}">New<br>song</button>
+</div>
+<div style="flex: 1; overflow-y: auto; padding: 8px 14px; display: flex; flex-direction: column; gap: 4px">
+<sc-for list="{{songs}}" as="sg" hint-placeholder-count="3"><button class="sl" onClick="{{sg.open}}" style="{{sg.style}}">
+<span class="slv" style="background: linear-gradient(135deg,#FF4FA3,#7A3CFF)"></span>
+<span style="flex: 1; display: flex; flex-direction: column; gap: 3px; padding-left: 26px"><span style="font-weight: 700; font-size: 18px">{{sg.name}}</span><span style="font-size: 13px; color: #A893C9">{{sg.meta}} · {{sg.when}}</span></span>
+</button></sc-for>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{isName}}" hint-placeholder-val="{{false}}">
+<div class="scr namescr" style="flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 12px 20px">
+<button class="ib" aria-label="Cancel" onClick="{{goLib}}" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; margin-left: -10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+<p class="nlabel" style="margin: 18px 0 10px">Name the new track</p>
+<div class="nfield" style="min-height: 64px; display: flex; flex-wrap: wrap; align-items: center">
+<sc-if value="{{titleEmpty}}" hint-placeholder-val="{{true}}"><span class="nph">Type a title</span></sc-if>
+<sc-for list="{{titleChars}}" as="c"><span class="ch">{{c.c}}</span></sc-for><span class="caret"></span>
+</div>
+<div style="flex: 1"></div>
+<button class="donebtn" onClick="{{create}}">Press to record</button>
+</div>
+</sc-if>
+<sc-if value="{{isEdit}}" hint-placeholder-val="{{false}}">
+<div class="scr editscr" style="flex: 1; display: flex; flex-direction: column; min-height: 0">
+<header class="top" style="display: flex; align-items: center; gap: 8px; padding: 8px 12px 4px">
+<button class="ib" aria-label="My songs" onClick="{{goLib}}" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+<h1 class="title" style="margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{songTitle}}</h1>
+<button class="ib histbtn" aria-label="History" onClick="{{openHist}}" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/><path d="M12 7v5l3 2"/></svg></button>
+</header>
+<main class="song">
+<sc-for list="{{secs}}" as="sec" hint-placeholder-count="1">
+<section class="card {{sec.cls}}" style="{{sec.style}}">
+<div style="display: flex; align-items: center; gap: 6px">
+<span class="tag">{{sec.name}}</span><span style="flex: 1"></span>
+<sc-if value="{{sec.canUp}}" hint-placeholder-val="{{false}}"><button class="mvb" aria-label="Move up" onClick="{{sec.up}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button></sc-if>
+<sc-if value="{{sec.canDown}}" hint-placeholder-val="{{false}}"><button class="mvb" aria-label="Move down" onClick="{{sec.down}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></sc-if>
+</div>
+<sc-for list="{{sec.lines}}" as="ln" hint-placeholder-count="2">
+<div class="line {{ln.cls}}">
+<sc-if value="{{ln.showChars}}" hint-placeholder-val="{{false}}"><sc-for list="{{ln.chars}}" as="c"><span class="ch">{{c.c}}</span></sc-for><span class="caret"></span></sc-if>
+<sc-if value="{{ln.showWords}}" hint-placeholder-val="{{true}}"><sc-for list="{{ln.words}}" as="w" hint-placeholder-count="5"><button class="word {{w.cls}}" onClick="{{w.tap}}"><sc-if value="{{w.hasChord}}" hint-placeholder-val="{{false}}"><span class="chord {{w.anim}}">{{w.chord}}</span></sc-if>{{w.t}}</button></sc-for></sc-if>
+<sc-if value="{{ln.showEmpty}}" hint-placeholder-val="{{false}}"><button class="word ghost" onClick="{{ln.tap}}">Tap to write a line</button></sc-if>
+</div>
+</sc-for>
+</section>
+</sc-for>
+</main>
+<div class="bar" style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; flex-shrink: 0">
+<div class="seg" style="display: flex">
+<button class="segb {{abcOn}}" onClick="{{abc}}">Aa</button>
+<button class="segb {{chordOn}}" onClick="{{chords}}">Chords</button>
+</div>
+<div style="flex: 1"></div>
+<button class="add a-v" onClick="{{addVerse}}" aria-label="Add verse">+ V</button>
+<button class="add a-c" onClick="{{addChorus}}" aria-label="Add chorus">+ C</button>
+<button class="add a-b" onClick="{{addBridge}}" aria-label="Add bridge">+ B</button>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{showKb}}" hint-placeholder-val="{{false}}">
+<div class="kb">
+<div class="track {{trackCls}}">
+<div class="pane abcpane" style="display: flex; flex-direction: column; gap: 9px; padding: 10px 4px 14px">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="3">
+<div class="row {{r.pad}}" style="display: flex; justify-content: center; gap: 5px">
+<sc-for list="{{r.keys}}" as="k" hint-placeholder-count="10"><button class="key lk" data-k="{{k.k}}" onClick="{{k.press}}">{{k.k}}</button></sc-for>
+</div>
+</sc-for>
+<div style="display: flex; justify-content: center; gap: 5px">
+<button class="key fk {{shiftOn}}" aria-label="Shift" onClick="{{shiftKey}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l8 8h-4v7H8v-7H4z"/></svg></button>
+<button class="key sp" onClick="{{space}}">space</button>
+<button class="key fk" aria-label="Delete" onClick="{{back}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5h11v14H9l-6-7z"/><path d="M13 9l5 6M18 9l-5 6"/></svg></button>
+<button class="key fk ret" aria-label="New line" onClick="{{enter}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 5v7H6"/><path d="M10 8l-4 4 4 4"/></svg></button>
+</div>
+</div>
+<div class="pane chordpane" style="display: flex; flex-direction: column; gap: 10px; padding: 10px 10px 14px">
+<p class="hint" style="margin: 0; text-align: center">{{hint}}</p>
+<div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 14px; padding: 0 20px">
+<sc-for list="{{roots}}" as="r" hint-placeholder-count="7"><button class="rk" onClick="{{r.press}}">{{r.k}}</button></sc-for>
+</div>
+<div style="display: flex; justify-content: center; gap: 6px">
+<sc-for list="{{quals}}" as="q" hint-placeholder-count="6"><button class="key qk {{q.on}}" onClick="{{q.press}}">{{q.k}}</button></sc-for>
+<button class="key qk clr" onClick="{{clear}}">Clear</button>
+</div>
+</div>
+</div>
+</div>
+</sc-if>
+<div class="dim {{histCls}}" onClick="{{closeHist}}"></div>
+<div class="sheet {{histCls}}" role="dialog" aria-label="History">
+<div style="display: flex; align-items: center; gap: 16px">
+<svg class="reel" style="{{reelStyle}}" width="96" height="96" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="44" fill="#2A1846" stroke="#FF4FA3" stroke-width="2"/><circle cx="48" cy="48" r="12" fill="#140A22" stroke="#57F2D3" stroke-width="2"/><circle cx="48" cy="22" r="8" fill="#140A22"/><circle cx="70" cy="61" r="8" fill="#140A22"/><circle cx="26" cy="61" r="8" fill="#140A22"/></svg>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 4px"><h2 style="margin: 0; font-family: Bungee, sans-serif; font-size: 22px; color: #FF4FA3">Rewind</h2><span style="font-size: 14px; color: #A893C9">Turn the reel to go back in time.</span></div>
+<button class="ib" aria-label="Close" onClick="{{closeHist}}" style="width: 44px; height: 44px; font-size: 24px">×</button>
+</div>
+<label style="display: block; margin-top: 14px; font-size: 13px; color: #A893C9">Scrub the tape<input type="range" min="0" max="{{verMax}}" step="1" value="{{ver}}" onInput="{{scrub}}"></label>
+<div style="display: flex; gap: 6px; margin-top: 4px">
+<sc-for list="{{vers}}" as="v" hint-placeholder-count="3"><button class="tick {{v.on}}" onClick="{{v.pick}}">{{v.when}}</button></sc-for>
+</div>
+<div style="margin-top: 14px; padding: 14px; border-radius: 16px; background: #140A22; border: 1px solid #3B2560">
+<p style="margin: 0 0 6px; font-weight: 700; color: #FFE45C">{{cur.name}}</p>
+<sc-for list="{{vers}}" as="v"><sc-if value="{{v.on}}" hint-placeholder-val="{{false}}"><sc-for list="{{v.lines}}" as="x"><p class="pl" style="margin: 2px 0; font-size: 16px">{{x.t}}</p></sc-for></sc-if></sc-for>
+</div>
+<div style="display: flex; gap: 10px; margin-top: 14px">
+<button class="btn btn2" onClick="{{save}}" style="flex: 1">Save version</button>
+<button class="btn btn1" onClick="{{restore}}" style="flex: 1">Bring this back</button>
+</div>
+</div>
+<div class="toast {{toastCls}}" role="status">{{toast}}</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+function secStyle(i){return '';}
+function verStyle(i,cur,n){return '';}
+function tokenStyle(v){return '';}
+function songStyle(i){return 'animation-delay: '+(i*110)+'ms';}
+const ROWS=['qwertyuiop','asdfghjkl','zxcvbnm'];
+const ROOTS=['C','D','E','F','G','A','B'];
+const QUALS=[['','maj'],['m','m'],['7','7'],['m7','m7'],['sus4','sus'],['add9','add9']];
+const KINDS={verse:'Verse',chorus:'Chorus',bridge:'Bridge'};
+const TASKS=[['created','Start a new song and give it a name'],['write','Write two lines of lyrics'],['chord','Put a chord on a word'],['arrange','Add a chorus and move it above the verse'],['restore','Save a version, then bring back an older one']];
+const L=(text,ch)=>({text:text,chords:ch||{}});
+const START=[{kind:'verse',name:'Verse 1',lines:[L('Street lights hum a slow refrain',{0:{c:'G',k:0},3:{c:'Em',k:0}}),L('Last bus home and the window rain',{1:{c:'C',k:0},6:{c:'D',k:0}})]},{kind:'chorus',name:'Chorus',lines:[L('Take me home, take me slow',{0:{c:'C',k:0},3:{c:'G',k:0}})]}];
+const OLDV=(a,b)=>[{kind:'verse',name:'Verse 1',lines:[L(a),L(b)]}];
+const cl=(x)=>JSON.parse(JSON.stringify(x));
+class Component extends DCLogic {
+state = {screen:'lib', songs:[{name:'Night Bus Home',meta:'G major · 92 bpm',when:'Today'},{name:'Paper Boats',meta:'D major · 104 bpm',when:'Yesterday'},{name:'Porch Light Waltz',meta:'A major · 3/4',when:'Mon'}],
+ songTitle:'', title:'', secs:[], act:{s:0,l:0}, mode:'abc', shift:true, target:null, qual:'', hist:false, ver:0, toast:'', done:{}, taskOpen:false, mvK:0, mvI:-1, mvD:'u', taskK:0, vers:[]};
+check(secs){const d=Object.assign({},this.state.done);let n=0,ch=false;secs.forEach((s)=>s.lines.forEach((l)=>{if(l.text.trim().length>2)n++;if(Object.keys(l.chords).length)ch=true;}));
+ if(d.created&&!d.write&&n>=2)return this.mark('write',d);if(d.created&&!d.chord&&ch)return this.mark('chord',d);return null;}
+mark(k,d){d=Object.assign({},d||this.state.done);if(d[k])return null;d[k]=true;const t=TASKS.find((x)=>x[0]===k);setTimeout(()=>this.flash('Task done: '+t[1]),350);return {done:d,taskK:this.state.taskK+1};}
+edit(fn){const secs=cl(this.state.secs);const r=fn(secs)||{};this.setState(Object.assign({secs:secs},r,this.check(secs)||{}));}
+type(ch){const sh=this.state.shift;if(this.state.screen==='name'){this.setState({title:this.state.title+(sh?ch.toUpperCase():ch),shift:false});return;}this.edit((s)=>{const a=this.state.act;s[a.s].lines[a.l].text+=sh?ch.toUpperCase():ch;return {shift:false};});}
+space(){if(this.state.screen==='name'){this.setState({title:this.state.title+' ',shift:true});return;}this.edit((s)=>{const a=this.state.act;s[a.s].lines[a.l].text+=' ';});}
+back(){if(this.state.screen==='name'){const t=this.state.title;this.setState({title:t.slice(0,-1),shift:t.length<=1});return;}const a=this.state.act;this.edit((s)=>{const ln=s[a.s].lines;const t=ln[a.l].text;if(t.length){ln[a.l].text=t.slice(0,-1);return {shift:t.length===1};}if(ln.length>1){ln.splice(a.l,1);return {act:{s:a.s,l:Math.max(0,a.l-1)}};}});}
+enter(){if(this.state.screen==='name'){this.create();return;}const a=this.state.act;this.edit((s)=>{s[a.s].lines.splice(a.l+1,0,L(''));return {act:{s:a.s,l:a.l+1},shift:true};});}
+newSong(){this.setState({screen:'name',title:'',shift:true,mode:'abc'});}
+create(){const t=this.state.title.trim()||'Untitled song';const songs=[{name:t,meta:'No key yet',when:'Just now'}].concat(this.state.songs);
+ this.setState(Object.assign({screen:'edit',songTitle:t,songs:songs,secs:[{kind:'verse',name:'Verse 1',lines:[L('')]}],act:{s:0,l:0},shift:true,mode:'abc',target:null,mvI:-1,
+ vers:[{name:'First idea',when:'Just now',secs:OLDV('Night bus','rain rain rain')}]},this.mark('created')||{}));}
+openSong(i){this.setState({screen:'edit',songTitle:this.state.songs[i].name,secs:cl(START),act:{s:0,l:1},mode:'abc',target:null,mvI:-1,
+ vers:[{name:'Smoother rhyme',when:'Today, 9:40 PM',secs:OLDV('Street lights hum a sad refrain','Last bus home in the pouring rain')},{name:'Second try',when:'Yesterday',secs:OLDV('City lights and a long refrain','Riding home in the rain')},{name:'First idea',when:'Tue',secs:OLDV('Night bus','rain rain rain')}]});}
+addSec(kind){this.edit((s)=>{const n=s.filter((x)=>x.kind===kind).length+1;s.push({kind:kind,name:KINDS[kind]+(kind==='verse'?' '+n:''),lines:[L('')]});return {act:{s:s.length-1,l:0},mode:'abc',shift:true,target:null,mvI:-1};});}
+move(si,dir){const to=si+dir;if(to<0||to>=this.state.secs.length)return;const kind=this.state.secs[si].kind;
+ this.edit((s)=>{const x=s[si];s[si]=s[to];s[to]=x;const a=this.state.act;const act=a.s===si?{s:to,l:a.l}:(a.s===to?{s:si,l:a.l}:a);
+ const r={act:act,mvI:to,mvD:dir<0?'u':'d',mvK:this.state.mvK+1,target:null};if(kind==='chorus'&&dir<0&&s.slice(to+1).some((q)=>q.kind==='verse')&&this.state.done.created)Object.assign(r,this.mark('arrange')||{});return r;});}
+words(s,l){return this.state.secs[s].lines[l].text.split(' ').filter((w)=>w.length);}
+firstTarget(){const sc=this.state.secs;for(let s=0;s<sc.length;s++)for(let l=0;l<sc[s].lines.length;l++)if(this.words(s,l).length)return {s:s,l:l,w:0};return null;}
+next(t){const sc=this.state.secs;let s=t.s,l=t.l,w=t.w+1;while(s<sc.length){if(w<this.words(s,l).length)return {s:s,l:l,w:w};w=0;l++;if(l>=sc[s].lines.length){l=0;s++;}}return null;}
+place(root){const t=this.state.target||this.firstTarget();if(!t)return;const q=this.state.qual;this.edit((s)=>{const c=s[t.s].lines[t.l].chords;const k=c[t.w]?c[t.w].k+1:0;c[t.w]={c:root+q,k:k};return {target:this.next(t)||t};});}
+clearChord(){const t=this.state.target;if(!t)return;this.edit((s)=>{delete s[t.s].lines[t.l].chords[t.w];});}
+flash(m){this.setState({toast:m});clearTimeout(this.tt);this.tt=setTimeout(()=>this.setState({toast:''}),2200);}
+save(){const v=[{name:'Version '+(this.state.vers.length+1),when:'Just now',secs:cl(this.state.secs)}].concat(this.state.vers);this.setState({vers:v,ver:0,saved:true});this.flash('Version saved');}
+restore(){const v=this.state.vers[this.state.ver];const secs=cl(v.secs);const s=secs.length-1;const r=this.state.saved&&this.state.ver>0?this.mark('restore'):null;
+ this.setState(Object.assign({secs:secs,act:{s:s,l:secs[s].lines.length-1},hist:false,target:null,mvI:-1},r||{}));if(!r)this.flash('Brought back: '+v.name);}
+renderVals(){
+const st=this.state, scr=st.screen, chordMode=st.mode==='chord'&&scr==='edit', tg=st.target||(chordMode?this.firstTarget():null);
+const nSec=st.secs.length;
+const secs=st.secs.map((sec,si)=>({name:sec.name,cls:'k-'+sec.kind+(st.mvI===si?' mv'+st.mvD+(st.mvK%2):''),style:secStyle(si),
+ up:()=>this.move(si,-1),down:()=>this.move(si,1),canUp:si>0,canDown:si<nSec-1,
+ lines:sec.lines.map((ln,li)=>{
+ const active=!chordMode&&st.act.s===si&&st.act.l===li;
+ const ws=ln.text.split(' ').filter((w)=>w.length);
+ const tapLine=()=>this.setState({act:{s:si,l:li},mode:'abc',shift:!ln.text.length});
+ return {cls:active?'on':'',showChars:active,showWords:!active&&ws.length>0,showEmpty:!active&&!ws.length,tap:tapLine,
+  chars:ln.text.split('').map((c)=>({c:c===' '?' ':c})),
+  words:ws.map((w,wi)=>{const ch=ln.chords[wi];const isT=chordMode&&tg&&tg.s===si&&tg.l===li&&tg.w===wi;
+   return {t:w,hasChord:!!ch,chord:ch?ch.c:'',anim:ch?'land'+(ch.k%2):'',cls:(isT?'tgt ':'')+(ch?'has':''),
+    tap:chordMode?()=>this.setState({target:{s:si,l:li,w:wi}}):tapLine};})};})}));
+const rows=ROWS.map((r,ri)=>({keys:r.split('').map((k)=>({k:st.shift?k.toUpperCase():k,press:()=>this.type(k)})),pad:ri===1?'pad1':(ri===2?'pad2':'')}));
+const vers=st.vers.map((v,i)=>({name:v.name,when:v.when,on:i===st.ver?'on':'',style:verStyle(i,st.ver,st.vers.length),pick:()=>this.setState({ver:i}),
+ lines:v.secs[0].lines.slice(0,2).map((x)=>({t:x.text||'(empty line)'}))}));
+const cur=TASKS.findIndex((t)=>!st.done[t[0]]);const nDone=TASKS.filter((t)=>st.done[t[0]]).length;
+return {secs:secs,rows:rows,vers:vers,songTitle:st.songTitle,
+ isLib:scr==='lib',isName:scr==='name',isEdit:scr==='edit',showKb:scr!=='lib',kbCls:scr==='lib'?'kbhide':'',
+ songs:st.songs.map((sg,i)=>({name:sg.name,meta:sg.meta,when:sg.when,style:songStyle(i),open:()=>this.openSong(i)})),
+ newSong:()=>this.newSong(),goLib:()=>this.setState({screen:'lib',hist:false}),
+ titleChars:st.title.split('').map((c)=>({c:c===' '?' ':c})),titleEmpty:!st.title.length,create:()=>this.create(),
+ roots:ROOTS.map((r)=>({k:r+st.qual,press:()=>this.place(r)})),
+ quals:QUALS.map((q)=>({k:q[1],on:st.qual===q[0]?'on':'',press:()=>this.setState({qual:q[0]})})),
+ space:()=>this.space(),back:()=>this.back(),enter:()=>this.enter(),shiftKey:()=>this.setState({shift:!st.shift}),shiftOn:st.shift?'on':'',
+ clear:()=>this.clearChord(),
+ abc:()=>this.setState({mode:'abc'}),chords:()=>this.setState({mode:'chord'}),
+ abcOn:chordMode?'':'on',chordOn:chordMode?'on':'',trackCls:chordMode?'show2':'',
+ hint:tg?'Tap a word, then tap a chord. It jumps to the next word.':'Write a line first, then add chords.',
+ addVerse:()=>this.addSec('verse'),addChorus:()=>this.addSec('chorus'),addBridge:()=>this.addSec('bridge'),
+ openHist:()=>this.setState({hist:true,ver:0}),closeHist:()=>this.setState({hist:false}),histCls:st.hist?'open':'',
+ save:()=>this.save(),restore:()=>this.restore(),
+ scrub:(e)=>this.setState({ver:Number(e.target.value)}),ver:st.ver,verMax:Math.max(0,st.vers.length-1),
+ cur:st.vers[st.ver]||{name:'',when:''},reelStyle:'transform: rotate('+(st.ver*-140)+'deg)',
+ tokenStyle:tokenStyle(st.ver),toast:st.toast,toastCls:st.toast?'show':'',
+ taskNow:cur<0?'All 5 tasks done. Nice work!':'Task '+(cur+1)+' of 5: '+TASKS[cur][1],taskPct:'width: '+(nDone*20)+'%',taskBump:'bump'+(st.taskK%2),
+ taskOpen:st.taskOpen?'open':'',toggleTasks:()=>this.setState({taskOpen:!st.taskOpen}),
+ tasks:TASKS.map((t,i)=>({n:i+1,t:t[1],cls:st.done[t[0]]?'done':(i===cur?'now':'')})),
+ resetAll:()=>this.setState({screen:'lib',done:{},taskK:0,taskOpen:false,hist:false,songs:this.state.songs.filter((s)=>s.when!=='Just now')})};
+}
+}
+
+</script>
+</body>
+</html>
