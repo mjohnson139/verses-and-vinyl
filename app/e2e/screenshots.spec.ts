@@ -241,6 +241,28 @@ for (const { name, width, height } of chordSizes) {
   });
 }
 
+// History and compare (#35).
+for (const { name, width, height } of sizes) {
+  test(`history screenshots at ${name} width`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.getByTestId('new-song').click();
+    await page.getByTestId('song-title').fill('Morning Light');
+    await page.getByTestId('lyric-line').first().fill('First line\nSecond line');
+    await page.getByTestId('history').click();
+    await page.getByTestId('version-name').fill('First draft');
+    await page.getByTestId('version-save').click();
+    await expect(page.getByTestId('version-row')).toHaveCount(1);
+    await page.screenshot({ path: `e2e/screenshots/history-${name}.png` });
+    await page.getByTestId('history-close').click();
+    await page.getByTestId('lyric-line').nth(1).fill('Changed line');
+    await page.getByTestId('history').click();
+    await page.getByTestId('version-compare').click();
+    await expect(page.getByTestId('compare')).toBeVisible();
+    await page.screenshot({ path: `e2e/screenshots/compare-${name}.png` });
+  });
+}
+
 // Smooth editor (#57): written to docs/screenshots/57/ for the PR.
 /** chordSong with the chorus played twice (a linked copy). */
 function smoothSong() {
@@ -315,5 +337,42 @@ for (const { name, width, height } of smoothSizes) {
     await expect(page.getByTestId('chord-edit')).toBeVisible();
     await settle();
     await page.screenshot({ path: `${dir}/edit-${name}.png` });
+  });
+}
+
+// Arrange, move and delete parts (#30): written to docs/screenshots/30/ for the PR.
+const arrangeSizes = [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'tablet', width: 1024, height: 1366 },
+];
+
+for (const { name, width, height } of arrangeSizes) {
+  test(`arrange screenshots at ${name} width`, async ({ page }) => {
+    const dir = '../docs/screenshots/30';
+    // The sheet and the toast spring in under a second.
+    const settle = () => page.waitForTimeout(900);
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.getByTestId('new-song').click();
+    await page.getByTestId('song-title').fill('Morning Light');
+    await page.getByTestId('lyric-line').first().fill('Paper planets on my ceiling');
+    await page.getByTestId('add-chorus').click();
+    await page.keyboard.type('Hold me through the morning light');
+    await page.getByTestId('add-verse').click();
+    await page.keyboard.type('Rain on the window glass');
+    await page.getByTestId('add-chorus').click();
+    await expect(page.getByTestId('section-name')).toHaveText(['Verse 1', 'Chorus', 'Verse 2', 'Chorus']);
+    await listSettled(page);
+
+    await page.getByTestId('section-more').nth(1).click();
+    await expect(page.getByTestId('arrange-sheet')).toBeVisible();
+    await expect(page.getByTestId('arrange-row')).toHaveCount(4);
+    await settle();
+    await page.screenshot({ path: `${dir}/arrange-${name}.png` });
+
+    await page.getByRole('button', { name: 'Delete Chorus', exact: true }).last().click();
+    await expect(page.getByTestId('toast')).toContainText('Removed one Chorus. The other copies stay.');
+    await settle();
+    await page.screenshot({ path: `${dir}/delete-toast-${name}.png` });
   });
 }

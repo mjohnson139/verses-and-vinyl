@@ -1,10 +1,12 @@
-import { touch } from '@verses-and-vinyl/domain';
-import type { SectionKind, Song } from '@verses-and-vinyl/domain';
+import { buildReview, checkpoint, makeVersion, touch } from '@verses-and-vinyl/domain';
+import type { ID, Review, Song, Version } from '@verses-and-vinyl/domain';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TextStyle } from 'react-native';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { KeyboardAwareScrollView, KeyboardGestureArea, KeyboardStickyView, useKeyboardHandler, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import type { KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
+import { deleteAt, moveAt } from '../editor/arrange';
+import { ArrangeButton, ArrangeSheet } from '../editor/ArrangeSheet';
 import { ChordEditSheet } from '../editor/ChordEditSheet';
 import { ChordLine } from '../editor/ChordLine';
 import type { ChordMode } from '../editor/ChordLine';
@@ -14,6 +16,11 @@ import { flightLanding } from '../editor/chordFlightPath';
 import { ChordPicker } from '../editor/ChordPicker';
 import { ExportButton, ExportSheet } from '../editor/ExportSheet';
 import type { Point } from '../editor/ChordPicker';
+import { CompareView } from '../editor/CompareView';
+import { HistoryButton } from '../editor/HistoryButton';
+import { HistorySheet } from '../editor/HistorySheet';
+import { TOAST, compareSummary, restorePlan, shouldCheckpoint } from '../editor/historySheet';
+import type { VersionsPort } from '../editor/historySheet';
 import { HistoryButtons } from '../editor/HistoryButtons';
 import { canRedo, canUndo, record, redo, startHistory, stepKey, undo } from '../editor/history';
 import type { History } from '../editor/history';
@@ -35,6 +42,7 @@ import { LinkedInfo } from '../editor/LinkedInfo';
 import { SectionBar } from '../editor/SectionBar';
 import { NO_SECTIONS, chorusButtonLabel, fromBar, linkedInfo, noSectionsHint, playCounts, uniqueAt } from '../editor/sections';
 import type { BarAction } from '../editor/sections';
+import { SECTION_TAG } from '../editor/sectionTag';
 import { Toast } from '../ui/Toast';
 import { Fold } from '../ui/Fold';
 import { haptic } from '../ui/haptics';
@@ -50,6 +58,8 @@ interface Props {
   /** Every committed change, already stamped with `touch`. */
   onChange: (song: Song) => void;
   onBack: (song: Song) => void;
+  /** The song's saved versions. */
+  versions: VersionsPort;
 }
 
 const now = () => Date.now();
@@ -68,10 +78,15 @@ const TOAST_ABOVE_SHEET = 168;
 const TOAST_ABOVE_HINT = 84;
 /** The gap between the section bar and the toast above it. */
 const TOAST_GAP = 10;
+/** Over the Arrange sheet, the toast sits near the top, on the scrim the sheet (at most 80% high) leaves clear. */
+const TOAST_OVER_SHEET = 12;
 
-interface ChordToast {
+interface EditorToast {
   text: string;
+  /** Its Undo brings back a removed chord (#34's own undo). */
   removed?: RemovedChord;
+  /** Its Undo is the header's Undo (a deleted part, prototype `tundo`). */
+  history?: boolean;
 }
 
 const SAVE_TEXT: Record<SaveStatus, string> = {
@@ -80,21 +95,12 @@ const SAVE_TEXT: Record<SaveStatus, string> = {
   error: "Couldn't save. Will retry",
 };
 
-const TAG: Record<SectionKind, [string, string]> = {
-  verse: [color.verseBg, color.verseInk],
-  chorus: [color.chorusBg, color.chorusInk],
-  bridge: [color.bridgeBg, color.bridgeInk],
-  intro: [color.otherBg, color.ink],
-  outro: [color.otherBg, color.ink],
-  custom: [color.otherBg, color.ink],
-};
-
 /**
  * The song editor: the title, then each section in play order with one
  * wrapping text field per lyric line. Enter, Backspace and paste are decided
  * by `editor/lineEdit`; this screen applies the result and moves focus.
  */
-export function EditorScreen({ initial, status, onChange, onBack }: Props) {
+export function EditorScreen({ initial, status, onChange, onBack, versions }: Props) {
   // Undo and Redo (editor/history): the stack lives while this song is open, as in the prototype.
   const [history, setHistory] = useState(() => startHistory(withEditableLines(initial)));
   const song = history.present;
@@ -123,6 +129,26 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   const [occurrences, setOccurrences] = useState({ ids: arrangementIds, before: arrangementIds });
   if (occurrences.ids !== arrangementIds) setOccurrences({ ids: arrangementIds, before: occurrences.ids });
   const knownOcc = occurrences.before.split('\u0000');
+  // Saved versions: "Your edits" is kept when the song opens, before a restore and on leaving (fire and forget).
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [saved, setSaved] = useState<Version[]>([]);
+  const [compare, setCompare] = useState<{ version: Version; review: Review; summary: string } | null>(null);
+  const refreshVersions = async () => setSaved(await versions.list());
+  const keepEdits = async (of: Song, at: number) => {
+    if (!shouldCheckpoint(of)) return;
+    const point = checkpoint(await versions.list(), of, at);
+    if (point) await versions.save(point);
+  };
+  // The song as stored, not with the editable empty lines the editor adds, so reopening adds no copy.
+  useEffect(() => {
+    void keepEdits(initial, now()).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const leave = () => {
+    // Only when something changed while the song was open; otherwise the open checkpoint covers it.
+    if (latest.current.updatedAt !== initial.updatedAt) void keepEdits(latest.current, now()).catch(() => undefined);
+    onBack(latest.current);
+  };
   const [mode, setMode] = useState<ChordMode>('lyrics');
   // The occurrence whose "Linked ×N" banner is open (prototype `S.info`).
   const [info, setInfo] = useState<string | null>(null);
@@ -173,13 +199,13 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   const focusTitle = () => lyricFocus.set(withTiming(0, timing.base));
   const [selected, setSelected] = useState<SelectedChord | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [toast, setToast] = useState<ChordToast | null>(null);
+  const [toast, setToast] = useState<EditorToast | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
-  const flash = (next: ChordToast) => {
+  const flash = (next: EditorToast) => {
     clearTimeout(toastTimer.current);
     setToast(next);
-    toastTimer.current = setTimeout(() => setToast(null), next.removed ? TOAST_UNDO_MS : TOAST_MS);
+    toastTimer.current = setTimeout(() => setToast(null), next.removed || next.history ? TOAST_UNDO_MS : TOAST_MS);
   };
   const hideToast = () => {
     clearTimeout(toastTimer.current);
@@ -195,6 +221,12 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
   };
   // A section added from the bar scrolls into view once it has laid out.
   const scrollToEnd = useRef(false);
+  // The Arrange sheet (prototype `S.arr`) and the part it highlights. The sheet stays mounted while it closes.
+  const [arrange, setArrange] = useState<{ open: boolean; focusId: ID | null }>({ open: false, focusId: null });
+  // A sheet drawn in the page (Arrange, History) covers the song: it is out of reach behind it, and the toast moves above the sheet.
+  const covered = arrange.open || historyOpen;
+  // Each part's top in the song, so Done can scroll the highlighted one into view.
+  const sectionTops = useRef(new Map<ID, number>());
   const changeMode = (next: ChordMode) => {
     if (next === mode) return;
     Keyboard.dismiss();
@@ -302,6 +334,38 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     // A new first line takes focus, and the focus scrolls it clear of the bar; a repeated chorus focuses nothing.
     scrollToEnd.current = !r.focus;
   };
+  // Prototype `openArrange`: the keyboard, the picker, the edit sheet and the linked banner close first.
+  const openArrange = (occId: ID) => {
+    Keyboard.dismiss();
+    setPicker(null);
+    setFlight(null);
+    setSelected(null);
+    setInfo(null);
+    scrollToEnd.current = false;
+    setArrange({ open: true, focusId: occId });
+  };
+  const moveInArrange = (occId: ID, dir: -1 | 1) => {
+    const r = moveAt(latest.current, occId, dir);
+    setArrange((a) => ({ ...a, focusId: r.focusId }));
+    if (!commit(r.song)) return;
+    haptic.tick();
+    // A delete's toast would now undo this move instead (the prototype kept it; its Undo would say the wrong thing).
+    hideToast();
+  };
+  const deleteInArrange = (occId: ID) => {
+    const r = deleteAt(latest.current, occId);
+    if (!r) return;
+    setArrange((a) => ({ ...a, focusId: r.focusId }));
+    if (commit(r.song)) haptic.remove();
+    flash({ text: r.message, history: true });
+  };
+  // Prototype `adone`: close, and bring the highlighted part to the top of the song.
+  const doneArrange = () => {
+    setArrange((a) => ({ ...a, open: false }));
+    const top = arrange.focusId ? sectionTops.current.get(arrange.focusId) : undefined;
+    if (top !== undefined) doc.current?.scrollTo({ y: top, animated: true });
+  };
+  const toastUndo = toast?.removed ? undoRemove : toast?.history ? () => step(undo) : undefined;
   const makeUniqueAt = (occId: string) => {
     const r = uniqueAt(latest.current, occId);
     if (!r) return;
@@ -330,6 +394,53 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     const first = occ && song.sections[occ.sectionId]?.lines[0];
     if (occ && first) handles.current.get(`${occ.id}:${first.id}`)?.focusAt(0);
   };
+  const openHistory = () => {
+    Keyboard.dismiss();
+    setPicker(null);
+    setSelected(null);
+    setInfo(null);
+    hideToast();
+    setHistoryOpen(true);
+    void refreshVersions().catch(() => undefined);
+  };
+  const saveVersion = async (name: string) => {
+    try {
+      await versions.save(makeVersion(latest.current, name, 'you', now()));
+      await refreshVersions();
+      flash({ text: TOAST.saved });
+    } catch {
+      flash({ text: "Couldn't save that version" });
+    }
+  };
+  const openCompare = (version: Version) => {
+    const review = buildReview(latest.current, version.snapshot);
+    if (!review.changes.length) return flash({ text: TOAST.matches });
+    setHistoryOpen(false);
+    setCompare({ version, review, summary: compareSummary(version, now()) });
+  };
+  // One restore at a time: a second tap would replay a review built from the song before the first.
+  const restoring = useRef(false);
+  const restore = async (kept: (index: number) => boolean) => {
+    if (!compare || restoring.current) return;
+    restoring.current = true;
+    try {
+      const plan = restorePlan(await versions.list(), latest.current, compare.review, kept, compare.version, now());
+      if ('song' in plan) {
+        // "Your edits" must be safe before the song changes; if it can't be saved, nothing changes.
+        if (plan.before) await versions.save(plan.before);
+        commit(plan.song);
+        setCompare(null);
+        // The restore itself is done; a missing "Restored from" note loses no words.
+        await versions.save(plan.after).catch(() => undefined);
+      }
+      setCompare(null);
+      flash({ text: plan.message });
+    } catch {
+      flash({ text: "Couldn't restore that version" });
+    } finally {
+      restoring.current = false;
+    }
+  };
   const selectedView = selected ? findSelected(song, selected) : null;
   const nudgeable = selectedView ? canNudge(selectedView.line, selectedView.chord) : { left: false, right: false };
   const pickerLine = picker ? song.sections[picker.sectionId]?.lines.find((l) => l.id === picker.lineId) : undefined;
@@ -341,12 +452,13 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
     // Leaving the song unmounts the screen: its sections, pills, sheet and toast vanish with it instead of fading out over My Songs.
     <LayoutAnimationConfig skipExiting>
       <View style={styles.page} testID="editor">
-        <View style={styles.hdr}>
+        {/* Behind the Arrange sheet, the song is out of reach for VoiceOver and TalkBack too. */}
+        <View style={styles.hdr} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
           <View style={[styles.column, styles.padded, styles.row]}>
             {/* The arrow and "My Songs" are one button. */}
             <Pressable
               style={({ pressed }) => [styles.backRow, pressed && styles.pressed]}
-              onPress={() => onBack(song)}
+              onPress={leave}
               testID="back"
               accessibilityRole="button"
               accessibilityLabel="Back to My Songs"
@@ -358,6 +470,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
             </Pressable>
             <View style={styles.grow} />
             <ExportButton onPress={openExport} />
+            <HistoryButton onPress={openHistory} />
             <HistoryButtons canUndo={canUndo(history)} canRedo={canRedo(history)} onUndo={() => step(undo)} onRedo={() => step(redo)} />
           </View>
           {/* Folded, not unmounted: the title would autofocus again on a new song. */}
@@ -384,7 +497,14 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
             </View>
           </Fold>
         </View>
-        <KeyboardGestureArea style={styles.gesture} interpolator="ios" offset={BAR_KEYBOARD_GAP + BAR_HEIGHT} textInputNativeID={LYRIC_NATIVE_ID}>
+        <KeyboardGestureArea
+          style={styles.gesture}
+          accessibilityElementsHidden={covered}
+          importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
+          interpolator="ios"
+          offset={BAR_KEYBOARD_GAP + BAR_HEIGHT}
+          textInputNativeID={LYRIC_NATIVE_ID}
+        >
           <KeyboardAwareScrollView
             ref={doc}
             style={styles.doc}
@@ -413,10 +533,17 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
               {song.arrangement.map((occ) => {
                 const section = song.sections[occ.sectionId];
                 if (!section) return null;
-                const [bg, ink] = TAG[section.kind];
+                const [bg, ink] = SECTION_TAG[section.kind];
                 const count = counts[section.id] ?? 1;
                 return (
-                  <Animated.View key={occ.id} style={styles.sec} entering={knownOcc.includes(occ.id) ? undefined : SECTION_IN} exiting={SECTION_OUT}>
+                  <Animated.View
+                    key={occ.id}
+                    style={styles.sec}
+                    entering={knownOcc.includes(occ.id) ? undefined : SECTION_IN}
+                    exiting={SECTION_OUT}
+                    // Relative to the song's content, less its top padding: room above the part once scrolled to.
+                    onLayout={(e) => sectionTops.current.set(occ.id, e.nativeEvent.layout.y)}
+                  >
                     <View style={styles.sechd}>
                       <Text style={[styles.stag, { backgroundColor: bg, color: ink }]} testID="section-name">
                         {section.name}
@@ -426,6 +553,7 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
                           closePicker();
                           setInfo(info === occ.id ? null : occ.id);
                         }} /> : null}
+                      <ArrangeButton name={section.name} onPress={() => openArrange(occ.id)} />
                     </View>
                     <Reveal open={info === occ.id && count > 1}>
                       <LinkedInfo text={linkedInfo(section.kind, count)} onMakeUnique={() => makeUniqueAt(occ.id)} />
@@ -476,12 +604,15 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
           </KeyboardAwareScrollView>
           {mode === 'lyrics' ? (
             <KeyboardStickyView style={[styles.barSlot, { paddingBottom: barPadBottom }]} offset={{ closed: 0, opened: barOpenedOffset(insets.bottom) }}>
-              <SectionBar onAdd={addFromBar} chorusLabel={chorusButtonLabel(song)} onHideKeyboard={keyboardShown ? Keyboard.dismiss : undefined} />
-              {toast ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={barPadBottom + BAR_HEIGHT + TOAST_GAP} /> : null}
+              {/* Hidden while Arrange is open (prototype `barHTML`), but kept in the layout so the song doesn't move. */}
+              <View style={covered && styles.hidden} pointerEvents={covered ? 'none' : 'auto'} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
+                <SectionBar onAdd={addFromBar} chorusLabel={chorusButtonLabel(song)} onHideKeyboard={keyboardShown ? Keyboard.dismiss : undefined} />
+              </View>
+              {toast && !covered ? <Toast text={toast.text} onUndo={toastUndo} bottom={barPadBottom + BAR_HEIGHT + TOAST_GAP} /> : null}
             </KeyboardStickyView>
           ) : null}
         </KeyboardGestureArea>
-        {mode === 'chords' && !picker && !selected ? (
+        {mode === 'chords' && !picker && !selected && !covered ? (
           <View style={[styles.hintWrap, { bottom: BAR_REST_GAP + insets.bottom }]} pointerEvents="none">
             <View style={styles.hint} testID="chord-hint">
               <Text style={styles.spark}>✦</Text>
@@ -510,7 +641,12 @@ export function EditorScreen({ initial, status, onChange, onBack }: Props) {
           onClose={closePicker}
         />
         <ChordFlight flight={flight} onLanded={landed} />
-        {toast && mode === 'chords' ? <Toast text={toast.text} onUndo={toast.removed ? undoRemove : undefined} bottom={selectedView ? TOAST_ABOVE_SHEET : !picker ? TOAST_ABOVE_HINT + insets.bottom : undefined} /> : null}
+        {compare ? <CompareView review={compare.review} summary={compare.summary} onClose={() => setCompare(null)} onRestore={(kept) => void restore(kept)} /> : null}
+        <ArrangeSheet open={arrange.open} song={song} focusId={arrange.focusId} onMove={moveInArrange} onDelete={deleteInArrange} onDone={doneArrange} />
+        {toast && mode === 'chords' && !covered ? <Toast text={toast.text} onUndo={toastUndo} bottom={selectedView ? TOAST_ABOVE_SHEET : !picker ? TOAST_ABOVE_HINT + insets.bottom : undefined} /> : null}
+        {/* After the sheet, so it stays above it, inside the page's bounds: its Undo can be tapped on Android too. */}
+        <HistorySheet open={historyOpen} song={song} versions={saved} now={now()} onSave={(name) => void saveVersion(name)} onCompare={openCompare} onClose={() => setHistoryOpen(false)} />
+        {toast && covered ? <Toast text={toast.text} onUndo={toastUndo} top={TOAST_OVER_SHEET} /> : null}
         {exporting ? <ExportSheet song={song} onClose={() => setExporting(false)} /> : null}
       </View>
     </LayoutAnimationConfig>
@@ -550,6 +686,7 @@ const styles = StyleSheet.create({
   stag: { fontSize: 14, fontWeight: '800', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, overflow: 'hidden', transform: [{ rotate: '-2deg' }] },
   linked: { borderStyle: 'dashed', borderColor: color.linked },
   barSlot: { paddingHorizontal: 12, paddingTop: 6 },
+  hidden: { opacity: 0 },
   empty: { alignItems: 'center', paddingVertical: 26, paddingHorizontal: 20 },
   emptyTitle: { fontSize: 19, fontWeight: '800', color: color.ink, marginBottom: 6 },
   emptyText: { fontSize: 14, lineHeight: 20, color: color.muted, textAlign: 'center' },

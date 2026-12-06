@@ -9,3 +9,4 @@ export * from './versions';
 export * from './stored';
 export * from './details';
 export * from './sound';
+export * from './review';

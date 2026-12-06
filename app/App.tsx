@@ -288,7 +288,7 @@ export default function App() {
         <SafeAreaProvider>
           <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
             {open ? (
-              <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} />
+              <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} />
             ) : (
               // Opening a song unmounts My Songs at once: a toast on it doesn't fade out over the song.
               <LayoutAnimationConfig skipExiting>

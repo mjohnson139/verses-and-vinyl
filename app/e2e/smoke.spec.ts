@@ -11,6 +11,20 @@ async function expectLines(page: Page, lines: string[]) {
 const caret = (field: Locator) =>
   field.evaluate((el) => (el as HTMLTextAreaElement).selectionStart);
 
+/** No two of these elements' boxes overlap (layout checks, owner 2026-12-06). */
+async function expectNoOverlap(items: Locator) {
+  const boxes = [];
+  for (const el of await items.all()) boxes.push((await el.boundingBox())!);
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i]!;
+      const b = boxes[j]!;
+      const apart = a.x + a.width <= b.x + 0.5 || b.x + b.width <= a.x + 0.5 || a.y + a.height <= b.y + 0.5 || b.y + b.height <= a.y + 0.5;
+      expect(apart, `items ${i} and ${j} overlap: ${JSON.stringify(a)} ${JSON.stringify(b)}`).toBe(true);
+    }
+  }
+}
+
 async function createSong(page: Page, title: string, lyrics: string) {
   await page.getByTestId('new-song').click();
   await expect(page.getByTestId('editor')).toBeVisible();
@@ -459,6 +473,152 @@ test.describe('sections', () => {
   });
 });
 
+test.describe('arrange', () => {
+  const rows = (page: Page) => page.getByTestId('arrange-row');
+  const rowNames = (page: Page) => page.getByTestId('arrange-name');
+  const names = (page: Page) => page.getByTestId('section-name');
+  const toast = (page: Page) => page.getByTestId('toast');
+  const add = (page: Page, kind: 'verse' | 'chorus' | 'bridge') =>
+    page.getByTestId(`add-${kind}`).click();
+  const openArrange = (page: Page, n: number) =>
+    page.getByTestId('section-more').nth(n).click();
+
+  async function newSong(page: Page) {
+    await page.getByTestId('new-song').click();
+    await expect(page.getByTestId('editor')).toBeVisible();
+  }
+
+  /** Verse 1, Chorus, Verse 2, each with words. */
+  async function threePartSong(page: Page) {
+    await newSong(page);
+    await page.getByTestId('lyric-line').first().fill('Paper planets');
+    await add(page, 'chorus');
+    await page.keyboard.type('Hold me tight');
+    await add(page, 'verse');
+    await page.keyboard.type('Second morning');
+  }
+
+  test('R2: open Arrange from ⋯ with that part highlighted, move a part, Done', async ({ page }) => {
+    await threePartSong(page);
+    await openArrange(page, 1);
+
+    const sheet = page.getByTestId('arrange-sheet');
+    await expect(sheet).toBeVisible();
+    await expect(page.getByText('Arrange song', { exact: true })).toBeVisible();
+    await expect(page.getByText('Move parts up or down, or delete them. Undo brings anything back.')).toBeVisible();
+    await expect(rows(page)).toHaveCount(3);
+    await expect(page.getByTestId('arrange-num')).toHaveText(['1', '2', '3']);
+    await expect(rowNames(page)).toHaveText(['Verse 1', 'Chorus', 'Verse 2']);
+    await expect(page.getByTestId('arrange-line')).toHaveText(['Paper planets', 'Hold me tight', 'Second morning']);
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(rows(page).nth(0)).not.toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('arrange-up').first()).toBeDisabled();
+    await expect(page.getByTestId('arrange-down').last()).toBeDisabled();
+    await expect(page.getByTestId('arrange-down').first()).toBeEnabled();
+
+    await page.getByRole('button', { name: 'Move Chorus down', exact: true }).click();
+    await expect(rowNames(page)).toHaveText(['Verse 1', 'Verse 2', 'Chorus']);
+    await expect(rows(page).nth(2)).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('arrange-num')).toHaveText(['1', '2', '3']);
+    await expect(page.getByTestId('arrange-down').last()).toBeDisabled();
+
+    await page.getByTestId('arrange-done').click();
+    await expect(sheet).toHaveCount(0);
+    await expect(names(page)).toHaveText(['Verse 1', 'Verse 2', 'Chorus']);
+
+    await page.getByTestId('back').click();
+    await expect(page.getByTestId('library')).toBeVisible();
+    await page.reload();
+    await page.getByTestId('song-row').click();
+    await expect(names(page)).toHaveText(['Verse 1', 'Verse 2', 'Chorus']);
+  });
+
+  test('R2: delete one linked copy; the others keep their words', async ({ page }) => {
+    await newSong(page);
+    await page.getByTestId('lyric-line').first().fill('Verse line');
+    await add(page, 'chorus');
+    await page.keyboard.type('Hold on');
+    await add(page, 'chorus');
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus', 'Chorus']);
+
+    await openArrange(page, 2);
+    await expect(page.getByTestId('arrange-linked')).toHaveCount(2);
+    await expect(page.getByTestId('arrange-linked')).toHaveText(['linked', 'linked']);
+    await page.getByRole('button', { name: 'Delete Chorus', exact: true }).last().click();
+
+    await expect(toast(page)).toContainText('Removed one Chorus. The other copies stay.');
+    await expect(rowNames(page)).toHaveText(['Verse 1', 'Chorus']);
+    await expect(page.getByTestId('arrange-linked')).toHaveCount(0);
+
+    await page.getByTestId('arrange-done').click();
+    await expect(page.getByTestId('arrange-sheet')).toHaveCount(0);
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus']);
+    await expectLines(page, ['Verse line', 'Hold on']);
+  });
+
+  test('R2: delete the last copy of a section, then Undo from the toast and from the header', async ({ page }) => {
+    await threePartSong(page);
+    await openArrange(page, 2);
+    await page.getByRole('button', { name: 'Delete Verse 2', exact: true }).click();
+
+    await expect(toast(page)).toContainText('Deleted Verse 2');
+    await expect(rowNames(page)).toHaveText(['Verse 1', 'Chorus']);
+    // The new last part is highlighted.
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+
+    await page.getByTestId('toast-undo').click();
+    await expect(toast(page)).toHaveCount(0);
+    await expect(rowNames(page)).toHaveText(['Verse 1', 'Chorus', 'Verse 2']);
+    await expect(page.getByTestId('arrange-line')).toHaveText(['Paper planets', 'Hold me tight', 'Second morning']);
+
+    await page.getByRole('button', { name: 'Delete Verse 2', exact: true }).click();
+    await expect(rowNames(page)).toHaveText(['Verse 1', 'Chorus']);
+    await page.getByTestId('arrange-done').click();
+    await expect(page.getByTestId('arrange-sheet')).toHaveCount(0);
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus']);
+
+    await page.getByTestId('undo').click();
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus', 'Verse 2']);
+    await expectLines(page, ['Paper planets', 'Hold me tight', 'Second morning']);
+
+    await page.getByTestId('redo').click();
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus']);
+  });
+
+  test("R2: delete every part shows the empty hint, and the song's empty state", async ({ page }) => {
+    await threePartSong(page);
+    await openArrange(page, 0);
+    for (let i = 0; i < 3; i++) await page.getByTestId('arrange-delete').first().click();
+
+    await expect(rows(page)).toHaveCount(0);
+    await expect(page.getByTestId('arrange-empty')).toHaveText('No sections left. Add one from the bar below the song.');
+
+    await page.getByTestId('arrange-done').click();
+    await expect(page.getByTestId('arrange-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('no-sections')).toBeVisible();
+  });
+
+  test('R2: the backdrop closes Arrange, and the bar is hidden while it is open', async ({ page }) => {
+    await threePartSong(page);
+    const addVerse = page.getByTestId('add-verse');
+    await expect(addVerse).toBeVisible();
+
+    await openArrange(page, 0);
+    await expect(page.getByTestId('arrange-sheet')).toBeVisible();
+    // Invisible and out of reach: the scrim, not the bar, takes a tap here.
+    const barWrap = page.getByTestId('section-bar').locator('..');
+    await expect(barWrap).toHaveCSS('opacity', '0');
+    await expect(addVerse.click({ trial: true, timeout: 1000 })).rejects.toThrow();
+
+    await page.getByTestId('arrange-backdrop').click({ position: { x: 5, y: 5 } });
+    await expect(page.getByTestId('arrange-sheet')).toHaveCount(0);
+    await expect(barWrap).toHaveCSS('opacity', '1');
+
+    await add(page, 'verse');
+    await expect(names(page)).toHaveText(['Verse 1', 'Chorus', 'Verse 2', 'Verse 3']);
+  });
+});
+
 test.describe('chords', () => {
   const LINE = 'Paper planets on my ceiling';
   const pills = (page: Page) => page.getByTestId('chord-pill');
@@ -529,8 +689,19 @@ test.describe('chords', () => {
     await newSong(page);
     await chordsMode(page);
     await tapLetter(page, 0);
-    await expect(page.getByTestId('picker-root')).toHaveCount(0);
+    // Both pages are always in the popover (#79): Build your own waits a page to the right, clipped, until it slides in.
+    // Wait for the picker first: a count of 0 straight after the tap passed only because the popover hadn't mounted.
+    const picker = page.getByTestId('chord-picker');
+    await expect(picker).toBeVisible();
+    // Where the first root is, from the popover's middle: right of it while hidden, left of it once shown.
+    const firstRootX = async () => {
+      const box = await picker.boundingBox();
+      const root = await page.getByTestId('picker-root').first().boundingBox();
+      return box && root ? root.x - (box.x + box.width / 2) : Number.NaN;
+    };
+    expect(await firstRootX()).toBeGreaterThan(0);
     await page.getByTestId('picker-build').click();
+    await expect.poll(firstRootX).toBeLessThan(0);
     await page.getByTestId('picker-root').filter({ hasText: /^D$/ }).click();
     await page.getByTestId('picker-quality').filter({ hasText: /^sus4$/ }).click();
     await expect(page.getByTestId('picker-place')).toHaveText('Place Dsus4');
@@ -685,6 +856,20 @@ test.describe('chords', () => {
     for (let i = 0; i < 3; i++) await page.getByTestId('nudge-right').click();
     await expect(page.getByTestId('toast')).toContainText('Another chord is already there');
     await expect(pills(page)).toHaveCount(2);
+  });
+
+  // Owner, 2026-12-06: two chords on letters side by side drew one pill half under the other.
+  test('chords on letters side by side never overlap, in either mode', async ({ page }) => {
+    await newSong(page);
+    await chordsMode(page);
+    await placeAt(page, 0, 'G');
+    await placeAt(page, 1, 'C');
+    await placeAt(page, 2, 'Am');
+    await expect(pills(page)).toHaveCount(3);
+    await expectNoOverlap(pills(page));
+    await page.getByTestId('mode-lyrics').click();
+    await expect(pills(page)).toHaveCount(3);
+    await expectNoOverlap(pills(page));
   });
 
   test('swap a chord', async ({ page }) => {
@@ -939,6 +1124,127 @@ test('copy puts the lyrics on the clipboard and says so', async ({ page, context
   await page.getByTestId('export-copy').click();
   await expect(page.getByTestId('toast')).toHaveText('Copied. Paste it into Compose');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('[Verse 1]\nFirst line\nSecond line');
+});
+
+// Saved versions (#35): History sheet, Save version, compare and partial restore.
+async function newSongWithTwoLines(page: Page) {
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('song-title').fill('Morning Light');
+  await page.getByTestId('lyric-line').first().fill('First line\nSecond line');
+  await expectLines(page, ['First line', 'Second line']);
+}
+
+async function saveVersionNamed(page: Page, name: string) {
+  await page.getByTestId('history').click();
+  await page.getByTestId('version-name').fill(name);
+  await page.getByTestId('version-save').click();
+  await expect(page.getByTestId('toast').filter({ hasText: 'Version saved' })).toBeVisible();
+}
+
+test('save a version in History', async ({ page }) => {
+  await newSongWithTwoLines(page);
+  await page.getByTestId('history').click();
+  await expect(page.getByTestId('history-sheet')).toBeVisible();
+  await expect(page.getByText('No versions yet')).toBeVisible();
+  await page.getByTestId('version-name').fill('First draft');
+  await page.getByTestId('version-save').click();
+  await expect(page.getByTestId('toast').filter({ hasText: 'Version saved' })).toBeVisible();
+  const row = page.getByTestId('version-row');
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('First draft');
+  await expect(row).toContainText('matches now');
+  await expect(page.getByTestId('version-compare')).toHaveCount(0);
+});
+
+test('compare and restore a version, then undo', async ({ page }) => {
+  await newSongWithTwoLines(page);
+  await saveVersionNamed(page, 'First draft');
+  await page.getByTestId('history-close').click();
+  await expect(page.getByTestId('history-sheet')).toHaveCount(0);
+  await page.getByTestId('lyric-line').nth(1).fill('Changed line');
+
+  await page.getByTestId('history').click();
+  await page.getByTestId('version-compare').click();
+  await expect(page.getByTestId('compare')).toBeVisible();
+  await expect(page.getByTestId('change-toggle')).toHaveCount(1);
+  await expect(page.getByTestId('kept-count')).toHaveText('1 of 1 kept');
+  await page.getByTestId('compare-restore').click();
+  await expect(page.getByTestId('toast').filter({ hasText: 'Version restored' })).toBeVisible();
+  await expect(page.getByTestId('compare')).toHaveCount(0);
+  await expectLines(page, ['First line', 'Second line']);
+
+  await page.getByTestId('history').click();
+  const rows = page.getByTestId('version-row');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText('Restored from “First draft”');
+  await expect(rows.nth(1)).toContainText('Your edits');
+  await page.getByTestId('history-close').click();
+
+  // One Undo brings the edit back.
+  await page.getByTestId('undo').click();
+  await expectLines(page, ['First line', 'Changed line']);
+});
+
+// Owner, 2026-12-06: the name field cut off its placeholder, the title wrapped beside the close button, and the
+// sheet was short and crowded. These checks keep the History sheet roomy at phone and tablet sizes.
+for (const { name, width, height } of [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'small phone', width: 320, height: 568 },
+  { name: 'tablet', width: 1024, height: 1366 },
+]) {
+  test(`the History sheet has room for everything on a ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await newSongWithTwoLines(page);
+    await saveVersionNamed(page, 'A long version name that cannot fit on one line of a phone');
+    await page.getByTestId('lyric-line').nth(1).fill('Changed line');
+    await page.getByTestId('history-close').click();
+    await page.getByTestId('history').click();
+    await expect(page.getByTestId('version-row')).toHaveCount(1);
+
+    // The name field is tall enough for its text and its padding.
+    const field = page.getByTestId('version-name');
+    const fits = await field.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.25;
+      return el.clientHeight >= line + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    });
+    expect(fits).toBe(true);
+    expect((await field.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+    // The title is one line and clear of the close button.
+    const title = page.getByRole('heading', { name: 'History' });
+    const titleBox = (await title.boundingBox())!;
+    const lineHeight = await title.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+    expect(titleBox.height).toBeLessThan(lineHeight * 1.5);
+    await expectNoOverlap(page.getByRole('heading', { name: 'History' }).or(page.getByTestId('history-close')));
+
+    // The sheet is not a short strip at the bottom of the screen.
+    const sheet = (await page.getByTestId('history-panel').boundingBox())!;
+    expect(sheet.height).toBeGreaterThanOrEqual(Math.min(height * 0.6, 600));
+
+    // A row's name, its time and its Compare button stay inside the row, apart.
+    const row = page.getByTestId('version-row').first();
+    const rowBox = (await row.boundingBox())!;
+    const compare = row.getByTestId('version-compare');
+    const compareBox = (await compare.boundingBox())!;
+    expect(compareBox.x + compareBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 0.5);
+    expect(compareBox.height).toBeGreaterThanOrEqual(44);
+    await expectNoOverlap(row.getByText(/A long version name/).or(compare));
+  });
+}
+
+test('skip all, then restore changes nothing', async ({ page }) => {
+  await newSongWithTwoLines(page);
+  await saveVersionNamed(page, 'First draft');
+  await page.getByTestId('history-close').click();
+  await page.getByTestId('lyric-line').nth(1).fill('Changed line');
+  await page.getByTestId('history').click();
+  await page.getByTestId('version-compare').click();
+  await page.getByTestId('skip-all').click();
+  await expect(page.getByTestId('kept-count')).toHaveText('0 of 1 kept');
+  await page.getByTestId('compare-restore').click();
+  await expect(page.getByTestId('toast').filter({ hasText: 'Nothing kept, so nothing changed' })).toBeVisible();
+  await expectLines(page, ['First line', 'Changed line']);
 });
 
 test.describe('reduced motion', () => {

@@ -4,6 +4,40 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-05: Tablet layout: two panes in landscape, a wider column in portrait
+
+- **The owner chose two panes in landscape** (2026-12-05, #36). At a window width of 1000 pt or more, My Songs is on the left (320 pt) and the open song is on the right. From 700 pt to 999 pt, one pane with a 680 pt song column. Less than 700 pt, the phone layout.
+- The layout comes from the window width, not the device, so Split View and Slide Over get the correct layout.
+- In two panes, "‹ My Songs" is hidden in the editor. With no song open, the right pane says "Pick a song, or start a new one."
+- Plan: `docs/plans/2026-12-05-phone-and-tablet-layouts.md`.
+
+### 2026-12-05: Arrange is an in-page sheet held to the song's column; its delete toast sits on top
+Decided by the session in #30, on the issue's defaults; the owner can overrule on the V&V Preview build.
+- **The delete toast's Undo works on Android.** While Arrange is open, the toast renders at the editor's root, after the sheet, pinned near the top on the scrim (the sheet is at most 80% high, so that band is always clear). Its Undo is inside its parent's bounds, so Android delivers the tap; the Lyrics-mode toast in the bar's slot sits outside its parent and couldn't take one. Once the sheet closes, toasts go back to their usual places. The prototype's editor toast also sits high on the screen (`.toast`, `top: 222px`).
+- **On a tablet the sheet is held to the song's column** (560 pt, `COLUMN`), as Key & tempo; the prototype says nothing for tablets. #36 may change both.
+- **The section bar hides while Arrange is open** (prototype `barHTML`) by turning invisible and untappable, not by unmounting: the bar sits in the page's layout, so removing it would move the song under the scrim.
+- **A move clears a delete's toast.** The prototype left "Deleted Bridge" up after a move, so its Undo would have taken back the move instead. Undo in the header still steps back through both.
+- **Haptics:** a move ticks (`haptic.tick`), a delete is the soft `haptic.remove`, as for a removed chord.
+
+### 2026-12-06: Export has a Sound prompt and a Sound brief; Share does the copying on devices
+Owner, 2026-12-06: "I want to … get the export song brief that I can feed into Google flow music. So the other pr is fast tracked and I want a sound prompt as well."
+- **Sound and Brief tabs** in the Export sheet, ported from the prototype's `soundPrompt` and `soundBrief` (`domain/src/sound.ts`), without artist profiles (still parked). The prompt is one line for the Sound box of Flow Music; the brief spells out the title, vocals, tempo, key, structure and chords, then the prompt.
+- **A prompt made from the song.** Version 1 has no sound page, so when no sound is typed the prompt is made by fixed rules: the tempo gives the feel and a band to suit it, the key's mode gives the mood, the chords give the harmony, the sections give the shape, and the words per line give the vocal delivery. Then the key and the tempo. No AI and nothing leaves the device; the songwriter can edit the prompt in the music app.
+- **No native clipboard for now.** `expo-clipboard` is taken out, so the update reaches the test apps without new builds. On a phone or tablet the sheet shows one Share button (the share sheet has Copy and every app to paste into); the web build keeps Copy. Bring `expo-clipboard` back with the next native build.
+
+### 2026-12-06: The History sheet is a record crate; chord pills never overlap
+Owner, 2026-12-06, after testing PR 85 on an iPhone: "Overall this screen is weak. I don't like the way it animates in and the style is lame. I want this to feel cool and fun to use. Discard all standards and make something fun to use", and "note the problems with the screen format".
+- **A record crate** (`app/src/editor/HistorySheet.tsx`, `app/src/ui/Vinyl.tsx`). The sheet is dark, like a record shop, and comes up on the shared sheet spring (drag down to close). A big record drops into the header with a spin and keeps turning. Each version is a record in a coloured sleeve (the colour comes from the version's id). Save version squashes under the thumb, gives a success haptic and throws a burst of notes; the new record drops into the crate with a bounce. Compare slides the record out of its sleeve and spins it, then the compare view opens. The version that matches the song now spins on its own, next to a small level meter. On a phone, Compare is a round play button, so a long name has room. Reduce Motion stops the spins, the burst and the bounces.
+- **Layout fixes, with checks** (`e2e/smoke.spec.ts`, "the History sheet has room for everything"): the name field has a fixed height and no vertical padding, so iOS can't cut off its placeholder; the title is one line and clear of the close button; the sheet is at least 60% of the screen (up to 600 pt), so it is not a short strip.
+- **Chord pills never overlap** (`spreadSpots` in `app/src/editor/chordLayout.ts`). On each visual line, a pill that would touch the one before it moves right just enough to clear it; a pill with room stays over its letter. Checked in "chords on letters side by side never overlap, in either mode".
+
+### 2026-12-05: Saved versions: when they are kept, and how a restore works
+
+- **"Your edits" is kept on its own** when a song opens, when the songwriter leaves it after a change, and before a restore, unless the newest version already has the same words. The prototype kept it only before a restore; the issue's default added opening and leaving (#35), so a session's work can always be compared later. A blank song gets none.
+- **"Save version"** in the History sheet keeps the song now, with an optional name ("Saved version" when empty).
+- **Compare and restore** follow the prototype's review: each change (title, key, tempo, song order, a section's name, a line edited, added or removed) can be kept or skipped; Restore applies what is kept as one Undo step and notes it as `Restored from “<name>”`. Nothing kept changes nothing. The change-by-change playback animation is left out for now.
+- **The latest 60 versions** are kept, named or not, as in the prototype. If named versions get pushed out in real use, we keep named ones first.
+
 ### 2026-12-05: The chord picker is a popover at the letter; softer motion; the chord flies to its letter
 Decided by the session in #79, on the issue's defaults; the owner judges the feel on the V&V Preview build and can overrule. Owner, 2026-12-05, after testing #57 on an iPhone: "my biggest complaint is just this bottom sheet for chords. When I tap, it's just really abrupt and it's big … a little floating window with an arrow from where you tapped"; "anytime we're animating the keyboard in or anything like that, it just needs to be a little slower"; "a game and how everything's kind of animated from one thing to the next we kind of want that feel".
 - **A popover, not a sheet** (`app/src/ui/Popover.tsx`, placement rules in `popoverLayout.ts`). It opens below the tapped letter if it fits, else above it, else on the side with more room (it then scrolls). Above the letter, the arrow points at the chord row, so it never covers the place where the chord lands. 380 pt wide at most, and never wider than the screen less 12 pt each side: almost full width on a phone, narrow on a tablet. It grows out of its arrow on a soft spring with a small overshoot (`spring.popover`), and shrinks back into it as it closes. This replaces the 55% sheet of the #57 entry above.
