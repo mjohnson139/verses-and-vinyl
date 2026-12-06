@@ -1,4 +1,4 @@
-import { chordProBlocks, chordProLine, lyricBlocks, toChordPro, toLyrics } from '../export';
+import { chordProLine, toChordPro, toLyrics } from '../export';
 import { addSection, createSong } from '../song';
 import { counter, line, paperPlanets, section } from './fixtures';
 
@@ -113,19 +113,5 @@ describe('toChordPro', () => {
     s.sections = { b: section('b', 'bridge', 'Bridge', [line('a', 'over')]) };
     s.arrangement = [{ id: 'o', sectionId: 'b' }];
     expect(toChordPro(s)).toContain('{start_of_bridge: Bridge}\nover\n{end_of_bridge}');
-  });
-});
-
-describe('lyricBlocks and chordProBlocks', () => {
-  it('give one block per section played, which join into the whole export', () => {
-    const song = paperPlanets();
-    const lyrics = lyricBlocks(song);
-    expect(lyrics.map((b) => b.name)).toEqual(['Verse 1', 'Chorus', 'Verse 2', 'Chorus']);
-    expect(lyrics[1]!.text.startsWith('[Chorus]\nPaper planets on my ceiling')).toBe(true);
-    expect(lyrics.map((b) => b.text).join('\n\n')).toBe(toLyrics(song));
-    const cp = chordProBlocks(song);
-    expect(cp).toHaveLength(4);
-    expect(cp[1]!.text.startsWith('{start_of_chorus: Chorus}\n[C]Paper')).toBe(true);
-    expect(toChordPro(song).endsWith(cp[3]!.text)).toBe(true);
   });
 });

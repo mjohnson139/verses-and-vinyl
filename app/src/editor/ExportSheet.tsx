@@ -1,13 +1,14 @@
 import { displayTitle } from '@verses-and-vinyl/domain';
 import type { Song } from '@verses-and-vinyl/domain';
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import type { TextStyle } from 'react-native';
+import { Modal, Platform, Pressable, Share, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Toast } from '../ui/Toast';
 import { COLUMN, color } from '../ui/theme';
 import { copyText } from './clipboard';
-import { COPY_FAILED, EMPTY_EXPORT, EXPORT_FORMATS, NOTHING_TO_COPY, SHARE_FAILED, copiedMessage, copyLabel, exportParts, exportSubtitle, exportText, hasWords, partCopied, shareLabel } from './exportSheet';
-import type { ExportFormat, ExportPart } from './exportSheet';
+import { COPY_FAILED, EMPTY_EXPORT, EXPORT_FORMATS, NOTHING_TO_COPY, SHARE_FAILED, copiedMessage, copyLabel, exportSubtitle, exportText, hasWords, shareLabel } from './exportSheet';
+import type { ExportFormat } from './exportSheet';
 
 const TOAST_MS = 2400;
 const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
@@ -31,7 +32,7 @@ export function ExportButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-/** The Export sheet (prototype `exportHTML`, `openExport`, `copyExport`): each part with its own Copy, then Share and Copy for the whole text. */
+/** The Export sheet (prototype `exportHTML`, `openExport`, `copyExport`): a preview of the text, Share and Copy. */
 export function ExportSheet({ song, onClose }: { song: Song; onClose: () => void }) {
   const [format, setFormat] = useState<ExportFormat>('lyrics');
   const [toast, setToast] = useState<string | null>(null);
@@ -54,20 +55,6 @@ export function ExportSheet({ song, onClose }: { song: Song; onClose: () => void
       await Share.share({ message: text, title: displayTitle(song) });
     } catch {
       flash(SHARE_FAILED);
-    }
-  };
-  const parts = exportParts(song, format);
-  /** One part: copied where there is a clipboard (web), else shared (the share sheet has Copy). */
-  const copyPart = async (part: ExportPart) => {
-    try {
-      if (copyText) {
-        await copyText(part.text);
-        flash(partCopied(part));
-      } else {
-        await Share.share({ message: part.text });
-      }
-    } catch {
-      flash(copyText ? COPY_FAILED : SHARE_FAILED);
     }
   };
   const copy = async () => {
@@ -114,37 +101,17 @@ export function ExportSheet({ song, onClose }: { song: Song; onClose: () => void
               );
             })}
           </View>
-          {/* The export a part at a time, each with its own Copy (owner, 2026-12-06). Long-press a part's text to copy some of it. */}
-          <ScrollView style={{ maxHeight: height * 0.46 }} contentContainerStyle={styles.parts} testID="export-parts">
-            {parts.length === 0 ? (
-              <Text style={styles.empty} testID="export-empty">
-                {EMPTY_EXPORT}
-              </Text>
-            ) : (
-              parts.map((part, i) => (
-                <View key={`${format}-${i}`} style={styles.part} testID="export-part">
-                  <View style={styles.partHead}>
-                    <Text style={styles.partLabel} numberOfLines={1}>
-                      {part.label}
-                    </Text>
-                    <Pressable
-                      style={({ pressed }) => [styles.partCopy, pressed && styles.partCopyPressed]}
-                      onPress={() => void copyPart(part)}
-                      testID="export-part-copy"
-                      accessibilityRole="button"
-                      accessibilityLabel={`${copyText ? 'Copy' : 'Share'} ${part.label}`}
-                      hitSlop={6}
-                    >
-                      <Text style={styles.partCopyText}>{copyText ? 'Copy' : 'Share'}</Text>
-                    </Pressable>
-                  </View>
-                  <Text style={styles.partText} selectable testID="export-part-text">
-                    {part.text}
-                  </Text>
-                </View>
-              ))
-            )}
-          </ScrollView>
+          <TextInput
+            testID="export-text"
+            style={[styles.preview, { height: Math.min(280, height * 0.36) }]}
+            value={text}
+            multiline
+            editable={false}
+            selectTextOnFocus
+            placeholder={EMPTY_EXPORT}
+            placeholderTextColor={color.faint}
+            accessibilityLabel="Exported text"
+          />
           <View style={styles.actions}>
             <Pressable style={[styles.action, styles.share, !words && styles.off]} onPress={share} disabled={!words} testID="export-share" accessibilityRole="button" accessibilityState={{ disabled: !words }}>
               <Text style={styles.shareText}>{copyText ? 'Share' : shareLabel(format)}</Text>
@@ -162,6 +129,7 @@ export function ExportSheet({ song, onClose }: { song: Song; onClose: () => void
   );
 }
 
+const noOutline = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as TextStyle;
 const STROKE = 2;
 
 const styles = StyleSheet.create({
@@ -196,15 +164,19 @@ const styles = StyleSheet.create({
   segmentOn: { backgroundColor: color.card },
   segmentText: { fontSize: 13, fontWeight: '700', color: color.segInk },
   segmentTextOn: { color: color.ink },
-  parts: { gap: 8, paddingBottom: 2 },
-  empty: { fontSize: 14, color: color.faint, paddingVertical: 24, textAlign: 'center' },
-  part: { padding: 12, backgroundColor: color.card, borderWidth: 2, borderColor: color.border, borderRadius: 14, gap: 6 },
-  partHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  partLabel: { flex: 1, minWidth: 0, fontSize: 12, fontWeight: '800', letterSpacing: 0.6, color: color.muted, textTransform: 'uppercase' },
-  partCopy: { minHeight: 36, minWidth: 64, paddingHorizontal: 12, borderRadius: 12, backgroundColor: color.pinkSoft, alignItems: 'center', justifyContent: 'center' },
-  partCopyPressed: { backgroundColor: color.undo },
-  partCopyText: { fontSize: 14, fontWeight: '800', color: color.pinkDeep },
-  partText: { fontFamily: MONO, fontSize: 13, lineHeight: 19, color: color.ink },
+  preview: {
+    ...noOutline,
+    padding: 12,
+    fontFamily: MONO,
+    fontSize: 13,
+    lineHeight: 19,
+    color: color.ink,
+    backgroundColor: color.card,
+    borderWidth: 2,
+    borderColor: color.border,
+    borderRadius: 14,
+    textAlignVertical: 'top',
+  },
   actions: { flexDirection: 'row', gap: 10, marginTop: 14 },
   action: { flex: 1, minHeight: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   share: { backgroundColor: color.pink },
