@@ -37,6 +37,34 @@ export function versionRow(version: Version, song: Song, now: number): VersionRo
   };
 }
 
+/** The History sheet's words (owner, 2026-12-06: a fun record crate, not a plain list). */
+export const HISTORY_COPY = {
+  title: 'History',
+  sub: 'Each saved version is a record. Spin one to compare it.',
+  press: 'Press a new record',
+  placeholder: 'Name this version (optional)',
+  save: 'Save version',
+  emptyTitle: 'No versions yet',
+  emptyText: 'Save a version and it shows up here.',
+  nowPlaying: 'matches now',
+  compare: 'Compare',
+} as const;
+
+/** "1 record", "3 records": the crate's count. */
+export function crateCount(n: number): string {
+  return n === 1 ? '1 record' : `${n} records`;
+}
+
+/** Record label colours: bright, and each one readable under white text. */
+export const LABELS = ['#D6246A', '#6A4BF0', '#F08A24', '#1FA37A', '#2F7BE0', '#C23BD4', '#E0453A', '#0E9AA7'] as const;
+
+/** A version's label colour: the same version always gets the same colour. */
+export function labelColor(id: string): string {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return LABELS[h % LABELS.length]!;
+}
+
 export function compareSummary(version: Version, now: number): string {
   return `This is what restoring “${version.msg}” from ${ago(version.at, now)} would change. Keep the parts you want back.`;
 }

@@ -11,6 +11,20 @@ async function expectLines(page: Page, lines: string[]) {
 const caret = (field: Locator) =>
   field.evaluate((el) => (el as HTMLTextAreaElement).selectionStart);
 
+/** No two of these elements' boxes overlap (layout checks, owner 2026-12-06). */
+async function expectNoOverlap(items: Locator) {
+  const boxes = [];
+  for (const el of await items.all()) boxes.push((await el.boundingBox())!);
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i]!;
+      const b = boxes[j]!;
+      const apart = a.x + a.width <= b.x + 0.5 || b.x + b.width <= a.x + 0.5 || a.y + a.height <= b.y + 0.5 || b.y + b.height <= a.y + 0.5;
+      expect(apart, `items ${i} and ${j} overlap: ${JSON.stringify(a)} ${JSON.stringify(b)}`).toBe(true);
+    }
+  }
+}
+
 async function createSong(page: Page, title: string, lyrics: string) {
   await page.getByTestId('new-song').click();
   await expect(page.getByTestId('editor')).toBeVisible();
@@ -844,6 +858,20 @@ test.describe('chords', () => {
     await expect(pills(page)).toHaveCount(2);
   });
 
+  // Owner, 2026-12-06: two chords on letters side by side drew one pill half under the other.
+  test('chords on letters side by side never overlap, in either mode', async ({ page }) => {
+    await newSong(page);
+    await chordsMode(page);
+    await placeAt(page, 0, 'G');
+    await placeAt(page, 1, 'C');
+    await placeAt(page, 2, 'Am');
+    await expect(pills(page)).toHaveCount(3);
+    await expectNoOverlap(pills(page));
+    await page.getByTestId('mode-lyrics').click();
+    await expect(pills(page)).toHaveCount(3);
+    await expectNoOverlap(pills(page));
+  });
+
   test('swap a chord', async ({ page }) => {
     await newSong(page);
     await chordsMode(page);
@@ -1076,7 +1104,7 @@ test('save a version in History', async ({ page }) => {
 test('compare and restore a version, then undo', async ({ page }) => {
   await newSongWithTwoLines(page);
   await saveVersionNamed(page, 'First draft');
-  await page.getByLabel('Close history').click();
+  await page.getByTestId('history-close').click();
   await expect(page.getByTestId('history-sheet')).toHaveCount(0);
   await page.getByTestId('lyric-line').nth(1).fill('Changed line');
 
@@ -1095,17 +1123,65 @@ test('compare and restore a version, then undo', async ({ page }) => {
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText('Restored from “First draft”');
   await expect(rows.nth(1)).toContainText('Your edits');
-  await page.getByLabel('Close history').click();
+  await page.getByTestId('history-close').click();
 
   // One Undo brings the edit back.
   await page.getByTestId('undo').click();
   await expectLines(page, ['First line', 'Changed line']);
 });
 
+// Owner, 2026-12-06: the name field cut off its placeholder, the title wrapped beside the close button, and the
+// sheet was short and crowded. These checks keep the History sheet roomy at phone and tablet sizes.
+for (const { name, width, height } of [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'small phone', width: 320, height: 568 },
+  { name: 'tablet', width: 1024, height: 1366 },
+]) {
+  test(`the History sheet has room for everything on a ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await newSongWithTwoLines(page);
+    await saveVersionNamed(page, 'A long version name that cannot fit on one line of a phone');
+    await page.getByTestId('lyric-line').nth(1).fill('Changed line');
+    await page.getByTestId('history-close').click();
+    await page.getByTestId('history').click();
+    await expect(page.getByTestId('version-row')).toHaveCount(1);
+
+    // The name field is tall enough for its text and its padding.
+    const field = page.getByTestId('version-name');
+    const fits = await field.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.25;
+      return el.clientHeight >= line + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    });
+    expect(fits).toBe(true);
+    expect((await field.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+    // The title is one line and clear of the close button.
+    const title = page.getByRole('heading', { name: 'History' });
+    const titleBox = (await title.boundingBox())!;
+    const lineHeight = await title.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+    expect(titleBox.height).toBeLessThan(lineHeight * 1.5);
+    await expectNoOverlap(page.getByRole('heading', { name: 'History' }).or(page.getByTestId('history-close')));
+
+    // The sheet is not a short strip at the bottom of the screen.
+    const sheet = (await page.getByTestId('history-panel').boundingBox())!;
+    expect(sheet.height).toBeGreaterThanOrEqual(Math.min(height * 0.6, 600));
+
+    // A row's name, its time and its Compare button stay inside the row, apart.
+    const row = page.getByTestId('version-row').first();
+    const rowBox = (await row.boundingBox())!;
+    const compare = row.getByTestId('version-compare');
+    const compareBox = (await compare.boundingBox())!;
+    expect(compareBox.x + compareBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 0.5);
+    expect(compareBox.height).toBeGreaterThanOrEqual(44);
+    await expectNoOverlap(row.getByText(/A long version name/).or(compare));
+  });
+}
+
 test('skip all, then restore changes nothing', async ({ page }) => {
   await newSongWithTwoLines(page);
   await saveVersionNamed(page, 'First draft');
-  await page.getByLabel('Close history').click();
+  await page.getByTestId('history-close').click();
   await page.getByTestId('lyric-line').nth(1).fill('Changed line');
   await page.getByTestId('history').click();
   await page.getByTestId('version-compare').click();

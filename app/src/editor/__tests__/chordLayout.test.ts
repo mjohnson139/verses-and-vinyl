@@ -1,6 +1,9 @@
 import type { ChordAnchor } from '@verses-and-vinyl/domain';
 import {
+  PILL_SPACE,
   SENTINEL,
+  pillWidth,
+  spreadSpots,
   cells,
   chordOffsets,
   lineIndexAt,
@@ -206,5 +209,34 @@ describe('letterBox', () => {
     const t = 'a❤️b';
     const m = new Map<number, number>([[0, 0], [1, 10], [3, 30], [4, 40]]);
     expect(letterBox(t, [line(t, 0)], m, 1)).toEqual({ left: 10, top: 0, width: 20, height: 60 });
+  });
+});
+
+describe('spreadSpots', () => {
+  const spot = (id: string, x: number, line = 0, symbol = 'C') => ({ id, symbol, offset: 0, line, x, baseline: 20, capHeight: 12 });
+  const width = () => 20;
+
+  it('leaves pills with room over their letters', () => {
+    const spots = [spot('a', 0), spot('b', 40)];
+    expect(spreadSpots(spots, width)).toEqual(spots);
+  });
+
+  it('moves a pill right until it clears the one before it', () => {
+    const out = spreadSpots([spot('a', 0), spot('b', 9), spot('c', 18)], width);
+    expect(out.map((s) => s.x)).toEqual([0, 20 + PILL_SPACE, 2 * (20 + PILL_SPACE)]);
+  });
+
+  it('never moves a pill on another visual line', () => {
+    const out = spreadSpots([spot('a', 0, 0), spot('b', 5, 1)], width);
+    expect(out.map((s) => s.x)).toEqual([0, 5]);
+  });
+
+  it('no two pills on a line overlap, for any symbols', () => {
+    const symbols = ['C', 'Am7', 'F#m7b5', 'G', 'Dsus4'];
+    const spots = symbols.map((sym, i) => spot(String(i), i * 4, 0, sym));
+    const out = spreadSpots(spots);
+    for (let i = 1; i < out.length; i++) {
+      expect(out[i]!.x).toBeGreaterThanOrEqual(out[i - 1]!.x + pillWidth(out[i - 1]!.symbol) + PILL_SPACE);
+    }
   });
 });

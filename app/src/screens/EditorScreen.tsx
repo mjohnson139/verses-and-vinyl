@@ -213,6 +213,8 @@ export function EditorScreen({ initial, status, onChange, onBack, versions }: Pr
   const scrollToEnd = useRef(false);
   // The Arrange sheet (prototype `S.arr`) and the part it highlights. The sheet stays mounted while it closes.
   const [arrange, setArrange] = useState<{ open: boolean; focusId: ID | null }>({ open: false, focusId: null });
+  // A sheet drawn in the page (Arrange, History) covers the song: it is out of reach behind it, and the toast moves above the sheet.
+  const covered = arrange.open || historyOpen;
   // Each part's top in the song, so Done can scroll the highlighted one into view.
   const sectionTops = useRef(new Map<ID, number>());
   const changeMode = (next: ChordMode) => {
@@ -441,7 +443,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions }: Pr
     <LayoutAnimationConfig skipExiting>
       <View style={styles.page} testID="editor">
         {/* Behind the Arrange sheet, the song is out of reach for VoiceOver and TalkBack too. */}
-        <View style={styles.hdr} accessibilityElementsHidden={arrange.open} importantForAccessibility={arrange.open ? 'no-hide-descendants' : 'auto'}>
+        <View style={styles.hdr} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
           <View style={[styles.column, styles.padded, styles.row]}>
             {/* The arrow and "My Songs" are one button. */}
             <Pressable
@@ -486,8 +488,8 @@ export function EditorScreen({ initial, status, onChange, onBack, versions }: Pr
         </View>
         <KeyboardGestureArea
           style={styles.gesture}
-          accessibilityElementsHidden={arrange.open}
-          importantForAccessibility={arrange.open ? 'no-hide-descendants' : 'auto'}
+          accessibilityElementsHidden={covered}
+          importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
           interpolator="ios"
           offset={BAR_KEYBOARD_GAP + BAR_HEIGHT}
           textInputNativeID={LYRIC_NATIVE_ID}
@@ -592,14 +594,14 @@ export function EditorScreen({ initial, status, onChange, onBack, versions }: Pr
           {mode === 'lyrics' ? (
             <KeyboardStickyView style={[styles.barSlot, { paddingBottom: barPadBottom }]} offset={{ closed: 0, opened: barOpenedOffset(insets.bottom) }}>
               {/* Hidden while Arrange is open (prototype `barHTML`), but kept in the layout so the song doesn't move. */}
-              <View style={arrange.open && styles.hidden} pointerEvents={arrange.open ? 'none' : 'auto'} accessibilityElementsHidden={arrange.open} importantForAccessibility={arrange.open ? 'no-hide-descendants' : 'auto'}>
+              <View style={covered && styles.hidden} pointerEvents={covered ? 'none' : 'auto'} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
                 <SectionBar onAdd={addFromBar} chorusLabel={chorusButtonLabel(song)} onHideKeyboard={keyboardShown ? Keyboard.dismiss : undefined} />
               </View>
-              {toast && !arrange.open && !historyOpen ? <Toast text={toast.text} onUndo={toastUndo} bottom={barPadBottom + BAR_HEIGHT + TOAST_GAP} /> : null}
+              {toast && !covered ? <Toast text={toast.text} onUndo={toastUndo} bottom={barPadBottom + BAR_HEIGHT + TOAST_GAP} /> : null}
             </KeyboardStickyView>
           ) : null}
         </KeyboardGestureArea>
-        {mode === 'chords' && !picker && !selected && !arrange.open ? (
+        {mode === 'chords' && !picker && !selected && !covered ? (
           <View style={[styles.hintWrap, { bottom: BAR_REST_GAP + insets.bottom }]} pointerEvents="none">
             <View style={styles.hint} testID="chord-hint">
               <Text style={styles.spark}>✦</Text>
@@ -628,12 +630,12 @@ export function EditorScreen({ initial, status, onChange, onBack, versions }: Pr
           onClose={closePicker}
         />
         <ChordFlight flight={flight} onLanded={landed} />
-        {historyOpen ? <HistorySheet song={song} versions={saved} now={now()} onSave={(name) => void saveVersion(name)} onCompare={openCompare} onClose={() => setHistoryOpen(false)} toast={toast?.text} /> : null}
         {compare ? <CompareView review={compare.review} summary={compare.summary} onClose={() => setCompare(null)} onRestore={(kept) => void restore(kept)} /> : null}
         <ArrangeSheet open={arrange.open} song={song} focusId={arrange.focusId} onMove={moveInArrange} onDelete={deleteInArrange} onDone={doneArrange} />
-        {toast && mode === 'chords' && !arrange.open && !historyOpen ? <Toast text={toast.text} onUndo={toastUndo} bottom={selectedView ? TOAST_ABOVE_SHEET : !picker ? TOAST_ABOVE_HINT + insets.bottom : undefined} /> : null}
+        {toast && mode === 'chords' && !covered ? <Toast text={toast.text} onUndo={toastUndo} bottom={selectedView ? TOAST_ABOVE_SHEET : !picker ? TOAST_ABOVE_HINT + insets.bottom : undefined} /> : null}
         {/* After the sheet, so it stays above it, inside the page's bounds: its Undo can be tapped on Android too. */}
-        {toast && arrange.open ? <Toast text={toast.text} onUndo={toastUndo} top={TOAST_OVER_SHEET} /> : null}
+        <HistorySheet open={historyOpen} song={song} versions={saved} now={now()} onSave={(name) => void saveVersion(name)} onCompare={openCompare} onClose={() => setHistoryOpen(false)} />
+        {toast && covered ? <Toast text={toast.text} onUndo={toastUndo} top={TOAST_OVER_SHEET} /> : null}
       </View>
     </LayoutAnimationConfig>
   );

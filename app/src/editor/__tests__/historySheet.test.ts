@@ -1,6 +1,6 @@
 import { buildReview, makeVersion, createSong, snapshotOf } from '@verses-and-vinyl/domain';
 import type { IdFactory, Song, Version } from '@verses-and-vinyl/domain';
-import { compareSummary, fieldText, restorePlan, shouldCheckpoint, versionRow } from '../historySheet';
+import { LABELS, compareSummary, crateCount, fieldText, labelColor, restorePlan, shouldCheckpoint, versionRow } from '../historySheet';
 
 const counter = (): IdFactory => {
   let n = 0;
@@ -74,5 +74,20 @@ describe('fieldText', () => {
     expect(fieldText(meta('bpm', '', 96), 'from')).toBe('not set');
     expect(fieldText(meta('key', '', 'G major'), 'from')).toBe('not set');
     expect(fieldText(meta('title', 'A', 'B'), 'to')).toBe('B');
+  });
+});
+
+describe('the record crate', () => {
+  it('counts records', () => {
+    expect(crateCount(1)).toBe('1 record');
+    expect(crateCount(0)).toBe('0 records');
+    expect(crateCount(3)).toBe('3 records');
+  });
+
+  it('gives a version the same label colour each time, from the palette', () => {
+    expect(labelColor('v_abc')).toBe(labelColor('v_abc'));
+    expect(LABELS).toContain(labelColor('v_abc'));
+    const many = new Set(Array.from({ length: 40 }, (_, i) => labelColor(`v_${i}`)));
+    expect(many.size).toBeGreaterThan(3);
   });
 });
