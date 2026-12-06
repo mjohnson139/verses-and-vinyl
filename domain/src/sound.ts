@@ -1,0 +1,113 @@
+/**
+ * The Sound prompt and the Sound brief for a music tool such as Google Flow
+ * Music (owner, 2026-12-06: "I want a sound prompt as well"). Ported from
+ * prototype/index.html `soundPrompt` and `soundBrief`, without artist
+ * profiles (parked). The prototype only used a sound the songwriter typed; the
+ * app has no sound page in version 1, so when there is none the prompt is made
+ * from the song itself by fixed rules: the tempo, the key's mode, the chords,
+ * the sections and how many words a line has. No AI, nothing leaves the device.
+ */
+import { parseKey } from './details';
+import type { Song } from './types';
+
+const clip = (s: string | undefined) => (s ?? '').trim().replace(/\s+/g, ' ').slice(0, 600);
+
+/** The sections in play order, with their kinds and lines. */
+function played(song: Song) {
+  return song.arrangement.map((o) => song.sections[o.sectionId]).filter((s) => s !== undefined);
+}
+
+/** Each chord symbol once, in the order it is first played. */
+export function chordsUsed(song: Song): string[] {
+  const used: string[] = [];
+  for (const s of played(song)) {
+    for (const l of s.lines) {
+      for (const c of l.chords.slice().sort((a, b) => a.offset - b.offset)) {
+        if (!used.includes(c.symbol)) used.push(c.symbol);
+      }
+    }
+  }
+  return used;
+}
+
+/** Tempo to feel and a band that suits it. Unset tempo reads as mid-tempo. */
+function tempoFeel(bpm: number | null | undefined, minor: boolean): { feel: string; band: string } {
+  const b = bpm ?? 100;
+  if (b < 72) return { feel: 'slow, spacious ballad', band: minor ? 'soft piano, airy pads and cello' : 'gentle piano, soft strings and brushed drums' };
+  if (b < 92) return { feel: 'laid-back groove', band: minor ? 'moody electric piano, round bass and soft drums' : 'warm acoustic guitar, round bass and relaxed drums' };
+  if (b < 112) return { feel: 'mid-tempo groove', band: minor ? 'clean electric guitar, deep bass and tight drums' : 'strummed acoustic guitar, warm bass and steady drums' };
+  if (b < 132) return { feel: 'upbeat, driving rhythm', band: minor ? 'gritty electric guitars, driving bass and punchy drums' : 'bright electric guitars, driving bassline and stomping kick drum' };
+  if (b < 152) return { feel: 'high-energy and fast', band: minor ? 'distorted guitars, pounding drums and pulsing bass' : 'jangly guitars, fast drums and bouncing bass' };
+  return { feel: 'frantic, high-octane', band: 'fast distorted guitars and blasting drums' };
+}
+
+/** The colour of the harmony, from the chord symbols. '' when there are no chords. */
+function harmony(chords: string[]): string {
+  if (!chords.length) return '';
+  const has = (re: RegExp) => chords.some((c) => re.test(c));
+  if (has(/(maj7|m7|7|9|11|13)/)) return 'jazzy, soulful chord colours';
+  if (has(/sus|add/)) return 'open, ringing chords';
+  if (has(/^[A-G][#b]?5$/)) return 'crunchy power chords';
+  const minors = chords.filter((c) => /^[A-G][#b]?m(?!aj)/.test(c)).length;
+  if (minors * 2 > chords.length) return 'melancholy minor harmony';
+  return 'simple singalong chords';
+}
+
+/** The shape of the song, from its sections. '' when it is one section. */
+function structure(song: Song): string {
+  const kinds = played(song).map((s) => s.kind);
+  const choruses = kinds.filter((k) => k === 'chorus').length;
+  const parts: string[] = [];
+  if (choruses >= 2 && kinds.includes('verse')) parts.push('verses that build into a big anthemic chorus');
+  else if (choruses >= 1) parts.push('a catchy chorus');
+  if (kinds.includes('bridge')) parts.push('a lift in the bridge');
+  if (kinds.includes('intro')) parts.push('a short intro');
+  return parts.join(', ');
+}
+
+/** How the lyrics are sung, from the number of words a line has. */
+function delivery(song: Song): string {
+  const lines = played(song).flatMap((s) => s.lines.map((l) => l.text.trim()).filter(Boolean));
+  if (!lines.length) return 'expressive lead vocals';
+  const words = lines.reduce((n, l) => n + l.split(/\s+/).length, 0) / lines.length;
+  if (words >= 10) return 'rhythmic, wordy lead vocals';
+  if (words <= 4) return 'sparse, breathy lead vocals';
+  return 'expressive, heartfelt lead vocals';
+}
+
+/**
+ * One line for the Sound box of a music tool: what the songwriter typed, or a
+ * description made from the song, then the vocals, the key and the tempo.
+ */
+export function soundPrompt(song: Song): string {
+  const key = parseKey(song.key);
+  const minor = key?.mode === 'minor';
+  const parts: string[] = [];
+  const typed = clip(song.sound);
+  if (typed) {
+    parts.push(typed);
+  } else {
+    const { feel, band } = tempoFeel(song.bpm, minor);
+    parts.push(feel, key ? (minor ? 'moody and bittersweet' : 'warm and uplifting') : '', band, harmony(chordsUsed(song)), structure(song));
+  }
+  parts.push(song.instrumental ? 'instrumental, no vocals' : typed ? '' : delivery(song));
+  if (song.key) parts.push(`key of ${song.key}`);
+  if (song.bpm) parts.push(`${song.bpm} bpm`);
+  return parts.filter(Boolean).join(', ');
+}
+
+/** Every sound setting on its own line, for agents and other tools (prototype `soundBrief`). */
+export function soundBrief(song: Song): string {
+  const lines = [`Song: ${song.title.trim() || 'Untitled song'}`];
+  const typed = clip(song.sound);
+  if (typed) lines.push(`Sound: ${typed}`);
+  lines.push(`Vocals: ${song.instrumental ? 'instrumental, no vocals' : 'sung lyrics'}`);
+  if (song.bpm) lines.push(`Tempo: ${song.bpm} bpm`);
+  if (song.key) lines.push(`Key: ${song.key}`);
+  const names = played(song).map((s) => s.name);
+  if (names.length) lines.push(`Structure: ${names.join(' → ')}`);
+  const chords = chordsUsed(song);
+  if (chords.length) lines.push(`Chords: ${chords.join(' ')}`);
+  lines.push('', `Prompt: ${soundPrompt(song)}`);
+  return lines.join('\n');
+}

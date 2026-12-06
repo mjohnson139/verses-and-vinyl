@@ -1,9 +1,9 @@
-import { createSong } from '@verses-and-vinyl/domain';
+import { createSong, soundBrief, soundPrompt } from '@verses-and-vinyl/domain';
 import type { IdFactory, Song } from '@verses-and-vinyl/domain';
 import { describe, expect, it } from 'vitest';
 import { typeText as typeLine } from '../lineEdit';
 import { fromBar } from '../sections';
-import { copiedMessage, copyLabel, exportSubtitle, exportText, hasWords } from '../exportSheet';
+import { EXPORT_FORMATS, copiedMessage, copyLabel, exportSubtitle, exportText, hasWords, shareLabel } from '../exportSheet';
 
 function counter(): IdFactory {
   let n = 0;
@@ -66,5 +66,23 @@ describe('labels and messages', () => {
     expect(copyLabel('chordpro')).toBe('Copy ChordPro');
     expect(copiedMessage('lyrics')).toBe('Copied. Paste it into Compose');
     expect(copiedMessage('chordpro')).toBe('ChordPro copied');
+  });
+});
+
+describe('the Sound prompt and the brief', () => {
+  it('come from the domain, once the song has words', () => {
+    const s = { ...song(), key: 'D minor', bpm: 120 };
+    expect(exportText(s, 'prompt')).toBe(soundPrompt(s));
+    expect(exportText(s, 'brief')).toBe(soundBrief(s));
+    expect(exportText(createSong(0, counter()), 'prompt')).toBe('');
+  });
+
+  it('have their own tabs, labels and messages', () => {
+    expect(EXPORT_FORMATS.map((f) => f.label)).toEqual(['Lyrics', 'ChordPro', 'Sound', 'Brief']);
+    expect(copyLabel('prompt')).toBe('Copy prompt');
+    expect(shareLabel('brief')).toBe('Share brief');
+    expect(copiedMessage('prompt')).toBe('Sound prompt copied');
+    expect(copiedMessage('brief')).toBe('Sound brief copied');
+    expect(exportSubtitle('prompt')).toBe('One line for the Sound box of a music app');
   });
 });

@@ -1,4 +1,3 @@
-import * as Clipboard from 'expo-clipboard';
 import { displayTitle } from '@verses-and-vinyl/domain';
 import type { Song } from '@verses-and-vinyl/domain';
 import { useEffect, useRef, useState } from 'react';
@@ -7,7 +6,8 @@ import { Modal, Platform, Pressable, Share, StyleSheet, Text, TextInput, View, u
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Toast } from '../ui/Toast';
 import { COLUMN, color } from '../ui/theme';
-import { COPY_FAILED, EMPTY_EXPORT, EXPORT_FORMATS, NOTHING_TO_COPY, SHARE_FAILED, copiedMessage, copyLabel, exportSubtitle, exportText, hasWords } from './exportSheet';
+import { copyText } from './clipboard';
+import { COPY_FAILED, EMPTY_EXPORT, EXPORT_FORMATS, NOTHING_TO_COPY, SHARE_FAILED, copiedMessage, copyLabel, exportSubtitle, exportText, hasWords, shareLabel } from './exportSheet';
 import type { ExportFormat } from './exportSheet';
 
 const TOAST_MS = 2400;
@@ -59,8 +59,9 @@ export function ExportSheet({ song, onClose }: { song: Song; onClose: () => void
   };
   const copy = async () => {
     if (!words) return flash(NOTHING_TO_COPY);
+    if (!copyText) return;
     try {
-      await Clipboard.setStringAsync(text);
+      await copyText(text);
       flash(copiedMessage(format));
     } catch {
       flash(COPY_FAILED);
@@ -113,11 +114,13 @@ export function ExportSheet({ song, onClose }: { song: Song; onClose: () => void
           />
           <View style={styles.actions}>
             <Pressable style={[styles.action, styles.share, !words && styles.off]} onPress={share} disabled={!words} testID="export-share" accessibilityRole="button" accessibilityState={{ disabled: !words }}>
-              <Text style={styles.shareText}>Share</Text>
+              <Text style={styles.shareText}>{copyText ? 'Share' : shareLabel(format)}</Text>
             </Pressable>
-            <Pressable style={[styles.action, styles.copy, !words && styles.off]} onPress={copy} disabled={!words} testID="export-copy" accessibilityRole="button" accessibilityState={{ disabled: !words }}>
-              <Text style={styles.copyText}>{copyLabel(format)}</Text>
-            </Pressable>
+            {copyText ? (
+              <Pressable style={[styles.action, styles.copy, !words && styles.off]} onPress={copy} disabled={!words} testID="export-copy" accessibilityRole="button" accessibilityState={{ disabled: !words }}>
+                <Text style={styles.copyText}>{copyLabel(format)}</Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
         {toast ? <Toast text={toast} bottom={insets.bottom + 28} /> : null}
@@ -159,7 +162,7 @@ const styles = StyleSheet.create({
   segments: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 16, backgroundColor: color.segTrack, marginBottom: 12 },
   segment: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   segmentOn: { backgroundColor: color.card },
-  segmentText: { fontSize: 14, fontWeight: '700', color: color.segInk },
+  segmentText: { fontSize: 13, fontWeight: '700', color: color.segInk },
   segmentTextOn: { color: color.ink },
   preview: {
     ...noOutline,
