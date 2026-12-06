@@ -1,4 +1,4 @@
-import { soundBrief, soundPrompt, toChordPro, toLyrics } from '@verses-and-vinyl/domain';
+import { chordProBlocks, lyricBlocks, soundBrief, soundPrompt, toChordPro, toLyrics } from '@verses-and-vinyl/domain';
 import type { Song } from '@verses-and-vinyl/domain';
 
 /** Ported from prototype `exportHTML` and `exportText`: Lyrics, ChordPro, the Sound prompt and the Sound brief. */
@@ -60,4 +60,33 @@ const COPIED: Record<ExportFormat, string> = {
 
 export function copiedMessage(format: ExportFormat): string {
   return COPIED[format];
+}
+
+/** One part of an export, to copy on its own (owner, 2026-12-06: "copy buttons for easy copy editing of the sections"). */
+export interface ExportPart {
+  label: string;
+  text: string;
+}
+
+/**
+ * The export one part at a time: each song section for Lyrics and ChordPro,
+ * the prompt for Sound, and each setting's value for Brief. Empty when the
+ * song has no words yet.
+ */
+export function exportParts(song: Song, format: ExportFormat): ExportPart[] {
+  if (!hasWords(song)) return [];
+  if (format === 'lyrics') return lyricBlocks(song).map((b) => ({ label: b.name, text: b.text }));
+  if (format === 'chordpro') return chordProBlocks(song).map((b) => ({ label: b.name, text: b.text }));
+  if (format === 'prompt') return [{ label: 'Sound prompt', text: soundPrompt(song) }];
+  return soundBrief(song)
+    .split('\n')
+    .map((line) => {
+      const at = line.indexOf(': ');
+      return at > 0 ? { label: line.slice(0, at), text: line.slice(at + 2) } : null;
+    })
+    .filter((p): p is ExportPart => p !== null && p.text.trim() !== '');
+}
+
+export function partCopied(part: ExportPart): string {
+  return `${part.label} copied`;
 }

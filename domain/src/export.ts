@@ -35,17 +35,28 @@ export function chordProLine(line: LyricLine): string {
  * dropped. This is the format that pastes into Flow Music's Compose screen.
  */
 export function toLyrics(song: Song): string {
-  const out: string[] = [];
+  return lyricBlocks(song)
+    .map((b) => b.text)
+    .join('\n\n');
+}
+
+/** One part of an export: a section's name and its text, ready to copy on its own. */
+export interface ExportBlock {
+  name: string;
+  text: string;
+}
+
+/** The plain lyrics one section at a time, in play order (`toLyrics` joins them). */
+export function lyricBlocks(song: Song): ExportBlock[] {
+  const out: ExportBlock[] = [];
   for (const o of song.arrangement) {
     const sec = song.sections[o.sectionId];
     if (!sec) continue;
     const lines = sec.lines.filter((l) => l.text.trim());
     if (!lines.length) continue;
-    if (out.length) out.push('');
-    out.push(`[${sec.name}]`);
-    for (const l of lines) out.push(l.text.trim());
+    out.push({ name: sec.name, text: [`[${sec.name}]`, ...lines.map((l) => l.text.trim())].join('\n') });
   }
-  return out.join('\n').trim();
+  return out;
 }
 
 /**
@@ -55,7 +66,12 @@ export function toLyrics(song: Song): string {
  * spacing. A section with nothing in it is left out.
  */
 export function toChordPro(song: Song): string {
-  const out: string[] = [`{title: ${displayTitle(song)}}`];
+  return [`{title: ${displayTitle(song)}}`, ...chordProBlocks(song).map((b) => b.text)].join('\n\n');
+}
+
+/** The ChordPro blocks one section at a time, in play order, without the title (`toChordPro` joins them). */
+export function chordProBlocks(song: Song): ExportBlock[] {
+  const out: ExportBlock[] = [];
   for (const o of song.arrangement) {
     const sec = song.sections[o.sectionId];
     if (!sec) continue;
@@ -63,9 +79,7 @@ export function toChordPro(song: Song): string {
     while (lines.length && isBlankLine(lines[lines.length - 1] as LyricLine)) lines.pop();
     if (!lines.length) continue;
     const env = CHORDPRO_ENV[sec.kind] ?? 'verse';
-    out.push('', `{start_of_${env}: ${sec.name}}`);
-    for (const l of lines) out.push(chordProLine(l));
-    out.push(`{end_of_${env}}`);
+    out.push({ name: sec.name, text: [`{start_of_${env}: ${sec.name}}`, ...lines.map(chordProLine), `{end_of_${env}}`].join('\n') });
   }
-  return out.join('\n').trim();
+  return out;
 }

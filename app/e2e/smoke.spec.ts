@@ -1077,11 +1077,9 @@ test('export shows the lyrics and ChordPro text for the song', async ({ page }) 
   await page.getByTestId('lyric-line').first().fill('First line\nSecond line');
   await page.getByTestId('export').click();
   await expect(page.getByTestId('export-sheet')).toBeVisible();
-  await expect(page.getByTestId('export-text')).toHaveValue('[Verse 1]\nFirst line\nSecond line');
+  await expect(page.getByTestId('export-part-text')).toHaveText(['[Verse 1]\nFirst line\nSecond line']);
   await page.getByTestId('export-format-chordpro').click();
-  const text = await page.getByTestId('export-text').inputValue();
-  expect(text.startsWith('{title: Morning Light}')).toBe(true);
-  expect(text).toContain('{start_of_verse: Verse 1}');
+  await expect(page.getByTestId('export-part-text').first()).toContainText('{start_of_verse: Verse 1}');
   await page.getByTestId('export-close').click();
   await expect(page.getByTestId('export-sheet')).toHaveCount(0);
 });
@@ -1095,23 +1093,46 @@ test('export makes a Sound prompt and a brief, and copies the prompt', async ({ 
   await page.getByTestId('export').click();
   await page.getByTestId('export-format-prompt').click();
   await expect(page.getByTestId('export-sheet')).toContainText('One line for the Sound box of a music app');
-  const prompt = await page.getByTestId('export-text').inputValue();
+  await expect(page.getByTestId('export-part')).toHaveCount(1);
+  const prompt = (await page.getByTestId('export-part-text').textContent())!;
   expect(prompt).toContain('lead vocals');
   expect(prompt).not.toContain('\n');
   await page.getByTestId('export-copy').click();
   await expect(page.getByTestId('toast')).toHaveText('Sound prompt copied');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(prompt);
   await page.getByTestId('export-format-brief').click();
-  const brief = await page.getByTestId('export-text').inputValue();
+  await page.getByTestId('export-copy').click();
+  const brief = await page.evaluate(() => navigator.clipboard.readText());
   expect(brief.startsWith('Song: Morning Light\n')).toBe(true);
   expect(brief).toContain('Structure: Verse 1');
   expect(brief.endsWith(`Prompt: ${prompt}`)).toBe(true);
 });
 
+// Owner, 2026-12-06: "copy buttons for easy copy editing of the sections".
+test('each part of the export has its own Copy button', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('song-title').fill('Morning Light');
+  await page.getByTestId('lyric-line').first().fill('First line\nSecond line');
+  await page.getByTestId('add-chorus').click();
+  await page.keyboard.type('Sing it loud');
+  await page.getByTestId('export').click();
+  await expect(page.getByTestId('export-part')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Copy Chorus' }).click();
+  await expect(page.getByTestId('toast')).toHaveText('Chorus copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('[Chorus]\nSing it loud');
+
+  await page.getByTestId('export-format-brief').click();
+  await page.getByRole('button', { name: 'Copy Structure' }).click();
+  await expect(page.getByTestId('toast')).toHaveText('Structure copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Verse 1 → Chorus');
+});
+
 test('export of an empty song has nothing to copy', async ({ page }) => {
   await page.getByTestId('new-song').click();
   await page.getByTestId('export').click();
-  await expect(page.getByTestId('export-text')).toHaveValue('');
+  await expect(page.getByTestId('export-empty')).toBeVisible();
+  await expect(page.getByTestId('export-part')).toHaveCount(0);
   await expect(page.getByTestId('export-copy')).toBeDisabled();
   await expect(page.getByTestId('export-share')).toBeDisabled();
 });

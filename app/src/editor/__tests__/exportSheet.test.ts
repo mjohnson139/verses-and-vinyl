@@ -3,7 +3,7 @@ import type { IdFactory, Song } from '@verses-and-vinyl/domain';
 import { describe, expect, it } from 'vitest';
 import { typeText as typeLine } from '../lineEdit';
 import { fromBar } from '../sections';
-import { EXPORT_FORMATS, copiedMessage, copyLabel, exportSubtitle, exportText, hasWords, shareLabel } from '../exportSheet';
+import { EXPORT_FORMATS, copiedMessage, copyLabel, exportParts, exportSubtitle, exportText, hasWords, partCopied, shareLabel } from '../exportSheet';
 
 function counter(): IdFactory {
   let n = 0;
@@ -84,5 +84,34 @@ describe('the Sound prompt and the brief', () => {
     expect(copiedMessage('prompt')).toBe('Sound prompt copied');
     expect(copiedMessage('brief')).toBe('Sound brief copied');
     expect(exportSubtitle('prompt')).toBe('One line for the Sound box of a music app');
+  });
+});
+
+describe('exportParts', () => {
+  it('splits Lyrics and ChordPro by song section, in play order', () => {
+    const s = song();
+    expect(exportParts(s, 'lyrics')).toEqual([
+      { label: 'Verse 1', text: '[Verse 1]\nFirst line\nSecond line' },
+      { label: 'Chorus', text: '[Chorus]\nSing it' },
+      { label: 'Chorus', text: '[Chorus]\nSing it' },
+    ]);
+    expect(exportParts(s, 'chordpro').map((p) => p.label)).toEqual(['Verse 1', 'Chorus', 'Chorus']);
+  });
+
+  it('gives the Sound prompt as one part, and each Brief setting as its value', () => {
+    const s = { ...song(), key: 'G major', bpm: 96 };
+    expect(exportParts(s, 'prompt')).toEqual([{ label: 'Sound prompt', text: soundPrompt(s) }]);
+    const brief = exportParts(s, 'brief');
+    expect(brief.map((p) => p.label)).toEqual(['Song', 'Vocals', 'Tempo', 'Key', 'Structure', 'Prompt']);
+    expect(brief.find((p) => p.label === 'Tempo')!.text).toBe('96 bpm');
+    expect(brief.find((p) => p.label === 'Prompt')!.text).toBe(soundPrompt(s));
+  });
+
+  it('is empty when the song has no words', () => {
+    expect(exportParts(createSong(0, counter()), 'brief')).toEqual([]);
+  });
+
+  it('says which part was copied', () => {
+    expect(partCopied({ label: 'Chorus', text: 'x' })).toBe('Chorus copied');
   });
 });
