@@ -1071,6 +1071,61 @@ test('a file that is not a song is skipped and said so', async ({ page }) => {
   await expect(page.getByTestId('song-row')).toHaveCount(0);
 });
 
+test('export shows the lyrics and ChordPro text for the song', async ({ page }) => {
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('song-title').fill('Morning Light');
+  await page.getByTestId('lyric-line').first().fill('First line\nSecond line');
+  await page.getByTestId('export').click();
+  await expect(page.getByTestId('export-sheet')).toBeVisible();
+  await expect(page.getByTestId('export-text')).toHaveValue('[Verse 1]\nFirst line\nSecond line');
+  await page.getByTestId('export-format-chordpro').click();
+  const text = await page.getByTestId('export-text').inputValue();
+  expect(text.startsWith('{title: Morning Light}')).toBe(true);
+  expect(text).toContain('{start_of_verse: Verse 1}');
+  await page.getByTestId('export-close').click();
+  await expect(page.getByTestId('export-sheet')).toHaveCount(0);
+});
+
+// Owner, 2026-12-06: a Sound prompt and a brief to paste into Google Flow Music.
+test('export makes a Sound prompt and a brief, and copies the prompt', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('song-title').fill('Morning Light');
+  await page.getByTestId('lyric-line').first().fill('First line\nSecond line');
+  await page.getByTestId('export').click();
+  await page.getByTestId('export-format-prompt').click();
+  await expect(page.getByTestId('export-sheet')).toContainText('One line for the Sound box of a music app');
+  const prompt = await page.getByTestId('export-text').inputValue();
+  expect(prompt).toContain('lead vocals');
+  expect(prompt).not.toContain('\n');
+  await page.getByTestId('export-copy').click();
+  await expect(page.getByTestId('toast')).toHaveText('Sound prompt copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(prompt);
+  await page.getByTestId('export-format-brief').click();
+  const brief = await page.getByTestId('export-text').inputValue();
+  expect(brief.startsWith('Song: Morning Light\n')).toBe(true);
+  expect(brief).toContain('Structure: Verse 1');
+  expect(brief.endsWith(`Prompt: ${prompt}`)).toBe(true);
+});
+
+test('export of an empty song has nothing to copy', async ({ page }) => {
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('export').click();
+  await expect(page.getByTestId('export-text')).toHaveValue('');
+  await expect(page.getByTestId('export-copy')).toBeDisabled();
+  await expect(page.getByTestId('export-share')).toBeDisabled();
+});
+
+test('copy puts the lyrics on the clipboard and says so', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('lyric-line').first().fill('First line\nSecond line');
+  await page.getByTestId('export').click();
+  await page.getByTestId('export-copy').click();
+  await expect(page.getByTestId('toast')).toHaveText('Copied. Paste it into Compose');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('[Verse 1]\nFirst line\nSecond line');
+});
+
 // Saved versions (#35): History sheet, Save version, compare and partial restore.
 async function newSongWithTwoLines(page: Page) {
   await page.getByTestId('new-song').click();
