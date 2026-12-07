@@ -20,7 +20,6 @@ import { Toast } from "../ui/Toast";
 import { COLUMN, color } from "../ui/theme";
 import { copyText } from "./clipboard";
 import {
-  COPY_FAILED,
   EMPTY_EXPORT,
   EXPORT_FORMATS,
   NOTHING_TO_COPY,
@@ -117,7 +116,8 @@ export function ExportSheet({
       clearTimeout(copiedTimer.current);
       copiedTimer.current = setTimeout(() => setCopied(false), COPIED_MS);
     } catch {
-      flash(COPY_FAILED);
+      // The clipboard failed: the share sheet has Copy.
+      return share();
     }
   };
 
