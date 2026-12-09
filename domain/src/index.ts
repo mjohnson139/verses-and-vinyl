@@ -10,3 +10,6 @@ export * from './stored';
 export * from './details';
 export * from './sound';
 export * from './review';
+export * from './chordSheet';
+export * from './chordSheetHtml';
+export * from './docsHtml';
