@@ -51,6 +51,23 @@ Titles read like the commit that will close them, scope optional: `feat(backup):
      - Don't open or push to a PR while the owner tests another PR's preview. Wait until the owner says the test is done.
      - Don't push to a PR while the owner tests it, unless it is the fix they asked for. Keep docs and other commits until the test ends.
      - Before you give the owner a hash to test, wait until every publish run on the PR has finished, then confirm on EAS which update is live on the `preview` channel (`EXPO_TOKEN=proxy-injected eas update:list --branch preview --limit 1 --json` from `app/`, or the last run's summary). Give that hash, and the test steps with it.
+   - **The preview message comes from the rubric** (#78). After the check above confirms the live hash, send the owner one message in Simplified Technical English with this template. Make one test step for each tier C row that the PR names, with its pass bar. Every step carries its row number. If a change needs a device check that no row covers, add a tier C row to the epic first. If the PR names no tier C row, send the hash with no test list. The handoff comment writes the owner's answers into the epic scorecard: pass, fail, or "not yet" for a step with no answer.
+
+     ```
+     Preview ready: PR <n>, <title>. Commit <hash> is live on "V&V Preview".
+
+     Get the update:
+     1. Open "V&V Preview".
+     2. Long-press the footer of My Songs.
+     3. If it shows "New version ready", tap Install.
+     4. Make sure the footer shows <hash>.
+
+     Test (rubric rows <Rn, Rm>):
+     5. <one action>. Pass: <what you see when it is correct>. (R<n>)
+     6. <one action>. Pass: <...>. (R<m>)
+
+     For each step from 5, reply "pass" or "fail".
+     ```
    - To publish by hand anyway (the workflow is down), use `npm run update:<main|preview> -- --message "<…>"` in `app/`, never a bare `eas update`: the script sets the variant and `--environment` the build has.
    - The owner alone starts `production` builds, `eas submit`, and any change to EAS credentials, secrets or channels. Updates are on only when `APP_VARIANT` is `main` or `preview` (`app/app.config.ts`); every other build, production included, has no update URL, so there is no update channel real users get; turning one on is an owner decision that changes `PRIVACY.md`.
    - Builds spend the owner's EAS quota: one build per platform per PR unless a failed build needs a retry, and never a build just to see whether it works.
@@ -87,8 +104,9 @@ How to delegate well (`.claude/skills/delegate/SKILL.md` has the brief template)
 Review is where the expensive model earns its cost. After an issue's units are integrated:
 
 1. Run the checks. A red check is fixed before anyone reviews.
-2. Spawn one `reviewer` (or the `ce-code-review` skill's personas on sonnet) over the diff. Give it the issue, the epic's rubric rows and the diff, not the implementer's reasoning; it returns a verdict for each row as well as its findings. Stop after two review rounds that find no new real problem. For anything touching backup, sign-in or files on disk add a privacy and data-integrity pass; for a UI change, look at the Playwright screenshots yourself.
-3. The orchestrator decides which findings are real, fixes or delegates them, and lists the rest with a reason in the PR. A finding worth keeping but not fixing now becomes a `chore` issue.
+2. Do not let a PR grade itself. The reviewer and the `ce-code-review` personas grade by the rules on `main`, not by the copies on the branch. The rule files are: `AGENTS.md`, `CLAUDE.md`, `.github/dev-process.md`, `.github/pull_request_template.md`, `.claude/agents/reviewer.md`, `.claude/skills/`, `docs/verification/`, `docs/engineering-notes.md` and `docs/decisions.md`. If the diff changes one of them, put this line in the brief: "Read the rule files from `main`: run `git fetch origin main`, then `git show origin/main:<path>`." Do not trust `reviewer.md` on the branch: give the reviewer the text of `git show origin/main:.claude/agents/reviewer.md` in the brief. A rule change applies to a PR only after the PR that changes it is merged to `main`.
+3. Spawn one `reviewer` (or the `ce-code-review` skill's personas on sonnet) over the diff. Give it the issue, the epic's rubric rows and the diff, not the implementer's reasoning; it returns a verdict for each row as well as its findings. Stop after two review rounds that find no new real problem. For anything touching backup, sign-in or files on disk add a privacy and data-integrity pass; for a UI change, look at the Playwright screenshots yourself.
+4. The orchestrator decides which findings are real, fixes or delegates them, and lists the rest with a reason in the PR. A finding worth keeping but not fixing now becomes a `chore` issue.
 
 ## Verification and success rubrics
 
@@ -138,6 +156,8 @@ Agents make output cheap. Output has value only when a check proves it. Write th
 - Run `ce-compound-refresh` on the checklist and `docs/solutions/` when an epic closes. Remove a line when its cause is gone.
 
 **10. Measure the checks.** The epic scorecard counts escaped bugs (bugs found on a device after merge), reverts, and the days from evidence to decision (PR ready to merge or device check). When escaped bugs or reverts go up, the next issue adds the missing checks before more features. A task that failed because no check or no model could do it goes in `docs/verification/impossible.md` with the brief, the context and the check that failed. Try it again when a new model comes out.
+
+Run `node .github/scripts/epic-scorecard.mjs <epic>` to print the scorecard line for an epic. The script counts each `fix` issue tied to the epic that was opened after its first merge as an escaped bug. It cannot tell a device bug from a CI bug, so read the list (`--json`) before you act on the count.
 
 ## Checks
 

@@ -7,7 +7,8 @@
     "app"
   ],
   "scripts": {
-    "verify": "npm run verify -w domain && npm run verify -w app",
+    "verify": "npm run verify -w domain && npm run verify -w app && npm run test:scripts",
+    "test:scripts": "node --test '.github/scripts/__tests__/*.test.mjs'",
     "test": "npm test -w domain && npm test -w app",
     "typecheck": "npm run typecheck -w domain && npm run typecheck -w app",
     "lint": "npm run lint -w domain && npm run lint -w app"
