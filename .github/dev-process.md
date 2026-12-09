@@ -87,8 +87,9 @@ How to delegate well (`.claude/skills/delegate/SKILL.md` has the brief template)
 Review is where the expensive model earns its cost. After an issue's units are integrated:
 
 1. Run the checks. A red check is fixed before anyone reviews.
-2. Spawn one `reviewer` (or the `ce-code-review` skill's personas on sonnet) over the diff. Give it the issue, the epic's rubric rows and the diff, not the implementer's reasoning; it returns a verdict for each row as well as its findings. Stop after two review rounds that find no new real problem. For anything touching backup, sign-in or files on disk add a privacy and data-integrity pass; for a UI change, look at the Playwright screenshots yourself.
-3. The orchestrator decides which findings are real, fixes or delegates them, and lists the rest with a reason in the PR. A finding worth keeping but not fixing now becomes a `chore` issue.
+2. Do not let a PR grade itself. The reviewer and the `ce-code-review` personas grade by the rules on `main`, not by the copies on the branch. The rule files are: `AGENTS.md`, `CLAUDE.md`, `.github/dev-process.md`, `.github/pull_request_template.md`, `.claude/agents/reviewer.md`, `.claude/skills/`, `docs/verification/`, `docs/engineering-notes.md` and `docs/decisions.md`. If the diff changes one of them, put this line in the brief: "Read the rule files from `main`: run `git fetch origin main`, then `git show origin/main:<path>`." Do not trust `reviewer.md` on the branch: give the reviewer the text of `git show origin/main:.claude/agents/reviewer.md` in the brief. A rule change applies to a PR only after the PR that changes it is merged to `main`.
+3. Spawn one `reviewer` (or the `ce-code-review` skill's personas on sonnet) over the diff. Give it the issue, the epic's rubric rows and the diff, not the implementer's reasoning; it returns a verdict for each row as well as its findings. Stop after two review rounds that find no new real problem. For anything touching backup, sign-in or files on disk add a privacy and data-integrity pass; for a UI change, look at the Playwright screenshots yourself.
+4. The orchestrator decides which findings are real, fixes or delegates them, and lists the rest with a reason in the PR. A finding worth keeping but not fixing now becomes a `chore` issue.
 
 ## Verification and success rubrics
 
