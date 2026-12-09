@@ -249,3 +249,31 @@ export function letterBox(text: string, lines: readonly TextLine[], xs: Readonly
   const right = nextX !== undefined ? line.x + nextX : line.x + line.width;
   return { left: x, top: line.y, width: Math.max(MIN_LETTER_WIDTH, right - x), height: line.height };
 }
+
+/** A chord pill's width, estimated from its symbol: 7 pt of padding each side and about 8.5 pt a character at 13 pt bold. */
+export function pillWidth(symbol: string): number {
+  return 14 + symbol.length * 8.5;
+}
+
+/** The least space between two pills on the same visual line. */
+export const PILL_SPACE = 3;
+
+/**
+ * Chords on letters close together would draw their pills on top of each
+ * other (owner, 2026-12-06: a "[ C" pill half under another). On each visual
+ * line, a pill that would touch the one before it moves right just enough to
+ * clear it. A pill with room stays over its letter.
+ */
+export function spreadSpots(spots: readonly ChordSpot[], widthOf: (symbol: string) => number = pillWidth): ChordSpot[] {
+  const out: ChordSpot[] = [];
+  for (const s of spots) {
+    const prev = out[out.length - 1];
+    if (prev && prev.line === s.line) {
+      const min = prev.x + widthOf(prev.symbol) + PILL_SPACE;
+      out.push(s.x < min ? { ...s, x: min } : s);
+    } else {
+      out.push(s);
+    }
+  }
+  return out;
+}

@@ -113,4 +113,27 @@ export function TrashIcon({ color, size = 20 }: IconProps & { size?: number }) {
   );
 }
 
+/** Two overlapping pages: the usual copy icon. */
+export function CopyIcon({ color, size = 18 }: IconProps & { size?: number }) {
+  const u = size / 24;
+  const stroke = 2.2 * u;
+  return (
+    <View style={{ width: size, height: size }}>
+      <View style={{ position: 'absolute', left: 3 * u, top: 3 * u, width: 12 * u, height: 13 * u, borderWidth: stroke, borderRightWidth: 0, borderBottomWidth: 0, borderTopLeftRadius: 2.5 * u, borderColor: color }} />
+      <View style={{ position: 'absolute', left: 8 * u, top: 8 * u, width: 13 * u, height: 13 * u, borderWidth: stroke, borderRadius: 2.5 * u, borderColor: color }} />
+    </View>
+  );
+}
+
+/** A tick: what the copy icon turns into for a moment after a copy. */
+export function CheckIcon({ color, size = 18 }: IconProps & { size?: number }) {
+  const u = size / 24;
+  const stroke = 2.8 * u;
+  return (
+    <View style={{ width: size, height: size }}>
+      <View style={{ position: 'absolute', left: 6 * u, top: 6 * u, width: 6 * u, height: 12 * u, borderRightWidth: stroke, borderBottomWidth: stroke, borderColor: color, transform: [{ translateX: 3 * u }, { rotate: '45deg' }] }} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({ fill: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 } });

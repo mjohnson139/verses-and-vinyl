@@ -22,6 +22,10 @@ export const haptic = {
   section: () => run(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)),
   /** A chord is removed. */
   remove: () => run(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft)),
+  /** A version is saved: a record pressed into the crate. */
+  save: () => run(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)),
+  /** A record slides out of its sleeve to be compared. */
+  spin: () => run(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid)),
   /** A nudge that can't go (another chord is there). */
   refuse: () => run(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)),
 };

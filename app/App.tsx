@@ -315,7 +315,7 @@ export default function App() {
                 ) : null}
                 {open ? (
                   <View style={styles.root}>
-                    <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} hideBack={split} column={columnFor(layout)} />
+                    <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} hideBack={split} column={columnFor(layout)} />
                   </View>
                 ) : split ? (
                   <View style={[styles.root, styles.none]} testID="no-song-open">
