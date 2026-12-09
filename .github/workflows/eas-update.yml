@@ -20,6 +20,9 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/eas-update.yml'
+      # Tests do not ship in the app: a PR that changes only tests keeps the preview the owner is testing.
+      - '!app/e2e/**'
+      - '!**/__tests__/**'
 
 permissions:
   contents: read
