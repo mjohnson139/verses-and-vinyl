@@ -51,6 +51,22 @@ Titles read like the commit that will close them, scope optional: `feat(backup):
      - Don't open or push to a PR while the owner tests another PR's preview. Wait until the owner says the test is done.
      - Don't push to a PR while the owner tests it, unless it is the fix they asked for. Keep docs and other commits until the test ends.
      - Before you give the owner a hash to test, wait until every publish run on the PR has finished, then confirm on EAS which update is live on the `preview` channel (`EXPO_TOKEN=proxy-injected eas update:list --branch preview --limit 1 --json` from `app/`, or the last run's summary). Give that hash, and the test steps with it.
+   - **The preview message comes from the rubric** (#78). When a preview is live, send the owner one message in Simplified Technical English with this template. Make the test steps from the tier C rows that the PR names. Give each step a pass bar. Add a step only for a change that a tier A or tier B check cannot see. Write the owner's answers into the epic scorecard: the row, pass or fail, and the date.
+
+     ```
+     Preview ready: PR <n>, <title>. Commit <hash> is live on "V&V Preview".
+
+     Get the update:
+     1. Close "V&V Preview" fully.
+     2. Open it two times.
+     3. Make sure the footer of My Songs shows <hash>.
+
+     Test (from rubric rows <Rn, Rm>):
+     4. <one action>. Pass: <what you see when it is correct>. (R<n>)
+     5. <one action>. Pass: <...>. (R<m>)
+
+     Reply with the step numbers that fail. A missing reply is not a pass.
+     ```
    - To publish by hand anyway (the workflow is down), use `npm run update:<main|preview> -- --message "<…>"` in `app/`, never a bare `eas update`: the script sets the variant and `--environment` the build has.
    - The owner alone starts `production` builds, `eas submit`, and any change to EAS credentials, secrets or channels. Updates are on only when `APP_VARIANT` is `main` or `preview` (`app/app.config.ts`); every other build, production included, has no update URL, so there is no update channel real users get; turning one on is an owner decision that changes `PRIVACY.md`.
    - Builds spend the owner's EAS quota: one build per platform per PR unless a failed build needs a retry, and never a build just to see whether it works.
