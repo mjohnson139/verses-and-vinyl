@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
@@ -63,6 +65,12 @@ const files = Object.fromEntries([
   ['/vv/index.json', JSON.stringify(songs.map((s) => ({ id: s.id, title: s.title, updatedAt: s.updatedAt })))],
 ]);
 
+// Each machine has its own system fonts, so text would differ by thousands of pixels between a
+// cloud session and CI. Every shot uses one font file from the repo instead (fonts/README.md).
+const FONT = readFileSync(join(__dirname, 'fonts', 'LiberationSans-Regular.ttf')).toString('base64');
+const FONT_CSS = `@font-face { font-family: 'VV Test'; src: url(data:font/ttf;base64,${FONT}) format('truetype'); }
+* { font-family: 'VV Test' !important; }`;
+
 // The build label holds the commit, so it changes on every commit.
 const masks = (page: Page) => [page.getByTestId('build-label')];
 
@@ -91,6 +99,15 @@ async function open(page: Page, width: number, height: number) {
       localStorage.setItem('verses-and-vinyl:files', JSON.stringify(seed));
     }
   }, files);
+  await page.addInitScript((css) => {
+    const add = () => {
+      const style = document.createElement('style');
+      style.textContent = css;
+      document.head.appendChild(style);
+    };
+    if (document.head) add();
+    else document.addEventListener('DOMContentLoaded', add);
+  }, FONT_CSS);
   await page.goto('/');
   await expect(page.getByTestId('song-row')).toHaveCount(3);
 }
@@ -106,6 +123,7 @@ const settle = (page: Page) => page.waitForTimeout(900);
 
 async function shot(page: Page, name: string) {
   await settle(page);
+  await page.evaluate(() => document.fonts.ready);
   await expect(page).toHaveScreenshot(`${name}.png`, {
     animations: 'disabled',
     caret: 'hide',
