@@ -59,6 +59,8 @@ describe('restorePlan', () => {
     expect(Object.values(plan.song.sections)[0]!.lines[0]!.text).toBe('First line');
     expect(plan.after.msg).toBe('Restored from “First draft”');
     expect(plan.after.snapshot).toEqual(snapshotOf(plan.song));
+    // The restore note is newer than "Your edits", so it always lists above it, whatever the random ids.
+    expect(plan.after.at).toBeGreaterThan(plan.before!.at);
   });
   it('has no before when the newest version already matches the song', () => {
     const top = makeVersion(now, 'Latest', 'you', NOW, counter());

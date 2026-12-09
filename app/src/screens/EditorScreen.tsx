@@ -14,6 +14,7 @@ import { ChordFlight } from '../editor/ChordFlight';
 import type { Flight } from '../editor/ChordFlight';
 import { flightLanding } from '../editor/chordFlightPath';
 import { ChordPicker } from '../editor/ChordPicker';
+import { ExportButton, ExportSheet } from '../editor/ExportSheet';
 import type { Point } from '../editor/ChordPicker';
 import { CompareView } from '../editor/CompareView';
 import { HistoryButton } from '../editor/HistoryButton';
@@ -197,6 +198,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions }: Pr
     });
   const focusTitle = () => lyricFocus.set(withTiming(0, timing.base));
   const [selected, setSelected] = useState<SelectedChord | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState<EditorToast | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
@@ -208,6 +210,14 @@ export function EditorScreen({ initial, status, onChange, onBack, versions }: Pr
   const hideToast = () => {
     clearTimeout(toastTimer.current);
     setToast(null);
+  };
+  const openExport = () => {
+    Keyboard.dismiss();
+    setPicker(null);
+    setSelected(null);
+    setInfo(null);
+    hideToast();
+    setExporting(true);
   };
   // A section added from the bar scrolls into view once it has laid out.
   const scrollToEnd = useRef(false);
@@ -459,6 +469,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions }: Pr
               <Text style={styles.crumb}>My Songs</Text>
             </Pressable>
             <View style={styles.grow} />
+            <ExportButton onPress={openExport} />
             <HistoryButton onPress={openHistory} />
             <HistoryButtons canUndo={canUndo(history)} canRedo={canRedo(history)} onUndo={() => step(undo)} onRedo={() => step(redo)} />
           </View>
@@ -636,6 +647,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions }: Pr
         {/* After the sheet, so it stays above it, inside the page's bounds: its Undo can be tapped on Android too. */}
         <HistorySheet open={historyOpen} song={song} versions={saved} now={now()} onSave={(name) => void saveVersion(name)} onCompare={openCompare} onClose={() => setHistoryOpen(false)} />
         {toast && covered ? <Toast text={toast.text} onUndo={toastUndo} top={TOAST_OVER_SHEET} /> : null}
+        {exporting ? <ExportSheet song={song} onClose={() => setExporting(false)} /> : null}
       </View>
     </LayoutAnimationConfig>
   );
