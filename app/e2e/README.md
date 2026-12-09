@@ -22,7 +22,7 @@ At each size they take a picture of these screens and compare it with the baseli
 - the Key and tempo sheet, the Arrange sheet, the History sheet and the Export sheet
 - the chord picker and the chord edit sheet
 
-A test fails when more than 1 percent of the pixels differ. A layout shift of a few pixels is enough.
+A test fails when more than 600 pixels differ. A layout shift of 4 pixels changes more than 12,000 pixels at both widths, so it fails.
 
 The tests make each picture the same on every run:
 

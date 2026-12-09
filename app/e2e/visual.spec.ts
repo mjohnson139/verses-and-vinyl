@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 // Layout checks against committed baselines (#73): each screen at a phone and a tablet width.
 // Read e2e/README.md before you change a baseline.

@@ -11,7 +11,7 @@ export default defineConfig({
   snapshotPathTemplate: '{testDir}/__screenshots__/{testFilePath}/{arg}{ext}',
   expect: {
     // Anti-aliasing noise passes. A 4 px layout shift fails.
-    toHaveScreenshot: { maxDiffPixelRatio: 0.01, threshold: 0.2 },
+    toHaveScreenshot: { maxDiffPixels: 600, threshold: 0.2 },
   },
   retries: process.env.CI ? 1 : 0,
   workers: 1,
