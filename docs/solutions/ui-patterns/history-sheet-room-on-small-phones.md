@@ -35,4 +35,4 @@ The owner tested the History sheet from PR 85 on an iPhone, 2026-12-06. The name
 - A new sheet, or a change to a sheet, gets the same test shape: open it at 320 x 568, at phone and at tablet size. Check that every control is visible and inside the viewport, and that no two controls overlap.
 - A sheet with a text input also needs a device step with the keyboard up. The web build has no software keyboard. See [the keyboard and header on a real phone](keyboard-and-header-on-a-real-phone.md).
 - Screenshot baselines at phone and tablet width catch a cramped layout that a bounding-box check misses. `app/e2e/visual.spec.ts` comes with #73 (PR 103). Until it lands, the reviewer looks at the screenshots in the PR.
-- Test copy that is longer than you expect (the test types a very long version name).
+- Type a very long name in the test. Real names are often longer than you expect.

@@ -9,7 +9,7 @@ tags: [theme, colours, fonts, HistorySheet, design-consistency, review]
 symptoms:
   - "The History sheet 'sticks out like a sore thumb' (owner, 2026-12-06)"
 root_cause: "The record-crate restyle gave the History sheet a dark palette of its own in the sheet's files. No rule said that a screen must use the theme. No check looked for it."
-resolution_type: code_fix
+resolution_type: pattern
 ---
 
 # A screen with its own palette sticks out from the rest of the app
