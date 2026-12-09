@@ -52,9 +52,6 @@ export const color = {
   record: '#2A1438',
   recordGroove: 'rgba(255, 255, 255, 0.16)',
   recordShine: 'rgba(255, 255, 255, 0.35)',
-  // The "Now" tag on the version that matches the song (the chorus colours).
-  nowBg: '#FFDDE9',
-  nowInk: '#A3104A',
 };
 
 /** The centred column: phone width, and the same column on a tablet for now. */

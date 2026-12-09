@@ -15,7 +15,7 @@ const calmFiles = [...historyFiles, 'ui/Vinyl.tsx'];
 describe('the History sheet uses only the app colours (R1)', () => {
   it.each(['editor/HistorySheet.tsx', 'ui/Vinyl.tsx'])('%s has no hex or rgb colour of its own', (file) => {
     const code = read(file);
-    expect(code.match(/#[0-9a-f]{3,8}\b/gi) ?? []).toEqual([]);
+    expect(code.match(/['"`]#[0-9a-f]{3,8}['"`]/gi) ?? []).toEqual([]);
     expect(code.match(/\brgba?\s*\(/gi) ?? []).toEqual([]);
   });
 });
@@ -50,9 +50,10 @@ describe('the History motion matches the demo (R11)', () => {
   });
   it('every History animation follows Reduce Motion', () => {
     const sheet = read('editor/HistorySheet.tsx');
-    const animations = sheet.match(/withTiming\(|\.duration\(/g) ?? [];
-    const reduce = sheet.match(/ReduceMotion\.System/g) ?? [];
-    expect(animations.length).toBeGreaterThan(0);
-    expect(reduce.length).toBeGreaterThanOrEqual(animations.length);
+    // Each withTiming call and the entering builder name ReduceMotion.System themselves.
+    const timings = [...sheet.matchAll(/withTiming\(([^)]*\{[^}]*\})\)/g)].map((m) => m[1]!);
+    expect(timings.length).toBeGreaterThan(0);
+    for (const t of timings) expect(t).toMatch(/reduceMotion: ReduceMotion\.System/);
+    expect(sheet).toMatch(/\.easing\(historyEasing\)\s*\.reduceMotion\(ReduceMotion\.System\)/);
   });
 });

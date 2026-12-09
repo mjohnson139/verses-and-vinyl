@@ -59,7 +59,9 @@ const page = await browser.newPage();
 for (const [file, size, markup] of outputs) {
   await page.setViewportSize({ width: size, height: size });
   await page.setContent(`<html><body style="margin:0;background:transparent">${markup.replace('width="1024" height="1024"', `width="${size}" height="${size}"`)}</body></html>`);
-  await page.locator('svg').screenshot({ path: path.join(assets, file), omitBackground: true });
+  // The iOS icons and the Android backgrounds are opaque: no alpha, which the App Store refuses in an icon.
+  const opaque = !file.includes('foreground') && !file.includes('monochrome') && file !== 'favicon.png';
+  await page.locator('svg').screenshot({ path: path.join(assets, file), omitBackground: !opaque });
   console.log(`wrote assets/${file} (${size} px)`);
 }
 await browser.close();

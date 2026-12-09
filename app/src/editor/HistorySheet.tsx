@@ -41,6 +41,7 @@ export function HistorySheet({ open, song, versions, now, onSave, onCompare, onC
   const { height } = useWindowDimensions();
   const [name, setName] = useState('');
   // The versions already listed when the sheet opened. Only a version saved after that gets the slide and the turn.
+  // Set during render (React's "adjust state when a prop changes" pattern), so the first open frame marks nothing.
   const [seen, setSeen] = useState<Set<string> | null>(null);
   if (open && !seen) setSeen(new Set(versions.map((v) => v.id)));
   if (!open && seen) setSeen(null);
@@ -191,8 +192,8 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, minWidth: 0, gap: 2 },
   rowTitle: { fontSize: 16, fontWeight: '600', color: color.ink },
   rowMeta: { fontSize: 13, color: color.muted },
-  now: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: color.nowBg },
-  nowText: { fontSize: 12, fontWeight: '700', color: color.nowInk },
+  now: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: color.chorusBg },
+  nowText: { fontSize: 12, fontWeight: '700', color: color.chorusInk },
   chevron: { fontSize: 24, lineHeight: 26, color: color.faint, marginLeft: 2 },
   empty: { alignItems: 'center', paddingVertical: 26, gap: 6 },
   emptyTitle: { fontSize: 17, fontWeight: '800', color: color.ink },
