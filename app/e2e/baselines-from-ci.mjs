@@ -2,6 +2,7 @@
 // Writes the screenshots from a failed CI e2e job as the new visual baselines.
 // Use: node app/e2e/baselines-from-ci.mjs <job-id>   (read app/e2e/README.md first)
 // The job id is the number after /job/ in the e2e job's URL. Needs the `gh` CLI.
+import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
