@@ -44,11 +44,13 @@ jobs:
       - run: npx playwright install --with-deps chromium
         working-directory: app
       - run: npm run e2e -w app
-      - name: DEBUG print one screenshot diff
+      # Artifacts cannot be downloaded from a cloud session, so the job log carries each new screenshot.
+      # `node app/e2e/baselines-from-ci.mjs <job-id>` turns them into baselines (app/e2e/README.md).
+      - name: Print new screenshots for baselines-from-ci
         if: failure()
         run: |
           cd app/test-results
-          for f in $(find . -path '*phone-width-library-chromium/*' -name '*.png' | head -3); do echo "=== $f"; base64 -w0 "$f"; echo; done
+          for f in $(find . -name '*-actual.png' -not -path '*-retry*'); do echo "VV-BASELINE $(basename "$f" | sed 's/-actual//') $(base64 -w0 "$f")"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

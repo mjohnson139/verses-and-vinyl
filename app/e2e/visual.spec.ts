@@ -131,6 +131,10 @@ async function shot(page: Page, name: string) {
   });
 }
 
+// The baselines come from CI's Linux runner; other machines draw text a little differently.
+// Run them elsewhere with VISUAL=1 (app/e2e/README.md).
+test.skip(!process.env.CI && !process.env.VISUAL, 'visual baselines run in CI (set VISUAL=1 to run here)');
+
 for (const { name, width, height } of sizes) {
   test.describe(`at ${name} width`, () => {
     test.beforeEach(async ({ page }) => open(page, width, height));

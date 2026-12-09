@@ -31,12 +31,16 @@ The tests make each picture the same on every run:
 - The browser asks for reduced motion, so the spinning records stay still.
 - The build label shows the commit. The test masks it.
 
+## Where the baselines come from
+
+The baselines come from CI's Linux runner. A cloud session or a laptop draws text a little differently, even with the repo font, so the visual tests run only in CI. To run them on another machine, set `VISUAL=1`. Expect text differences there.
+
 ## Run the visual tests
 
 1. Go to the repo root and run `npm ci`.
 2. Run `npm run export:web -w app`.
 3. Go to `app/`.
-4. Run `npx playwright test visual --trace off`.
+4. Run `VISUAL=1 npx playwright test visual --trace off`.
 
 If a test fails, open `app/test-results/`. It holds the expected picture, the actual picture and a diff picture.
 
@@ -44,15 +48,15 @@ If a test fails, open `app/test-results/`. It holds the expected picture, the ac
 
 Do this only when the layout change is wanted.
 
-1. Run `npm run export:web -w app` from the repo root.
-2. Go to `app/`.
-3. Run `npx playwright test visual --update-snapshots --trace off`.
-4. Look at each changed PNG in `app/e2e/__screenshots__/visual.spec.ts/`.
+1. Push the change. The CI `e2e` job fails on the visual tests.
+2. Open the failed `e2e` job. Copy the job id: the number after `/job/` in its URL.
+3. At the repo root, run `node app/e2e/baselines-from-ci.mjs <job-id>`. It writes the new pictures from the job log into `app/e2e/__screenshots__/visual.spec.ts/`.
+4. Look at each changed PNG.
 5. Commit the new PNGs.
 6. In the PR, say why the baseline changed.
 
-The baselines have no platform name in the file name. Make them on Linux, the same as CI. Pictures from macOS or Windows will not match.
+A new screen has no baseline yet. CI writes its picture and fails the first time. Do the same steps.
 
 ## Fonts
 
-The visual tests use one font file from the repo for all text (`fonts/LiberationSans-Regular.ttf`). The e2e browser sees no other font: `fonts/fonts.conf` hides the system fonts and fixes the rendering. Each machine has different system fonts, and a different font changes thousands of pixels. With the repo font, a baseline made in a cloud session also passes in CI. The app does not use this font. Check the real fonts on a device.
+The visual tests use one font file from the repo for all text (`fonts/LiberationSans-Regular.ttf`). The e2e browser sees no other font: `fonts/fonts.conf` hides the system fonts and fixes the rendering. This keeps the pictures the same when the CI runner's fonts change. The app does not use this font. Check the real fonts on a device.
