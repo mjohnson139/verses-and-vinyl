@@ -51,4 +51,5 @@ jobs:
           path: |
             app/e2e/screenshots
             app/playwright-report
+            app/test-results
           if-no-files-found: ignore
