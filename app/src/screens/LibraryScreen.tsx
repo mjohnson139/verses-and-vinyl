@@ -29,12 +29,14 @@ interface Props {
   onBackup: () => Promise<string | null>;
   /** "Bring songs back in": opens the file picker and imports. Resolves with a line to show, or null (cancelled). */
   onRestore: () => Promise<string | null>;
+  /** Two panes: the song open on the right, highlighted in the list. */
+  openId?: ID | null;
 }
 
 const NOTE_MS = 3000;
 
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
-export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore }: Props) {
+export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId }: Props) {
   // For a moment after the long-press, the footer says what the check found.
   const [note, setNote] = useState<string | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -154,7 +156,7 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
           const cover = coverStyle(item.id);
           return (
             <View style={styles.card} testID="song-row">
-              <Pressable style={styles.open} onPress={() => onOpen(item.id)} accessibilityRole="button" accessibilityLabel={`Open ${title}`}>
+              <Pressable style={[styles.open, item.id === openId && styles.openOn]} aria-selected={item.id === openId} onPress={() => onOpen(item.id)} accessibilityRole="button" accessibilityLabel={`Open ${title}`}>
                 <View style={[styles.cover, { backgroundColor: cover.bg, transform: [{ rotate: `${cover.tilt}deg` }] }]}>
                   <Text style={[styles.coverText, { color: cover.fg }]}>{coverLetter(item)}</Text>
                 </View>
@@ -275,6 +277,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   open: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
+  openOn: { backgroundColor: color.chip },
   cover: { width: 54, height: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   coverText: { fontSize: 26, fontWeight: '800' },
   txt: { flex: 1, minWidth: 0, gap: 2 },

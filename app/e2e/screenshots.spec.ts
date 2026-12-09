@@ -141,7 +141,8 @@ for (const { name, width, height } of chordSizes) {
       await page.getByTestId('new-song').click();
       await page.getByTestId('song-title').fill(title!);
       await page.getByTestId('lyric-line').first().fill(line!);
-      await page.getByTestId('back').click();
+      // In two panes there is no back row: the list is already on screen.
+      if (await page.getByTestId('back').count()) await page.getByTestId('back').click();
     }
     await page.screenshot({ path: `../docs/screenshots/27/library-${name}.png` });
     await page.getByTestId('menu').click();
@@ -159,7 +160,8 @@ for (const { name, width, height } of chordSizes) {
       await page.getByTestId('new-song').click();
       await page.getByTestId('song-title').fill(title!);
       await page.getByTestId('lyric-line').first().fill(line!);
-      await page.getByTestId('back').click();
+      // In two panes there is no back row: the list is already on screen.
+      if (await page.getByTestId('back').count()) await page.getByTestId('back').click();
     }
     await page.getByTestId('menu').click();
     const downloading = page.waitForEvent('download');
@@ -338,6 +340,23 @@ for (const { name, width, height } of smoothSizes) {
     await expect(page.getByTestId('chord-edit')).toBeVisible();
     await settle();
     await page.screenshot({ path: `${dir}/edit-${name}.png` });
+  });
+}
+
+const layoutSizes = [
+  { name: '390x844', width: 390, height: 844 },
+  { name: '820x1180', width: 820, height: 1180 },
+  { name: '1180x820', width: 1180, height: 820 },
+];
+
+for (const { name, width, height } of layoutSizes) {
+  test(`layout screenshots at ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.getByTestId('new-song').click();
+    await page.getByTestId('song-title').fill('Morning Light');
+    await page.getByTestId('lyric-line').first().fill('First line\nSecond line');
+    await page.screenshot({ path: `e2e/screenshots/layout-${name}.png` });
   });
 }
 
