@@ -50,7 +50,7 @@ Run with the comparison screen at 360, 390, 768 and 1024 px wide. Screenshots: `
 ## Known limits, for #34
 
 - **One frame of lag while typing**: a chord pill moves after the field has re-laid out (the old spots stay up, so it doesn't blink).
-- **Two chords close together overlap** (`D` and `Em` on "you 🎸"), as in the prototype. #34 decides whether to nudge pills apart.
+- **Two chords close together overlap** (`D` and `Em` on "you 🎸"), as in the prototype. #34 decides whether to nudge pills apart. Fixed after the owner saw it: [chord pills on adjacent letters](../ui-patterns/chord-pills-overlap-on-adjacent-letters.md).
 - **Taps skip the inside of accented letters and most emoji** (`tapStops`: combining marks, variation selectors, skin tones, ZWJ sequences). A flag (two regional indicators) can still be split by a tap; #34 can add that if it matters. Chord offsets themselves follow `charBoundaries`, which is the domain's rule.
 - **An empty line** may report no layout on iOS and Android; `usableLines` stands in one empty line, so a chord can sit on a blank line and a tap there places one.
 - **A late layout event** for the text before an edit is dropped (`usableLines` checks that the lines add up to the text; the measuring rows must match in number).

@@ -32,8 +32,13 @@ The chord picker became a popover at the tapped letter (#79). It has no scrim, s
 - **Position by `top` only, in both placements.** The first version used `top` below the letter and `bottom` above it, from one `useAnimatedStyle`. Reanimated does not remove a key that an animated style stops returning: after a popover below one line moved above a lower line, the old `top` stayed and the new `bottom` was added, and the popover was squeezed to about 30 pt between them (owner's iPhone, preview 4da67f2). Now above the letter `top` is the arrow edge less the measured height. The e2e test "the popover is whole when it moves from below one line to above a lower line" fails on the old code. Return the same keys from an animated style in every branch.
 - **Scale about the arrow tip** with translate + scale instead of `transformOrigin` (whose array and string forms differ between React Native and react-native-web): for scale `s` about point `(px, py)` of a box centred at `(cx, cy)`, translate by `((px - cx)(1 - s), (py - cy)(1 - s))` then scale.
 
+## Why the checks missed it
+
+The first e2e tests opened the popover below one line, and above one line, but never moved it from one placement to the other. The web build applies the style again from nothing, so it showed no fault. The owner found it on an iPhone (issue #79, PR 80). The new e2e test moves the popover between the two placements.
+
 ## Prevent
 
 - Don't wrap editable content in a `disabled` `Pressable` for a tap-outside handler. Use responder props on a `View`.
 - Never switch which style keys a `useAnimatedStyle` returns (`top` in one branch, `bottom` in another): the old key stays applied.
+- A change to `Popover.tsx` or any `useAnimatedStyle` needs a test that moves the element between its states (below to above, open to closed), and a device step in the preview message: the web build hides this fault.
 - Check a popover's placement rules in a pure module with tests (`app/src/ui/popoverLayout.ts`, `__tests__/popoverLayout.test.ts`), and its position in e2e at phone and tablet widths (`smoke.spec.ts`, "the popover opens at the tapped letter").
