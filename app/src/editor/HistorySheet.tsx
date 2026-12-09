@@ -64,19 +64,23 @@ export function HistorySheet({ open, song, versions, now, onSave, onCompare, onC
         </View>
 
         <View style={styles.saveRow}>
-          <TextInput
-            testID="version-name"
-            style={styles.input}
-            value={name}
-            onChangeText={setName}
-            onSubmitEditing={save}
-            placeholder={HISTORY_COPY.placeholder}
-            placeholderTextColor={color.faint}
-            accessibilityLabel="Version name"
-            autoComplete="off"
-            returnKeyType="done"
-            maxLength={200}
-          />
+          {/* The field sits in its own box: on iOS a TextInput that was itself a flex child of the row drew its
+              placeholder too low and cut it off (owner, 2026-12-09, on the cd3c9ae preview build). */}
+          <View style={styles.field}>
+            <TextInput
+              testID="version-name"
+              style={styles.input}
+              value={name}
+              onChangeText={setName}
+              onSubmitEditing={save}
+              placeholder={HISTORY_COPY.placeholder}
+              placeholderTextColor={color.faint}
+              accessibilityLabel="Version name"
+              autoComplete="off"
+              returnKeyType="done"
+              maxLength={200}
+            />
+          </View>
           <Pressable onPress={save} style={({ pressed }) => [styles.save, pressed && styles.savePressed]} accessibilityRole="button" accessibilityLabel="Save version" testID="version-save">
             <Text style={styles.saveText}>{HISTORY_COPY.save}</Text>
           </Pressable>
@@ -163,15 +167,15 @@ const styles = StyleSheet.create({
   closePressed: { backgroundColor: color.pressed },
   closeText: { fontSize: 18, fontWeight: '700', color: color.ink },
   saveRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
+  field: { flex: 1, minWidth: 0 },
   input: {
     ...noOutline,
-    flex: 1,
-    minWidth: 0,
     // A fixed height with no vertical padding keeps the placeholder whole on iOS (owner, 2026-12-06: it was cut off).
+    // No flex and no textAlignVertical on iOS: the placeholder sat too low there (owner, 2026-12-09).
     height: 44,
     paddingVertical: 0,
     paddingHorizontal: 14,
-    textAlignVertical: 'center',
+    ...(Platform.OS === 'android' ? { textAlignVertical: 'center' as const } : {}),
     fontSize: 16,
     color: color.ink,
     backgroundColor: color.card,

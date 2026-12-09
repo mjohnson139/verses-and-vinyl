@@ -57,3 +57,18 @@ describe('the History motion matches the demo (R11)', () => {
     expect(sheet).toMatch(/\.easing\(historyEasing\)\s*\.reduceMotion\(ReduceMotion\.System\)/);
   });
 });
+
+// Owner, 2026-12-09, on the cd3c9ae iOS preview build: the name field drew its placeholder too low and cut it off.
+// The web build can't show it, so this checks the style that caused it.
+describe('the name field keeps its placeholder whole on iOS', () => {
+  const sheet = read('editor/HistorySheet.tsx');
+  const input = (/\n  input: \{([\s\S]*?)\n  \},/.exec(sheet)?.[1] ?? '').replace(/^\s*\/\/.*$/gm, '');
+  it('has a fixed height and no vertical padding', () => {
+    expect(input).toMatch(/height: 44/);
+    expect(input).toMatch(/paddingVertical: 0/);
+  });
+  it('is not a flex child itself and sets textAlignVertical on Android only', () => {
+    expect(input).not.toMatch(/\bflex: /);
+    expect(input.replace(/\.\.\.\(Platform\.OS === 'android'[^\n]*/, '')).not.toMatch(/textAlignVertical/);
+  });
+});
