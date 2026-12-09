@@ -157,6 +157,8 @@ Agents make output cheap. Output has value only when a check proves it. Write th
 
 **10. Measure the checks.** The epic scorecard counts escaped bugs (bugs found on a device after merge), reverts, and the days from evidence to decision (PR ready to merge or device check). When escaped bugs or reverts go up, the next issue adds the missing checks before more features. A task that failed because no check or no model could do it goes in `docs/verification/impossible.md` with the brief, the context and the check that failed. Try it again when a new model comes out.
 
+Run `node .github/scripts/epic-scorecard.mjs <epic>` to print the scorecard line for an epic. The script counts each `fix` issue tied to the epic that was opened after its first merge as an escaped bug. It cannot tell a device bug from a CI bug, so read the list (`--json`) before you act on the count.
+
 ## Checks
 
 ```bash
