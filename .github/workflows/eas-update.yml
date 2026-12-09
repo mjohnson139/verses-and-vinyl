@@ -23,6 +23,7 @@ on:
       # Tests do not ship in the app: a PR that changes only tests keeps the preview the owner is testing.
       - '!app/e2e/**'
       - '!**/__tests__/**'
+      - '!app/playwright.config.ts'
 
 permissions:
   contents: read
