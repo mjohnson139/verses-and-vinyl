@@ -3,6 +3,7 @@
 // No network. It loads the TypeScript domain through Vite's module loader (Vite comes with Vitest).
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+// vite comes with vitest (a root devDependency); this script has no other dependency.
 import { createServer } from 'vite';
 
 const out = process.argv[2];
