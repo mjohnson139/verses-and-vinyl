@@ -16,16 +16,16 @@ import { songArb, lyricText } from './arbitraries';
 import { counter } from './fixtures';
 import { ALLOWED_DIFFERENCES } from './prototype/allowedDifferences';
 import { loadPrototype } from './prototype/loadPrototype';
-import { knownIds, shapeOf } from './prototype/normalise';
+import { knownIds, shapeOf, type EditKind } from './prototype/normalise';
 
 const proto = loadPrototype();
 const RUNS = { numRuns: 1000 };
 
 /** Both sides, reduced to one shape, must be equal. */
-function same(input: Song, fromPrototype: Song | null, fromDomain: Song | null) {
+function same(kind: EditKind, input: Song, fromPrototype: Song | null, fromDomain: Song | null, snapInsidePairs = false) {
   if (fromPrototype === null || fromDomain === null) return expect(fromPrototype === null).toBe(fromDomain === null);
   const known = knownIds(input);
-  expect(shapeOf(fromDomain, known, 'domain')).toEqual(shapeOf(fromPrototype, known, 'prototype'));
+  expect(shapeOf(fromDomain, known, 'domain', kind)).toEqual(shapeOf(fromPrototype, known, 'prototype', kind, snapInsidePairs));
 }
 
 interface Pick {
@@ -50,6 +50,26 @@ const textOf = (p: Pick) => p.song.sections[p.sid]?.lines.find((l) => l.id === p
 
 /** A cursor or selection edge: a code point boundary, as a text field gives. */
 const boundary = (text: string, n: number) => charBoundaries(text)[n % charBoundaries(text).length] as number;
+
+/**
+ * The `snap-inside-surrogate-pair` allowed difference, for an edit: true when
+ * the prototype's common prefix or suffix scan stops inside an emoji (for
+ * example "🎵🎵" replaced by "🎶🎶": both start with the same high surrogate).
+ * The prototype then puts a chord inside the emoji; the domain widens the edit
+ * to whole characters. For these inputs only, the comparison moves a prototype
+ * chord that sits inside an emoji to the start of that emoji.
+ */
+function scanEndsInsidePair(before: string, after: string): boolean {
+  let p = 0;
+  while (p < before.length && p < after.length && before[p] === after[p]) p++;
+  let s = 0;
+  while (s < before.length - p && s < after.length - p && before[before.length - 1 - s] === after[after.length - 1 - s]) s++;
+  const high = (c: number) => c >= 0xd800 && c <= 0xdbff;
+  const low = (c: number) => c >= 0xdc00 && c <= 0xdfff;
+  const prefixInside = p > 0 && high(before.charCodeAt(p - 1));
+  const suffixInside = s > 0 && low(before.charCodeAt(before.length - s)) && high(before.charCodeAt(before.length - s - 1));
+  return prefixInside || suffixInside;
+}
 
 /** Text typed or pasted: letters, spaces, accents, emoji (surrogate pairs). */
 const typed = lyricText;
@@ -80,7 +100,7 @@ describe('prototype and domain agree', () => {
         const value = text.slice(0, from) + insert + text.slice(to);
         if (/[\r\n]/.test(value)) return;
         const viaDomain = editLineText(p.song, p.sid, p.lid, value, counter('d')).song;
-        same(p.song, proto.onText(p.song, p.sid, p.lid, value), viaDomain);
+        same('typing', p.song, proto.onText(p.song, p.sid, p.lid, value), viaDomain, scanEndsInsidePair(text, value));
       }),
       RUNS,
     );
@@ -94,7 +114,7 @@ describe('prototype and domain agree', () => {
         const [from, to] = [boundary(text, a), boundary(text, b)].sort((x, y) => x - y) as [number, number];
         const value = text.slice(0, from) + insert + text.slice(to);
         const viaDomain = editLineText(p.song, p.sid, p.lid, value, counter('d')).song;
-        same(p.song, proto.onText(p.song, p.sid, p.lid, value), viaDomain);
+        same('paste', p.song, proto.onText(p.song, p.sid, p.lid, value), viaDomain, scanEndsInsidePair(text, value));
       }),
       RUNS,
     );
@@ -106,7 +126,7 @@ describe('prototype and domain agree', () => {
         if (!p) return;
         const at = boundary(textOf(p), c);
         const viaDomain = splitLineAt(p.song, p.sid, p.lid, at, counter('d')).song;
-        same(p.song, proto.onKey(p.song, 'Enter', p.occ, p.sid, p.lid, at), viaDomain);
+        same('split', p.song, proto.onKey(p.song, 'Enter', p.occ, p.sid, p.lid, at), viaDomain);
       }),
       RUNS,
     );
@@ -117,21 +137,22 @@ describe('prototype and domain agree', () => {
       property(pickLine, (p) => {
         if (!p) return;
         const viaDomain = joinWithPrevious(p.song, p.sid, p.lid)?.song ?? null;
-        same(p.song, proto.onKey(p.song, 'Backspace', p.occ, p.sid, p.lid, 0), viaDomain);
+        same('join', p.song, proto.onKey(p.song, 'Backspace', p.occ, p.sid, p.lid, 0), viaDomain);
       }),
       RUNS,
     );
   });
 
   it('Make Unique on any linked occurrence', () => {
-    // The prototype offers Make unique only on a linked part (`docHTML`'s "Linked ×n" button).
+    // The prototype offers Make unique only on a linked part (`docHTML`'s "Linked ×n" button); see the
+    // `make-unique-unlinked-not-offered` allowed difference.
     assert(
       property(songArb, nat(), (song, n) => {
         const linked = song.arrangement.filter((o) => occurrenceCount(song, o.sectionId) > 1);
         const occ = linked[n % Math.max(1, linked.length)];
         if (!occ) return;
         const viaDomain = makeUnique(song, occ.id, counter('d'))?.song ?? null;
-        same(song, proto.makeUnique(song, occ.id), viaDomain);
+        same('makeUnique', song, proto.makeUnique(song, occ.id), viaDomain);
       }),
       RUNS,
     );
@@ -142,7 +163,7 @@ describe('prototype and domain agree', () => {
       property(songArb, nat(), constantFrom(-1 as const, 1 as const), (song, n, d) => {
         const occ = song.arrangement[n % song.arrangement.length]?.id as string;
         // The prototype commits nothing at either end of the list: the song stays as it is.
-        same(song, proto.moveOcc(song, occ, d) ?? song, moveOccurrence(song, occ, d));
+        same('arrange', song, proto.moveOcc(song, occ, d) ?? song, moveOccurrence(song, occ, d));
       }),
       RUNS,
     );
@@ -152,7 +173,7 @@ describe('prototype and domain agree', () => {
     assert(
       property(songArb, nat(), (song, n) => {
         const occ = song.arrangement[n % song.arrangement.length]?.id as string;
-        same(song, proto.deleteOcc(song, occ), deleteOccurrence(song, occ)?.song ?? null);
+        same('arrange', song, proto.deleteOcc(song, occ), deleteOccurrence(song, occ)?.song ?? null);
       }),
       RUNS,
     );
@@ -161,8 +182,8 @@ describe('prototype and domain agree', () => {
   it('add a verse, chorus or bridge; repeat the chorus', () => {
     assert(
       property(songArb, constantFrom('verse' as const, 'chorus' as const, 'bridge' as const), (song, kind) => {
-        same(song, proto.addSection(song, kind), addSection(song, kind, counter('d')).song);
-        same(song, proto.repeatChorus(song), repeatChorus(song, counter('d')).song);
+        same('arrange', song, proto.addSection(song, kind), addSection(song, kind, counter('d')).song);
+        same('arrange', song, proto.repeatChorus(song), repeatChorus(song, counter('d')).song);
       }),
       RUNS,
     );
