@@ -1279,3 +1279,63 @@ test.describe('reduced motion', () => {
     await expect(page.getByTestId('chord-picker')).toHaveCount(0);
   });
 });
+
+test.describe('layouts', () => {
+  test('two panes at 1180x820: open, new, delete', async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await page.goto('/');
+    await expect(page.getByTestId('library')).toBeVisible();
+    await expect(page.getByTestId('no-song-open')).toBeVisible();
+    await expect(page.getByTestId('no-song-open')).toHaveText('Pick a song, or start a new one.');
+
+    // New song opens on the right, and the list stays.
+    await page.getByTestId('new-song').click();
+    await expect(page.getByTestId('editor')).toBeVisible();
+    await expect(page.getByTestId('library')).toBeVisible();
+    await expect(page.getByTestId('back')).toHaveCount(0);
+    await page.getByTestId('song-title').fill('Morning Light');
+    await page.getByTestId('lyric-line').first().fill('First line');
+
+    // A second song: the first one is saved and listed.
+    await page.getByTestId('new-song').click();
+    await page.getByTestId('song-title').fill('Evening Rain');
+    await page.getByTestId('lyric-line').first().fill('Other line');
+    await expect(page.getByTestId('song-row')).toHaveCount(2);
+
+    await page.getByRole('button', { name: 'Open Morning Light' }).click();
+    await expect(page.getByTestId('song-title')).toHaveValue('Morning Light');
+    await expect(page.getByRole('button', { name: 'Open Morning Light' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('song-row')).toHaveCount(2);
+
+    // Delete the open song: the pane empties, and Undo brings the row back without opening it.
+    await page.getByLabel('Delete Morning Light').click();
+    await expect(page.getByTestId('no-song-open')).toBeVisible();
+    await expect(page.getByTestId('song-row')).toHaveCount(1);
+    await page.getByTestId('toast-undo').click();
+    await expect(page.getByTestId('song-row')).toHaveCount(2);
+    await expect(page.getByTestId('no-song-open')).toBeVisible();
+  });
+
+  test('narrowing keeps the open song', async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await page.goto('/');
+    await page.getByTestId('new-song').click();
+    await page.getByTestId('song-title').fill('Morning Light');
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await expect(page.getByTestId('library')).toHaveCount(0);
+    await expect(page.getByTestId('song-title')).toHaveValue('Morning Light');
+    await expect(page.getByTestId('back')).toBeVisible();
+  });
+
+  test('one pane at 820x1180 uses the wide column', async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await page.goto('/');
+    await expect(page.getByTestId('library')).toBeVisible();
+    await expect(page.getByTestId('no-song-open')).toHaveCount(0);
+    await page.getByTestId('new-song').click();
+    await expect(page.getByTestId('library')).toHaveCount(0);
+    const box = await page.getByTestId('song-title').boundingBox();
+    expect(box!.width).toBeGreaterThan(560);
+    expect(box!.width).toBeLessThanOrEqual(680);
+  });
+});
