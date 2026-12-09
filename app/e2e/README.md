@@ -55,4 +55,4 @@ The baselines have no platform name in the file name. Make them on Linux, the sa
 
 ## Fonts
 
-The visual tests use one font file from the repo for all text (`fonts/LiberationSans-Regular.ttf`). Each machine has different system fonts, and a different font changes thousands of pixels. With the repo font, a baseline made in a cloud session also passes in CI. The app does not use this font. Check the real fonts on a device.
+The visual tests use one font file from the repo for all text (`fonts/LiberationSans-Regular.ttf`). The e2e browser sees no other font: `fonts/fonts.conf` hides the system fonts and fixes the rendering. Each machine has different system fonts, and a different font changes thousands of pixels. With the repo font, a baseline made in a cloud session also passes in CI. The app does not use this font. Check the real fonts on a device.

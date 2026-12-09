@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 const port = Number(process.env.E2E_PORT || 4173);
@@ -18,6 +19,8 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     trace: 'on-first-retry',
+    // The browser sees only e2e/fonts, with fixed rendering, so screenshots match on every machine.
+    launchOptions: { env: { ...process.env, FONTCONFIG_FILE: join(__dirname, 'e2e', 'fonts', 'fonts.conf') } },
   },
   projects: [
     {
