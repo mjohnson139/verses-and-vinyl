@@ -1164,7 +1164,7 @@ test('save a version in History', async ({ page }) => {
   const row = page.getByTestId('version-row');
   await expect(row).toHaveCount(1);
   await expect(row).toContainText('First draft');
-  await expect(row).toContainText('matches now');
+  await expect(row).toContainText('Now');
   await expect(page.getByTestId('version-compare')).toHaveCount(0);
 });
 
@@ -1234,14 +1234,17 @@ for (const { name, width, height } of [
     const sheet = (await page.getByTestId('history-panel').boundingBox())!;
     expect(sheet.height).toBeGreaterThanOrEqual(Math.min(height * 0.6, 600));
 
-    // A row's name, its time and its Compare button stay inside the row, apart.
+    // The whole row opens Compare (#89): it is a tap target of 44 pt or more, and the long name stays inside it,
+    // clear of the chevron.
     const row = page.getByTestId('version-row').first();
     const rowBox = (await row.boundingBox())!;
     const compare = row.getByTestId('version-compare');
     const compareBox = (await compare.boundingBox())!;
     expect(compareBox.x + compareBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 0.5);
     expect(compareBox.height).toBeGreaterThanOrEqual(44);
-    await expectNoOverlap(row.getByText(/A long version name/).or(compare));
+    const nameBox = (await row.getByText(/A long version name/).boundingBox())!;
+    expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+    await expectNoOverlap(row.getByText(/A long version name/).or(row.getByText('›')));
   });
 }
 

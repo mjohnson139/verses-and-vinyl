@@ -28,7 +28,7 @@ The tests make each picture the same on every run:
 
 - The clock is fixed, so "2 h ago" labels do not change.
 - Random ids are fixed, so record colors do not change.
-- The browser asks for reduced motion, so the spinning records stay still.
+- The browser asks for reduced motion, so nothing is caught half-way through an animation.
 - The build label shows the commit. The test masks it.
 
 ## Where the baselines come from

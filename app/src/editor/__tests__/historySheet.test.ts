@@ -1,6 +1,6 @@
 import { buildReview, makeVersion, createSong, snapshotOf } from '@verses-and-vinyl/domain';
 import type { IdFactory, Song, Version } from '@verses-and-vinyl/domain';
-import { LABELS, compareSummary, crateCount, fieldText, labelColor, restorePlan, shouldCheckpoint, versionRow } from '../historySheet';
+import { LABELS, compareSummary, savedCount, fieldText, labelColor, restorePlan, shouldCheckpoint, versionRow } from '../historySheet';
 
 const counter = (): IdFactory => {
   let n = 0;
@@ -79,11 +79,11 @@ describe('fieldText', () => {
   });
 });
 
-describe('the record crate', () => {
-  it('counts records', () => {
-    expect(crateCount(1)).toBe('1 record');
-    expect(crateCount(0)).toBe('0 records');
-    expect(crateCount(3)).toBe('3 records');
+describe('the saved versions list', () => {
+  it('counts saved versions', () => {
+    expect(savedCount(1)).toBe('Saved versions · 1');
+    expect(savedCount(0)).toBe('Saved versions · 0');
+    expect(savedCount(3)).toBe('Saved versions · 3');
   });
 
   it('gives a version the same label colour each time, from the palette', () => {

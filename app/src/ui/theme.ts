@@ -46,6 +46,12 @@ export const color = {
   // Linked sections (prototype .card.linked border, .linkbtn ring).
   linked: '#F0A3C1',
   linkedRing: '#F2B3CB',
+  // Text and icons on a pink button.
+  onAccent: '#FFFFFF',
+  // The small record in History (and the app icon): an ink disc, a faint groove, a light arc and a page-coloured hole.
+  record: '#2A1438',
+  recordGroove: 'rgba(255, 255, 255, 0.16)',
+  recordShine: 'rgba(255, 255, 255, 0.35)',
 };
 
 /** The centred column: phone width, and the same column on a tablet for now. */

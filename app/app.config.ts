@@ -87,7 +87,7 @@ export function withVariant(config: ExpoConfig, raw: string | undefined): ExpoCo
       package: PREVIEW_ID,
       adaptiveIcon: {
         ...config.android?.adaptiveIcon,
-        backgroundColor: '#FEEEE6',
+        backgroundColor: '#FFE6D2',
         foregroundImage: './assets/android-icon-foreground-preview.png',
         backgroundImage: './assets/android-icon-background-preview.png',
       },
