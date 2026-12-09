@@ -36,8 +36,9 @@ function ghPages(path, maxPages = 20) {
   for (let page = 1; page <= maxPages; page += 1) {
     const rows = gh(`${path}${sep}per_page=100&page=${page}`);
     all.push(...rows);
-    if (rows.length < 100) break;
+    if (rows.length < 100) return all;
   }
+  console.error(`warning: ${path} has more than ${maxPages * 100} rows; the counts may be low`);
   return all;
 }
 
@@ -54,7 +55,7 @@ const prs = mergedEpicPrs(ghPages(`repos/${repo}/pulls?state=closed`), subNumber
 const issues = ghPages(`repos/${repo}/issues?state=all`);
 const commits = ghPages(`repos/${repo}/commits?sha=main`);
 
-const days = prs.map((pr) => evidenceDays(pr, gh(`repos/${repo}/issues/${pr.number}/timeline?per_page=100`)));
+const days = prs.map((pr) => evidenceDays(pr, ghPages(`repos/${repo}/issues/${pr.number}/timeline`, 5)));
 const stats = {
   epic,
   subIssues: subNumbers,
