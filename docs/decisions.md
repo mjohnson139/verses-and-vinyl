@@ -140,6 +140,9 @@ Spike #8 measured three local stores with 200 songs: one JSON file per song (sca
 ### 2026-11-30: One chord per letter, even after a delete or a join
 The prototype could end up with two chords on one letter: delete a letter that had a chord and the chord collapses onto the next letter's chord; join a line ending in a chord after its last letter onto a line starting with a chord. It then showed both in Lyrics mode but could select only one in Chords mode. The domain now keeps one: the chord that moved with a surviving letter wins, and Undo brings the other back. Shows in `domain/src/anchors.ts` (`oneChordPerLetter`); owner may override on #3.
 
+### 2026-12-09: The domain is stricter than the prototype on a lone line break and inside an emoji
+The differential tests (#75) found two places where the domain does more than the prototype. Both protect the songwriter's words, so the domain keeps them. First, a paste splits on a lone `\r` (old Mac line endings) as well as on `\n` and `\r\n`; the prototype left the `\r` in the text. Second, a cursor or a selection edge inside an emoji (a surrogate pair) snaps to a whole character, so no chord sits inside an emoji; the prototype did not snap. A real text field cannot put the cursor inside an emoji. Shows in `domain/src/anchors.ts` and its tests; the differential tests leave these inputs out (`domain/src/__tests__/prototype/allowedDifferences.ts`).
+
 ## In force by default (open on #3)
 
 Each has a default the work proceeds on. Answer on #3 and the answer moves up into "Decided".

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 /**
  * Differential tests (#75, rubric R3 of epic #67): generated inputs go through
  * the prototype's own code (`prototype/index.html`, loaded by
@@ -58,7 +60,13 @@ const pasted = array(typed, { minLength: 2, maxLength: 4 }).chain((parts) =>
 
 describe('allowed differences are all recorded with a decision', () => {
   it('each entry links to docs/decisions.md', () => {
-    for (const d of ALLOWED_DIFFERENCES) expect(d.decision).toMatch(/^docs\/decisions\.md#/);
+    const slug = (h: string) => h.toLowerCase().replace(/[^a-z0-9 -]/g, '').trim().replace(/ /g, '-');
+    const decisions = readFileSync(join(__dirname, '../../../docs/decisions.md'), 'utf8');
+    const anchors = decisions.split('\n').filter((l) => l.startsWith('### ')).map((l) => slug(l.slice(4)));
+    for (const d of ALLOWED_DIFFERENCES) {
+      expect(d.decision).toMatch(/^docs\/decisions\.md#/);
+      expect(anchors).toContain(d.decision.split('#')[1]);
+    }
   });
 });
 
