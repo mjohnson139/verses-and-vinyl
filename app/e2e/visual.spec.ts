@@ -69,7 +69,7 @@ const files = Object.fromEntries([
 // cloud session and CI. Every shot uses one font file from the repo instead (fonts/README.md).
 const FONT = readFileSync(join(__dirname, 'fonts', 'LiberationSans-Regular.ttf')).toString('base64');
 const FONT_CSS = `@font-face { font-family: 'VV Test'; src: url(data:font/ttf;base64,${FONT}) format('truetype'); }
-* { font-family: 'VV Test' !important; }`;
+* { font-family: 'VV Test', 'DejaVu Sans' !important; }`;
 
 // The build label holds the commit, so it changes on every commit.
 const masks = (page: Page) => [page.getByTestId('build-label')];
