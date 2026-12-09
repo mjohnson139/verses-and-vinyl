@@ -1,5 +1,6 @@
 import {
   array,
+  boolean,
   constant,
   constantFrom,
   integer,
@@ -40,6 +41,8 @@ const PIECES = [
   "river",
   "é",
   "🎵",
+  "🎶",
+  "👍",
   " ",
   "  ",
   "'til",
@@ -103,7 +106,11 @@ export const songArb: Arbitrary<Song> = fcRecord({
   plays: array(nat(), { minLength: 1, maxLength: 6 }),
   key: constantFrom("", "G major", "A minor"),
   bpm: option(integer({ min: 30, max: 300 }), { nil: null }),
-}).map(({ title, specs, plays, key, bpm }) => {
+  // The optional fields of the Song type; each may be absent.
+  sound: option(lyricText, { nil: undefined }),
+  instrumental: option(boolean(), { nil: undefined }),
+  profileId: constantFrom<string | null | undefined>(undefined, null, "p1", "p2"),
+}).map(({ title, specs, plays, key, bpm, sound, instrumental, profileId }) => {
   const sections: Record<string, Section> = {};
   specs.forEach((s, i) => {
     const id = `s${i}`;
@@ -125,6 +132,9 @@ export const songArb: Arbitrary<Song> = fcRecord({
     arrangement,
     key,
     bpm,
+    ...(sound !== undefined && { sound }),
+    ...(instrumental !== undefined && { instrumental }),
+    ...(profileId !== undefined && { profileId }),
     updatedAt: 1,
     schemaVersion: 1,
   };

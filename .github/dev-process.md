@@ -51,6 +51,23 @@ Titles read like the commit that will close them, scope optional: `feat(backup):
      - Don't open or push to a PR while the owner tests another PR's preview. Wait until the owner says the test is done.
      - Don't push to a PR while the owner tests it, unless it is the fix they asked for. Keep docs and other commits until the test ends.
      - Before you give the owner a hash to test, wait until every publish run on the PR has finished, then confirm on EAS which update is live on the `preview` channel (`EXPO_TOKEN=proxy-injected eas update:list --branch preview --limit 1 --json` from `app/`, or the last run's summary). Give that hash, and the test steps with it.
+   - **The preview message comes from the rubric** (#78). After the check above confirms the live hash, send the owner one message in Simplified Technical English with this template. Make one test step for each tier C row that the PR names, with its pass bar. Every step carries its row number. If a change needs a device check that no row covers, add a tier C row to the epic first. If the PR names no tier C row, send the hash with no test list. The handoff comment writes the owner's answers into the epic scorecard: pass, fail, or "not yet" for a step with no answer.
+
+     ```
+     Preview ready: PR <n>, <title>. Commit <hash> is live on "V&V Preview".
+
+     Get the update:
+     1. Open "V&V Preview".
+     2. Long-press the footer of My Songs.
+     3. If it shows "New version ready", tap Install.
+     4. Make sure the footer shows <hash>.
+
+     Test (rubric rows <Rn, Rm>):
+     5. <one action>. Pass: <what you see when it is correct>. (R<n>)
+     6. <one action>. Pass: <...>. (R<m>)
+
+     For each step from 5, reply "pass" or "fail".
+     ```
    - To publish by hand anyway (the workflow is down), use `npm run update:<main|preview> -- --message "<…>"` in `app/`, never a bare `eas update`: the script sets the variant and `--environment` the build has.
    - The owner alone starts `production` builds, `eas submit`, and any change to EAS credentials, secrets or channels. Updates are on only when `APP_VARIANT` is `main` or `preview` (`app/app.config.ts`); every other build, production included, has no update URL, so there is no update channel real users get; turning one on is an owner decision that changes `PRIVACY.md`.
    - Builds spend the owner's EAS quota: one build per platform per PR unless a failed build needs a retry, and never a build just to see whether it works.
