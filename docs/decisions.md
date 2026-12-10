@@ -4,6 +4,13 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-10: Google Docs export uses the monospace layout
+Owner, 2026-12-10, after opening both samples in Google Docs: "Monospaced all the way."
+- **Layout: a chord row over each lyric row, in a monospace font, wrapped at 68 columns** (`docsMonospaceHtml` in `domain/src/docsHtml.ts`). The two-row table layout is not used.
+- **Upload: one Drive upload of the HTML, converted to a Google Doc**, in the songwriter's own Drive.
+- **Scope: `drive.file` only, asked at the first export.**
+- Investigation: `docs/solutions/spikes/google-docs-chord-layout.md` (#19).
+
 ### 2026-12-10: The update check tests iOS only, for now
 Owner, 2026-12-10: "don't currently care about android", then "make the check iOS only for now".
 - **The `publish` job checks only the iOS runtime version** (`CHECK_PLATFORMS: ios` in `.github/workflows/eas-update.yml`, read by `.github/scripts/check-runtime-version.sh`). A native PR no longer waits for an Android build.
