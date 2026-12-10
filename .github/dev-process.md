@@ -85,6 +85,7 @@ Titles read like the commit that will close them, scope optional: `feat(backup):
 - The owner merges a session's PR, then starts the next session with the prompt the last session gave them, which names the next issue. Merging, device checks and owner-only decisions are the only interventions.
 - Sessions never wait on a non-blocking owner issue; they note what the owner might look at and move on.
 - Owner decisions that are not blocking get a sensible default, recorded on the decisions issue and in `docs/decisions.md`, and the work continues on that default.
+- A PR that the owner must test on a device stays open until the owner says that it passes (step 8 of "Verification and success rubrics").
 - Never merge, never push to `main`, never create accounts, never add secrets, never start a production build or a store submission. Preview builds and updates follow step 9 of "The shape of a session".
 
 ## Delegation
@@ -154,6 +155,7 @@ Agents make output cheap. Output has value only when a check proves it. Write th
 - Easy to undo (docs, tests, CI, a change inside one screen): green checks are enough.
 - Harder to undo (`domain/` rules, the song format, the backup queue): strong evidence for each rubric row first.
 - Hard to undo (anything that can lose a songwriter's words, a native change, a store release, a new host): the PR says so in its first line, and only the owner merges it, after the device check.
+- Something the owner tests on a device (a screen, a control, an icon, motion, anything the owner sees or touches): keep the PR open on its branch until the owner says that it passes (owner, 2026-12-10). Publish that branch to V&V Preview, give the owner the commit hash and the test steps, and fix what the owner finds on the same branch. Merge only after the owner's pass. This rule also applies when the owner has given a session permission to merge. Changes with no device test (docs, process, CI, `domain/` logic with full tests) can merge on green checks. [Why](../docs/solutions/workflow-issues/merge-device-tested-work-after-the-owner-passes-it.md).
 
 **9. Add a check for each bug that the checks did not find.** A bug that got past the checks (the owner finds it on a device, or a change is reverted) goes through the Compound Engineering feedback loop (owner, 2026-12-05):
 - Its `fix` issue adds a test that fails before the fix.
