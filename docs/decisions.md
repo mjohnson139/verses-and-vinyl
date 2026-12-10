@@ -4,6 +4,18 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-10: The song helper: optional AI, off by default, with the songwriter's own Anthropic key
+Owner, 2026-12-05: "I know I said that was deprioritized, because Nava didn't want it, but I think I need to override her. We can have the ability to turn it off. But I really like having a chat bot to flesh out the guts of a song. Then we can edit and tweak." Owner, 2026-12-05, on model access (one of three options): the songwriter's own Anthropic API key. Owner, 2026-12-10: "I really want to get to the ai features."
+- **The helper is optional, off by default and invisible when off.** When it is off, the app has no AI button, no AI screen and no AI request.
+- **Model access is the songwriter's own Anthropic API key.** The key stays in the device keychain (`expo-secure-store`). It is never in a backup, an export or a log.
+- **The app calls `api.anthropic.com` directly.** It sends the song and the request only when the songwriter asks the helper. Anthropic is the only host the app adds, and only with the helper on.
+- **We run no server.**
+- **Rejected:** a server with the owner's key. That is a server of ours.
+- **Not now:** on-device models (Apple Foundation Models, Gemini Nano). They are private and free, but they are too weak for full songs and many devices do not have them. They can come later as a second option.
+- **Later:** OpenAI as a second provider (#66).
+- **Still before launch:** the review of store rules for young users.
+- Epic: #59. This replaces 2026-11-29 "No AI in version 1".
+
 ### 2026-12-10: Google Docs export uses the monospace layout
 Owner, 2026-12-10, after opening both samples in Google Docs: "Monospaced all the way."
 - **Layout: a chord row over each lyric row, in a monospace font, wrapped at 68 columns** (`docsMonospaceHtml` in `domain/src/docsHtml.ts`). The two-row table layout is not used.
@@ -151,7 +163,7 @@ The owner, on seeing the first build on their iPad: "I want to get to as much lo
 
 ### 2026-11-29: Version 1 scope (concept v0.3)
 From [`concept-v0.3.md`](concept-v0.3.md), after Nava's feedback on the prototype:
-- **No AI in version 1.** Songs are written by people. The prototype's AI helper, sound prompts and artist profiles are parked; their fields stay optional in the schema so prototype data imports.
+- **No AI in version 1.** (Replaced on 2026-12-10 by "The song helper: optional AI, off by default", above.) Songs are written by people. The prototype's AI helper, sound prompts and artist profiles are parked; their fields stay optional in the schema so prototype data imports.
 - **Protected automatically.** Every change saves on the device first and backs up to the songwriter's own iCloud Drive or Google Drive within seconds, with nothing to press. Backup is in the very first phase.
 - **Several devices, one at a time.** Each device pulls the latest copy on open; editing one song on two devices at once is version 2.
 - **Print and Google Docs** in version 1; plain lyrics and ChordPro through the share sheet.
@@ -186,5 +198,5 @@ Each has a default the work proceeds on. Answer on #3 and the answer moves up in
 - **Offline edits on two devices:** newest edit wins per song; the other copy is kept as a "From another device" version.
 - **Google sign-in for iCloud users:** only at the first Google Docs export, asking for app-created files only (`drive.file`).
 - **A minimal library in Phase 1:** a plain song list and plain-text editor (#12), so the Phase 1 gate has songs to back up.
-- **Young users:** no data collection, no AI, no accounts of ours; store rules for teen users reviewed before launch.
+- **Young users:** no data collection, no accounts of ours, no AI unless the songwriter turns on the helper (2026-12-10); store rules for teen users reviewed before launch.
 - **Version 2 live editing:** decided once version 1 is in daily use.

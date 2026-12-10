@@ -5,11 +5,11 @@ Live version of this doc: https://claude.ai/artifact/6kEYgzg2KYVcLUj6WSMh6Q (pri
 
 ## Summary
 
-Version 0.3 builds the first release around Nava's priorities: write songs, keep them safe in the cloud automatically, open and edit them on any of your devices, and print them or export them to Google Docs. Version 1 has no AI features. The prototype (`prototype/index.html`, live at https://claude.ai/artifact/84zoHj78YpyteKRt6jRvLD) has already proved the editor, reusable sections, chords, export and version history.
+Version 0.3 builds the first release around Nava's priorities: write songs, keep them safe in the cloud automatically, open and edit them on any of your devices, and print them or export them to Google Docs. Version 1 has no AI features by default (see the 2026-12-10 note below). The prototype (`prototype/index.html`, live at https://claude.ai/artifact/84zoHj78YpyteKRt6jRvLD) has already proved the editor, reusable sections, chords, export and version history.
 
 Decisions this version locks in:
 
-- **No AI in version 1.** Songs are written by people. The prototype's AI helper, sound prompts and artist profiles are parked.
+- **No AI in version 1.** Songs are written by people. The prototype's AI helper, sound prompts and artist profiles are parked. *Update, 2026-12-10: the AI helper returns as an optional feature, off by default (`docs/decisions.md`, 2026-12-10). Sound prompts and artist profiles stay parked.*
 - **Protected automatically.** Every change saves on the device first and backs up to the user's own iCloud Drive or Google Drive within seconds, with nothing to press.
 - **Several devices, one at a time (version 1).** The same library opens and edits on phone and tablet; each device pulls the latest copy when it opens. Editing one song on two devices at the same moment is version 2.
 - **Print and Google Docs.** Print a chord sheet, or export a song straight into a Google Doc.
@@ -31,9 +31,9 @@ The prototype confirmed the core editing model and surfaced two real-use fixes f
 | Library | Song list, new song, delete with Undo, autosave | Blank songs left untouched should be thrown away. |
 | Sound | Sound page: artist profile, sound text, tempo, key, instrumental, live prompt | Parked for version 1. |
 | Export | Lyrics with [section] tags, ChordPro, sound prompt, sound brief | The lyrics format pastes straight into Flow Music's Compose screen. |
-| AI helper | Ask, Feedback, Sound ideas, Rhymes, Line check, Chord ideas | Parked for version 1. Watching each change play out, then keeping or skipping it, made AI edits feel safe. |
+| AI helper | Ask, Feedback, Sound ideas, Rhymes, Line check, Chord ideas | Optional, off by default (epic #59; `docs/decisions.md`, 2026-12-10). Was parked for version 1. Watching each change play out, then keeping or skipping it, made AI edits feel safe. |
 | History | Versions for every applied change and manual saves; compare and partial restore | A light, git-like log is enough; nobody needs branches. |
-| People | Nava tested the app | Nava dislikes AI for songwriting. Version 1 has none. |
+| People | Nava tested the app | Nava dislikes AI for songwriting. The helper is therefore optional and off by default (2026-12-10). |
 
 ## Product principles
 
@@ -42,7 +42,7 @@ The songwriter owns the song and the data.
 1. **Creative ownership first.** Nothing changes a song without the songwriter seeing it and choosing to keep it.
 2. **Private by design.** Songs stay on the device and back up automatically to the user's own cloud account. We store nothing about users or their songs.
 3. **No central server.** Backup, sync and sharing work without a backend we operate.
-4. **No AI in version 1.** The songwriter writes every word. If AI ever returns, it is opt-in and invisible when off.
+4. **No AI in version 1.** The songwriter writes every word. If AI ever returns, it is opt-in and invisible when off. *Update, 2026-12-10: it returns that way, with the songwriter's own Anthropic key (`docs/decisions.md`, 2026-12-10).*
 5. **Structure is explicit.** Sections, repeats and chords are data, not formatted text.
 6. **One continuous song.** The editor has no page breaks; printing and export resolve the arrangement.
 7. **Phone-first, tablet-great.** Every action works one-handed on a phone and comfortably with a pencil or keyboard on a tablet.
@@ -51,7 +51,7 @@ The songwriter owns the song and the data.
 
 ## Feature scope
 
-Version 1 is song writing, automatic cloud protection, multi-device access, printing and Google Docs export. Everything AI-related is out of version 1.
+Version 1 is song writing, automatic cloud protection, multi-device access, printing and Google Docs export. Everything AI-related is out of version 1, except the optional song helper (2026-12-10 update).
 
 | Capability | Version 1 | Version 2 or later |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ Version 1 is song writing, automatic cloud protection, multi-device access, prin
 | Export | Google Docs; plain lyrics and ChordPro through the share sheet | ChordPro import, PDF |
 | Themes | Creative | Studio |
 | Sound page and artist profiles | Not in version 1 | Possible later; parked from the prototype |
-| AI features | None | Undecided; only ever opt-in |
+| AI features | None by default; an optional song helper, off by default, with the songwriter's own Anthropic key (epic #59) | OpenAI as a second provider (#66); on-device models |
 
 ## Data model
 
@@ -173,7 +173,9 @@ One Expo codebase in TypeScript ships to iPhone, iPad, Android phones and Androi
 
 ## AI
 
-Version 1 has no AI features: no helper, no suggestions, no AI buttons anywhere.
+**Update, 2026-12-10:** the song helper is optional. It is off by default and invisible when off. Model access is the songwriter's own Anthropic API key, kept in the device keychain. The app calls `api.anthropic.com` directly and sends the song and the request only when the songwriter asks. See `docs/decisions.md`, 2026-12-10, and epic #59.
+
+The text below is the earlier plan. Version 1 had no AI features: no helper, no suggestions, no AI buttons anywhere.
 
 The prototype's AI work (Ask with animated review, feedback, rhymes, line check, chord ideas, sound ideas) stays in the prototype as a record of what is possible. If AI is ever added, it will be opt-in, invisible when off, and connected with the user's own provider account so there is still no server of ours. A non-AI rhyming dictionary (for example built on the open CMUdict pronunciation data) is a possible later feature if Nava wants one.
 
@@ -218,7 +220,7 @@ The biggest unknowns are how reliable automatic backup feels in daily use and ho
 | Google sign-in for iCloud users | Sign in only when exporting; or skip Google Docs for them | Sign in at first export, ask for access to app-created files only |
 | Printing | Expo Print on native | Spike the print and PDF flow on iPhone and iPad |
 | Version 2 live editing | Line-level merge; or a lock per song | Decide after version 1 is in daily use |
-| Young users | Age ratings, no data collection, no AI | Review App Store and Google Play rules for teen users before launch |
+| Young users | Age ratings, no data collection, no AI unless the songwriter turns on the helper | Review App Store and Google Play rules for teen users before launch |
 | App name | Open | Pick before store listings |
 
 ## About the prototype

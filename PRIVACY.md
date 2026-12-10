@@ -6,7 +6,7 @@ This policy is also the privacy text for the app store listings. It describes ve
 
 ## The short version
 
-Verses & Vinyl has no accounts, no ads, no analytics, no trackers and no AI. We run no server. Your songs live on your device and in your own iCloud Drive or Google Drive, and we never see them.
+Verses & Vinyl has no accounts, no ads, no analytics, no trackers, and no AI unless you turn on the song helper. We run no server. Your songs live on your device and in your own iCloud Drive or Google Drive, and we never see them.
 
 ## Where your songs are kept
 
@@ -17,7 +17,7 @@ That's all. There is no copy anywhere else.
 
 ## What the app sends, and to whom
 
-The app only ever talks to Apple and Google, as you, about your own files:
+The app talks to Apple and Google, as you, about your own files. With the song helper on, it also talks to Anthropic (see below):
 
 | When | To | What |
 | --- | --- | --- |
@@ -26,6 +26,14 @@ The app only ever talks to Apple and Google, as you, about your own files:
 | You export a song to Google Docs | Google Drive / Docs | That one song, as a new document in your Drive |
 
 It sends nothing to us, because there is no "us" to send to: no server, no account, no ID, no device name, no location, no usage counts.
+
+## The song helper (optional)
+
+The song helper is off by default. When it is off, the app has no AI button or screen and sends nothing to Anthropic.
+
+You can turn the helper on in Settings. You then give the app your own Anthropic API key. The key stays in your device keychain. It is never in a backup, an export or a log.
+
+With the helper on, Anthropic is the one other host the app talks to. The app sends data to Anthropic only when you ask the helper. It sends the song and your request. It sends nothing at other times. We do not see it, because the app calls Anthropic directly and we run no server. Anthropic handles that data under its own terms and privacy policy: https://www.anthropic.com/legal/privacy
 
 ## What access the app asks for
 
@@ -45,7 +53,7 @@ Your backups are stored by Apple or Google under your account, on the terms you 
 - collect analytics, crash reports or usage data
 - use device or advertising IDs, cookies or fingerprinting
 - show ads, or share anything with anyone
-- use AI on your songs
+- use AI on your songs, unless you turn on the song helper and ask it
 
 ## Deleting your data
 
@@ -53,7 +61,7 @@ Delete a song in the app and it is deleted on your device and in your backup (a 
 
 ## Young songwriters
 
-The app collects nothing from anyone, at any age, and has no social or AI features.
+The app collects nothing from anyone, at any age, and has no social features. The song helper is off by default.
 
 ## Changes
 
