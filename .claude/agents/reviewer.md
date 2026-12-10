@@ -16,7 +16,7 @@ Then look for, in order:
 1. Lost or corrupted songs: a save that a crash can half-write, a conflict that drops a copy instead of keeping it as a version, a delete without a tombstone, a migration that loses fields.
 2. Behaviour that differs from the prototype (chord offsets on typing, split, join and paste; linked sections; Make Unique; arrange; exports; copy) or from the concept's rules, unless `docs/decisions.md` says so.
 3. Correctness bugs: edge cases (empty lines, a chord after the last letter, emoji and other surrogate pairs, unknown ids, 60+ versions), async races (a save landing after a newer one, an upload finishing after a delete), error paths (offline, signed out, quota).
-4. Privacy and the hard lines: any request to a host other than the songwriter's iCloud Drive or Google Drive/Docs; wider Google scopes than `drive.appdata` / `drive.file`; anything AI; analytics, identifiers, logging of song content; secrets.
+4. Privacy and the hard lines: any request to a host other than the songwriter's iCloud Drive or Google Drive/Docs; wider Google scopes than `drive.appdata` / `drive.file`; any AI outside the opt-in song helper, and a helper that sends data before the songwriter turns it on or to any host but `api.anthropic.com`; analytics, identifiers, logging of song content; secrets.
 5. Rules that live in a component but should be in `domain/` or a pure module with a test; missing or weak tests.
 6. Dependencies without justification; native code without an owner decision.
 7. Maintainability: naming, dead code, duplication, needless abstraction.
