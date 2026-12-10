@@ -7,7 +7,12 @@ import { Sheet, SheetScrollView } from '../ui/Sheet';
 import { color } from '../ui/theme';
 import { readChat, writeChat } from './chatStorage';
 import { getChatProvider } from './chatProviderFor';
+import { HelperToolPanel } from './HelperToolPanel';
 import { initialChat, sendChat } from './songChat';
+import { HELPER_TABS } from './songTools';
+import type { HelperTab } from './songTools';
+import { useHelperTools } from './useHelperTools';
+import type { ChordIdeasForLine } from './useHelperTools';
 import type { ChatState } from './songChat';
 
 export interface HelperReviewStart {
@@ -32,13 +37,15 @@ const isEmptySong = (song: Song) => !song.title.trim() && Object.values(song.sec
  * The song chat (#63). The songwriter types a request; the helper answers with a summary and, when it changed
  * anything, a review that opens on the song. The chat keeps its last turns on the device (`chatStorage`).
  */
-export function HelperSheet({ open, songId, getSong, onClose, onReview }: { open: boolean; songId: string; getSong: () => Song; onClose: () => void; onReview: (start: HelperReviewStart) => void }) {
+export function HelperSheet({ open, songId, getSong, lastLineId, onClose, onReview, onChordIdeas }: { open: boolean; songId: string; getSong: () => Song; lastLineId: string | null; onClose: () => void; onReview: (start: HelperReviewStart) => void; onChordIdeas: (ideas: ChordIdeasForLine | null) => void }) {
   const insets = useSafeAreaInsets();
   const [chat, setChat] = useState<ChatState>(() => initialChat());
   const [ask, setAsk] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
+  const [tab, setTab] = useState<HelperTab>('ask');
+  const tools = useHelperTools({ open, getSong, lastLineId, onChordIdeas });
 
   // Each opening reads the saved chat for this song, unless a request is still out.
   useEffect(() => {
@@ -67,6 +74,7 @@ export function HelperSheet({ open, songId, getSong, onClose, onReview }: { open
   const cancel = () => abort.current?.abort();
   const cancelAndClose = () => {
     cancel();
+    tools.cancel();
     onClose();
   };
 
@@ -83,6 +91,20 @@ export function HelperSheet({ open, songId, getSong, onClose, onReview }: { open
           </Pressable>
         </View>
 
+        <View style={styles.tabs} accessibilityRole="tablist">
+          {HELPER_TABS.map((t) => (
+            <Pressable key={t.key} style={[styles.tab, tab === t.key && styles.tabOn]} onPress={() => setTab(t.key)} accessibilityRole="tab" accessibilityState={{ selected: tab === t.key }} testID={`helper-tab-${t.key}`}>
+              <Text style={[styles.tabText, tab === t.key && styles.tabTextOn]}>{t.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {tab !== 'ask' ? (
+          <SheetScrollView contentContainerStyle={styles.turns} keyboardShouldPersistTaps="handled" testID="helper-tool-scroll">
+            <HelperToolPanel tool={tab} tools={tools} />
+          </SheetScrollView>
+        ) : (
+          <>
         <SheetScrollView contentContainerStyle={styles.turns} keyboardShouldPersistTaps="handled" testID="helper-turns">
           {chat.turns.length === 0 && isEmptySong(getSong()) ? <Text style={styles.hint}>{HELPER_COPY.emptyHint}</Text> : null}
           {chat.turns.map((t, i) => (
@@ -129,6 +151,8 @@ export function HelperSheet({ open, songId, getSong, onClose, onReview }: { open
             </Pressable>
           )}
         </View>
+          </>
+        )}
       </View>
     </Sheet>
   );
@@ -143,6 +167,11 @@ const styles = StyleSheet.create({
   close: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   closePressed: { backgroundColor: color.pressed },
   closeText: { fontSize: 18, fontWeight: '700', color: color.ink },
+  tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingVertical: 6 },
+  tab: { minHeight: 44, paddingHorizontal: 12, borderRadius: 14, backgroundColor: color.chip, alignItems: 'center', justifyContent: 'center' },
+  tabOn: { backgroundColor: color.ink },
+  tabText: { fontSize: 14, fontWeight: '700', color: color.ink },
+  tabTextOn: { color: color.onAccent },
   turns: { gap: 8, paddingVertical: 8 },
   hint: { fontSize: 16, lineHeight: 22, color: color.muted, paddingVertical: 8 },
   bubble: { maxWidth: '85%', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 18 },

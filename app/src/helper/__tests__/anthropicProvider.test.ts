@@ -89,4 +89,22 @@ describe('anthropicProvider with the real SDK client', () => {
     expect(body.max_tokens).toBeGreaterThan(0);
     for (const k of ['temperature', 'top_p', 'top_k', 'thinking']) expect(body).not.toHaveProperty(k);
   });
+
+  it('maps each tier to its model, with the real client and an injected fetch', async () => {
+    const keys = createMemoryKeyStore();
+    await keys.set('anthropic', 'sk-test-key');
+    const bodies: Record<string, unknown>[] = [];
+    const fakeFetch = async (_url: unknown, init?: { body?: unknown }) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify({ id: 'm', type: 'message', role: 'assistant', model: 'x', stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const provider = anthropicProvider(keys, (apiKey) => new Anthropic({ apiKey, baseURL: ANTHROPIC_BASE_URL, fetch: fakeFetch as never, maxRetries: 0 }) as never);
+    const messages = [{ role: 'user' as const, content: 'hi' }];
+    expect(await provider.send({ system: 's', messages, tier: 'fast', maxTokens: 4000 })).toEqual({ ok: true, text: 'ok' });
+    await provider.send({ system: 's', messages });
+    const [fast, normal] = bodies as [Record<string, unknown>, Record<string, unknown>];
+    expect(fast).toMatchObject({ model: 'claude-haiku-5-5', max_tokens: 4000, output_config: { effort: 'low' } });
+    for (const k of ['fallbacks', 'betas']) expect(fast).not.toHaveProperty(k);
+    expect(normal).toMatchObject({ model: 'claude-sonnet-5-5', max_tokens: 16000, output_config: { effort: 'medium' }, fallbacks: 'default' });
+  });
 });

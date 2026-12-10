@@ -1,11 +1,19 @@
 // The official SDK gives us typed errors and the server-side fallback beta, so we do not hand-roll fetch calls.
 import Anthropic from '@anthropic-ai/sdk';
-import type { ChatProvider, ProviderResult } from './chatProvider';
+import type { ChatProvider, ModelTier, ProviderResult } from './chatProvider';
 import type { KeyStore } from './keyStore';
 
 /** Fixed, so no env var or profile can send the key and the song anywhere else. */
 export const ANTHROPIC_BASE_URL = 'https://api.anthropic.com';
 export const CHAT_MODEL = 'claude-sonnet-5-5';
+export const FAST_MODEL = 'claude-haiku-5-5';
+const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
+
+/** Haiku has no server-side fallback, so the fast tier sends neither the beta nor `fallbacks`. */
+export function requestBody(tier: ModelTier | undefined, maxTokens: number | undefined): Record<string, unknown> {
+  if (tier === 'fast') return { model: FAST_MODEL, max_tokens: maxTokens ?? 4000, output_config: { effort: 'low' } };
+  return { model: CHAT_MODEL, max_tokens: maxTokens ?? 16000, output_config: { effort: 'medium' }, betas: [FALLBACK_BETA], fallbacks: 'default' };
+}
 
 /** The slice of the SDK client this provider uses, so tests can replace it. */
 export interface AnthropicLike {
@@ -40,18 +48,14 @@ export function mapAnthropicError(e: unknown): ProviderResult & { ok: false } {
 /** The key is read from the key store at send time and never logged. */
 export function anthropicProvider(keys: Pick<KeyStore, 'get'>, makeClient: ClientFactory = defaultFactory): ChatProvider {
   return {
-    async send({ system, messages, signal }) {
+    async send({ system, messages, signal, tier, maxTokens }) {
       try {
         const key = await keys.get('anthropic');
         if (!key) return { ok: false, code: 'bad_key' };
         // No temperature, top_p, top_k, thinking-disabled or prefill: this model rejects them.
         const reply = await makeClient(key).beta.messages.create(
           {
-            model: CHAT_MODEL,
-            max_tokens: 16000,
-            output_config: { effort: 'medium' },
-            betas: ['server-side-fallback-2026-07-01'],
-            fallbacks: 'default',
+            ...requestBody(tier, maxTokens),
             system,
             messages,
           },
