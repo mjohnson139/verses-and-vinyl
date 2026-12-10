@@ -1354,3 +1354,45 @@ test('print is enabled for a song with words and disabled for an empty one', asy
   await page.getByTestId('export').click();
   await expect(page.getByTestId('export-print')).toBeEnabled();
 });
+
+test('the helper button shows only while the helper is on and has a key', async ({ page }) => {
+  const openEditor = async () => {
+    await page.getByTestId('new-song').click();
+    await expect(page.getByTestId('editor')).toBeVisible();
+  };
+  const closeEditor = async () => {
+    await page.getByTestId('back').click();
+    await expect(page.getByTestId('library')).toBeVisible();
+  };
+
+  // Off by default: no helper button in the editor, no key field in Settings.
+  await openEditor();
+  await expect(page.getByTestId('helper-button')).toHaveCount(0);
+  await closeEditor();
+  await page.getByTestId('settings-button').click();
+  await expect(page.getByTestId('helper-switch').getByRole('switch')).not.toBeChecked();
+  await expect(page.getByTestId('helper-key')).toHaveCount(0);
+
+  // On, with a key: the button shows and opens its sheet.
+  await page.getByTestId('helper-switch').getByRole('switch').click({ force: true });
+  await expect(page.getByTestId('helper-switch').getByRole('switch')).toBeChecked();
+  await page.getByTestId('helper-key').fill('sk-ant-fake-key-1234');
+  await page.getByTestId('helper-key-save').click();
+  await expect(page.getByTestId('helper-key-tail')).toContainText('1234');
+  await expect(page.getByTestId('helper-key-tail')).not.toContainText('fake');
+  await page.getByTestId('settings-back').click();
+  await expect(page.getByTestId('library')).toBeVisible();
+  await openEditor();
+  await page.getByTestId('helper-button').click();
+  await expect(page.getByText('The song chat comes next.')).toBeVisible();
+  await page.getByTestId('helper-close').click();
+  await closeEditor();
+
+  // Off again: the button is gone.
+  await page.getByTestId('settings-button').click();
+  await page.getByTestId('helper-switch').getByRole('switch').click({ force: true });
+  await expect(page.getByTestId('helper-switch').getByRole('switch')).not.toBeChecked();
+  await page.getByTestId('settings-back').click();
+  await openEditor();
+  await expect(page.getByTestId('helper-button')).toHaveCount(0);
+});

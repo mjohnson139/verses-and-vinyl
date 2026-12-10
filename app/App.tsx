@@ -21,6 +21,7 @@ import { openAfterDelete } from './src/library/pane';
 import { deletedToast, leaveAction, removeEntry, sameEntries, upsertEntry } from './src/library/library';
 import { EditorScreen } from './src/screens/EditorScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
+import { SettingsScreen } from './src/screens/SettingsScreen';
 import { store } from './src/store';
 import type { SongEntry } from './src/store';
 import { Toast } from './src/ui/Toast';
@@ -45,6 +46,7 @@ export default function App() {
   const [status, setStatus] = useState<SaveStatus>('saved');
   const [open, setOpen] = useState<Song | null>(null);
   const [deleted, setDeleted] = useState<Deleted | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const layout = layoutFor(useWindowDimensions().width);
   const split = layout === 'split';
@@ -214,6 +216,16 @@ export default function App() {
   );
   useIncomingFiles(onShared);
 
+  // Android back in Settings goes back to My Songs.
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSettingsOpen(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [settingsOpen]);
+
   // Android back in the editor goes to the library.
   useEffect(() => {
     if (!open) return;
@@ -309,7 +321,7 @@ export default function App() {
               <View style={styles.panes}>
                 {split || !open ? (
                   <View style={split ? styles.listPane : styles.root}>
-                    <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} openId={split ? open?.id : null} />
+                    <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} />
                     {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : shareNote ? <Toast text={shareNote} /> : null}
                   </View>
                 ) : null}
@@ -320,6 +332,12 @@ export default function App() {
                 ) : split ? (
                   <View style={[styles.root, styles.none]} testID="no-song-open">
                     <Text style={styles.noneText}>Pick a song, or start a new one.</Text>
+                  </View>
+                ) : null}
+                {/* Over the panes, which stay mounted underneath, so an open song keeps its place. */}
+                {settingsOpen ? (
+                  <View style={[StyleSheet.absoluteFill, styles.root]}>
+                    <SettingsScreen onBack={() => setSettingsOpen(false)} />
                   </View>
                 ) : null}
               </View>

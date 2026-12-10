@@ -16,6 +16,13 @@ Owner, 2026-12-05: "I know I said that was deprioritized, because Nava didn't wa
 - **Still before launch:** the review of store rules for young users.
 - Epic: #59. This replaces 2026-11-29 "No AI in version 1".
 
+### 2026-12-10: Song helper settings
+Decided in #61, as part of the song helper decision above.
+- **Settings are one small file.** The file is `settings.json` in the store folder: `{ "version": 1, "helper": { "enabled": false, "provider": "anthropic" } }`. It is not a song file. No backup, export or song list reads it. A missing or damaged file gives the defaults: the helper is off.
+- **The key has its own place.** The key is saved for each provider in the device keychain (`expo-secure-store`), under the name `helper.key.anthropic`. The key is never in `settings.json`, a log, a backup, an export or a song file. The web build (tests only) keeps the key in memory.
+- **The "Test" button costs nothing.** It asks Anthropic for a list of one model (`GET /v1/models?limit=1`). It runs no model. The app calls Anthropic only when the helper is on and the songwriter presses Test.
+- **One gate.** `useHelperEnabled()` is true only when the switch is on and a key is saved. Every AI entry point uses it and shows nothing otherwise. Turning the switch off keeps the key and hides every entry point.
+
 ### 2026-12-10: Google Docs export uses the monospace layout
 Owner, 2026-12-10, after opening both samples in Google Docs: "Monospaced all the way."
 - **Layout: a chord row over each lyric row, in a monospace font, wrapped at 68 columns** (`docsMonospaceHtml` in `domain/src/docsHtml.ts`). The two-row table layout is not used.

@@ -7,6 +7,7 @@ import { buildLabel } from '../build/buildLabel';
 import type { SaveStatus } from '../library/autosave';
 import { ago, coverLetter, coverStyle, librarySubtitle } from '../library/library';
 import type { SongEntry } from '../store';
+import { GearIcon } from '../ui/icons';
 import { COLUMN, color } from '../ui/theme';
 import { Toast } from '../ui/Toast';
 
@@ -31,12 +32,14 @@ interface Props {
   onRestore: () => Promise<string | null>;
   /** Two panes: the song open on the right, highlighted in the list. */
   openId?: ID | null;
+  /** The gear in the header: opens Settings. */
+  onOpenSettings: () => void;
 }
 
 const NOTE_MS = 3000;
 
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
-export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId }: Props) {
+export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings }: Props) {
   // For a moment after the long-press, the footer says what the check found.
   const [note, setNote] = useState<string | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -90,18 +93,30 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
         <Text style={styles.h1} accessibilityRole="header">
           My Songs
         </Text>
-        <Pressable
-          style={({ pressed }) => [styles.menuButton, (pressed || menuOpen) && styles.menuButtonOn]}
-          onPress={() => setMenuOpen(true)}
-          testID="menu"
-          accessibilityRole="button"
-          accessibilityLabel="Menu"
-          hitSlop={6}
-        >
-          <View style={styles.bar} />
-          <View style={styles.bar} />
-          <View style={styles.bar} />
-        </Pressable>
+        <View style={styles.headButtons}>
+          <Pressable
+            style={({ pressed }) => [styles.menuButton, pressed && styles.menuButtonOn]}
+            onPress={onOpenSettings}
+            testID="settings-button"
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            hitSlop={6}
+          >
+            <GearIcon color={color.ink} />
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [styles.menuButton, (pressed || menuOpen) && styles.menuButtonOn]}
+            onPress={() => setMenuOpen(true)}
+            testID="menu"
+            accessibilityRole="button"
+            accessibilityLabel="Menu"
+            hitSlop={6}
+          >
+            <View style={styles.bar} />
+            <View style={styles.bar} />
+            <View style={styles.bar} />
+          </Pressable>
+        </View>
       </View>
       <Text style={styles.sub}>{librarySubtitle(entries.length, status)}</Text>
       <Pressable style={styles.new} onPress={onNew} testID="new-song" accessibilityRole="button">
@@ -217,6 +232,7 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.page },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  headButtons: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   menuButton: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 4 },
   menuButtonOn: { backgroundColor: '#FBE3EC' },
   bar: { width: 20, height: 2.5, borderRadius: 2, backgroundColor: color.ink },
