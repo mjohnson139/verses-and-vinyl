@@ -107,4 +107,13 @@ describe('docsUploadRequest', () => {
     expect(parts[1]!.content).toBe(docsMonospaceHtml(song));
     expect(JSON.parse(parts[0]!.content).name).toBe('my_boundary');
   });
+
+  it('carries the chord rows and lyric rows of the song, not only the headings', () => {
+    const [, html] = fakeDrive(docsUploadRequest(fixtureSong()));
+    const text = html!.content.replace(/&nbsp;/g, ' ');
+    expect(text).toContain('Tom &amp; &quot;Jerry&quot; &lt;3');
+    expect(text).toMatch(/>Am\s*</); // the chord row over "Moon"
+    expect(text).toContain('Moon \u{1F319} rising');
+    expect(text).toMatch(/>G {4}D?/); // chords over the long line
+  });
 });
