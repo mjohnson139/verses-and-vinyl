@@ -1376,7 +1376,7 @@ test('the helper button shows only while the helper is on and has a key', async 
   // On, with a key: the button shows and opens its sheet.
   await page.getByTestId('helper-switch').getByRole('switch').click({ force: true });
   await expect(page.getByTestId('helper-switch').getByRole('switch')).toBeChecked();
-  await page.getByTestId('helper-key').fill('sk-ant-fake-key-1234');
+  await page.getByTestId('helper-key').fill('sk-ant-fake-key-0000001234');
   await page.getByTestId('helper-key-save').click();
   await expect(page.getByTestId('helper-key-tail')).toContainText('1234');
   await expect(page.getByTestId('helper-key-tail')).not.toContainText('fake');
@@ -1394,5 +1394,40 @@ test('the helper button shows only while the helper is on and has a key', async 
   await expect(page.getByTestId('helper-switch').getByRole('switch')).not.toBeChecked();
   await page.getByTestId('settings-back').click();
   await openEditor();
+  await expect(page.getByTestId('helper-button')).toHaveCount(0);
+});
+
+test('the helper button needs a saved key, and goes when the key is removed', async ({ page }) => {
+  const sw = page.getByTestId('helper-switch').getByRole('switch');
+  await page.getByTestId('settings-button').click();
+  await sw.click({ force: true });
+  await expect(sw).toBeChecked();
+  // Switch on, no key: no button.
+  await page.getByTestId('settings-back').click();
+  await page.getByTestId('new-song').click();
+  await expect(page.getByTestId('editor')).toBeVisible();
+  await expect(page.getByTestId('helper-button')).toHaveCount(0);
+  await page.getByTestId('back').click();
+
+  // A short key is refused.
+  await page.getByTestId('settings-button').click();
+  await page.getByTestId('helper-key').fill('sk-short');
+  await page.getByTestId('helper-key-save').click();
+  await expect(page.getByTestId('helper-note')).toHaveText('This does not look like an Anthropic key.');
+  await page.getByTestId('helper-key').fill('sk-ant-fake-key-0000001234');
+  await page.getByTestId('helper-key-save').click();
+  await expect(page.getByTestId('helper-key-tail')).toContainText('1234');
+  await page.getByTestId('settings-back').click();
+  await page.getByTestId('new-song').click();
+  await expect(page.getByTestId('helper-button')).toBeVisible();
+  await page.getByTestId('back').click();
+
+  // Remove the key with the switch still on: the button is gone.
+  await page.getByTestId('settings-button').click();
+  await page.getByTestId('helper-key-remove').click();
+  await expect(sw).toBeChecked();
+  await page.getByTestId('settings-back').click();
+  await page.getByTestId('new-song').click();
+  await expect(page.getByTestId('editor')).toBeVisible();
   await expect(page.getByTestId('helper-button')).toHaveCount(0);
 });

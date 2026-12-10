@@ -1,9 +1,9 @@
 export type KeyTestResult = 'works' | 'rejected' | 'offline' | 'unavailable';
 
 export const KEY_TEST_MESSAGES: Record<KeyTestResult, string> = {
-  works: 'Key works',
-  rejected: 'Anthropic did not accept this key',
-  offline: 'No connection. Try again when you are online',
+  works: 'Key works.',
+  rejected: 'Anthropic did not accept this key.',
+  offline: 'No connection. Try again when you are online.',
   unavailable: 'Anthropic is not answering. Try again later.',
 };
 

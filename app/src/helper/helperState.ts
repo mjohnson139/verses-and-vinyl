@@ -12,13 +12,17 @@ export interface HelperSnapshot {
 export interface HelperState {
   getSnapshot(): HelperSnapshot;
   subscribe(listener: () => void): () => void;
-  setEnabled(enabled: boolean): void;
-  /** Saves a key (spaces trimmed). False if it is empty. */
+  /** Switches the helper. The switch holds in memory even if the file cannot be written; false then. */
+  setEnabled(enabled: boolean): boolean;
+  /** Saves a key (spaces trimmed). False if it is empty or too short to be an Anthropic key. */
   saveKey(key: string): Promise<boolean>;
   removeKey(): Promise<void>;
   /** The saved key, for the call to Anthropic only. */
   getKey(): Promise<string | null>;
 }
+
+/** Anthropic keys are much longer than this; it only catches a paste of the wrong thing. */
+export const MIN_KEY_LENGTH = 20;
 
 export const keyTailOf = (key: string) => key.slice(-4);
 
@@ -44,12 +48,18 @@ export function createHelperState(deps: { fs: Fs; root: string; keys: KeyStore; 
       return () => void listeners.delete(listener);
     },
     setEnabled(enabled) {
-      writeSettings(fs, root, { version: 1, helper: { enabled, provider } });
+      let written = true;
+      try {
+        writeSettings(fs, root, { version: 1, helper: { enabled, provider } });
+      } catch {
+        written = false;
+      }
       update({ enabled });
+      return written;
     },
     async saveKey(key) {
       const clean = key.trim();
-      if (!clean) return false;
+      if (clean.length < MIN_KEY_LENGTH) return false;
       await keys.set(provider, clean);
       update({ keyTail: keyTailOf(clean) });
       return true;

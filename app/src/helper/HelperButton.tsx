@@ -10,7 +10,7 @@ export function HelperButton({ onPress }: { onPress: () => void }) {
       onPress={onPress}
       testID="helper-button"
       accessibilityRole="button"
-      accessibilityLabel="Helper"
+      accessibilityLabel="Song helper"
     >
       <SparkIcon color={color.ink} />
     </Pressable>

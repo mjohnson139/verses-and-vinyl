@@ -1,3 +1,4 @@
+import type { Fs } from '../../store/fs';
 import { describe, expect, it } from 'vitest';
 import { createFakeFs } from '../../store/__tests__/fakeFs';
 import { helperEnabled } from '../gate';
@@ -6,7 +7,7 @@ import { createMemoryKeyStore } from '../keyStore';
 import { SETTINGS_FILE } from '../settings';
 
 const ROOT = '/data';
-const KEY = 'sk-ant-secret-1234';
+const KEY = 'sk-ant-secret-0000001234';
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 function setup() {
@@ -83,5 +84,27 @@ describe('helper state', () => {
     off();
     state.setEnabled(false);
     expect(calls).toBe(2);
+  });
+
+  it('refuses a key that is too short', async () => {
+    const state = setup().open();
+    expect(await state.saveKey('sk-ant-short')).toBe(false);
+    expect(state.getSnapshot().keyTail).toBeNull();
+  });
+
+  it('holds the switch in memory and says so when settings.json cannot be written', () => {
+    const { fs } = createFakeFs();
+    const broken: Fs = { ...fs, writeText: () => { throw new Error('disk full'); } };
+    const state = createHelperState({ fs: broken, root: ROOT, keys: createMemoryKeyStore() });
+    expect(state.setEnabled(true)).toBe(false);
+    expect(state.getSnapshot().enabled).toBe(true);
+  });
+
+  it('lets a failing key store reject, and keeps the tail unchanged', async () => {
+    const failing = { get: async () => null, set: async () => { throw new Error('x'); }, remove: async () => { throw new Error('x'); } };
+    const state = createHelperState({ fs: createFakeFs().fs, root: ROOT, keys: failing });
+    await expect(state.saveKey(KEY)).rejects.toThrow();
+    await expect(state.removeKey()).rejects.toThrow();
+    expect(state.getSnapshot().keyTail).toBeNull();
   });
 });

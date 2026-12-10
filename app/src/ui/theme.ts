@@ -14,6 +14,8 @@ export const color = {
   undo: '#FFB8D2',
   // An icon button while pressed (prototype .ib:hover).
   pressed: '#FBE3EC',
+  // The gear button in the library header while pressed.
+  gearPressed: '#FBE3EC',
   danger: '#B0124F',
   emptyBorder: '#EFB6CC',
   verseBg: '#ECE5FF',

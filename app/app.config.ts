@@ -63,6 +63,11 @@ export function sharingPlugin(bundleId: string): [string, Record<string, unknown
   ];
 }
 
+/** The helper's key lives in the keychain / Keystore. No Face ID use, so no Face ID text; Android backup rules keep the key out of backups. */
+export function secureStorePlugin(): [string, Record<string, unknown>] {
+  return ['expo-secure-store', { faceIDPermission: false, configureAndroidBackup: true }];
+}
+
 export function withVariant(config: ExpoConfig, raw: string | undefined): ExpoConfig {
   const variant = appVariant(raw);
   const projectId = (config.extra?.eas as { projectId?: string } | undefined)?.projectId;
@@ -71,7 +76,7 @@ export function withVariant(config: ExpoConfig, raw: string | undefined): ExpoCo
   if (!bundleId) throw new Error('app.json needs ios.bundleIdentifier (the share extension is named after it)');
   const out: ExpoConfig = {
     ...config,
-    plugins: [...(config.plugins ?? []), sharingPlugin(bundleId)],
+    plugins: [...(config.plugins ?? []), sharingPlugin(bundleId), secureStorePlugin()],
     runtimeVersion: { policy: 'fingerprint' },
     updates: updatesOn ? { url: `https://u.expo.dev/${projectId}`, enabled: true } : { enabled: false },
   };

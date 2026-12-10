@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { KEY_TEST_MESSAGES, testAnthropicKey } from '../helper/anthropic';
 import { helperState, useHelper } from '../helper/useHelper';
 import { COLUMN, color } from '../ui/theme';
 
-const SENDS_LINE = 'When it is on, the app sends a song to Anthropic only when you ask the helper.';
+const SENDS_LINE = 'When it is on, the app sends a song and your key to Anthropic only when you ask the helper.';
 
 /** Settings: the song helper's switch and the songwriter's own Anthropic key. */
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
@@ -14,22 +14,42 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const [testing, setTesting] = useState(false);
 
   const save = async () => {
-    const saved = await helperState.saveKey(draft);
-    if (saved) setDraft('');
-    setNote(saved ? 'Key saved' : null);
+    try {
+      const saved = await helperState.saveKey(draft);
+      if (saved) setDraft('');
+      setNote(saved ? 'Key saved' : 'This does not look like an Anthropic key.');
+    } catch {
+      setNote('Could not save the key.');
+    }
   };
   const remove = async () => {
-    await helperState.removeKey();
-    setNote('Key removed');
+    try {
+      await helperState.removeKey();
+      setNote('Key removed');
+    } catch {
+      setNote('Could not remove the key.');
+    }
   };
+  // A slow answer for an old key, or after the switch went off, is dropped.
+  const testRun = useRef(0);
   const test = async () => {
-    const key = await helperState.getKey();
-    if (!key || testing) return;
-    setTesting(true);
-    setNote('Testing…');
-    const result = await testAnthropicKey(key, { browser: Platform.OS === 'web' });
-    setTesting(false);
-    setNote(KEY_TEST_MESSAGES[result]);
+    if (testing) return;
+    const run = ++testRun.current;
+    const before = helperState.getSnapshot().keyTail;
+    try {
+      const key = await helperState.getKey();
+      if (!key) return;
+      setTesting(true);
+      setNote('Testing…');
+      const result = await testAnthropicKey(key, { browser: Platform.OS === 'web' });
+      setTesting(false);
+      const now = helperState.getSnapshot();
+      if (run !== testRun.current || !now.enabled || now.keyTail !== before) return setNote(null);
+      setNote(KEY_TEST_MESSAGES[result]);
+    } catch {
+      setTesting(false);
+      setNote('Could not read the key.');
+    }
   };
 
   return (
@@ -50,8 +70,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
               testID="helper-switch"
               value={enabled}
               onValueChange={(on) => {
-                helperState.setEnabled(on);
-                setNote(null);
+                testRun.current++;
+                setNote(helperState.setEnabled(on) ? null : 'Could not save this setting.');
               }}
               trackColor={{ false: color.grab, true: color.pink }}
               accessibilityLabel="Song helper"
@@ -76,6 +96,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                 autoComplete="off"
                 accessibilityLabel="Anthropic key"
               />
+              <Text style={styles.small}>Your key stays on this device.</Text>
               <View style={styles.buttons}>
                 <Button label="Save" onPress={() => void save()} testID="helper-key-save" disabled={!draft.trim()} primary />
                 <Button label="Test" onPress={() => void test()} testID="helper-key-test" disabled={!keyTail || testing} />

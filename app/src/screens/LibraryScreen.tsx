@@ -95,7 +95,7 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
         </Text>
         <View style={styles.headButtons}>
           <Pressable
-            style={({ pressed }) => [styles.menuButton, pressed && styles.menuButtonOn]}
+            style={({ pressed }) => [styles.menuButton, pressed && styles.gearButtonOn]}
             onPress={onOpenSettings}
             testID="settings-button"
             accessibilityRole="button"
@@ -235,6 +235,7 @@ const styles = StyleSheet.create({
   headButtons: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   menuButton: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 4 },
   menuButtonOn: { backgroundColor: '#FBE3EC' },
+  gearButtonOn: { backgroundColor: color.gearPressed },
   bar: { width: 20, height: 2.5, borderRadius: 2, backgroundColor: color.ink },
   scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(42, 20, 56, 0.12)' },
   menuColumn: { width: '100%', maxWidth: COLUMN, alignSelf: 'center', alignItems: 'flex-end', paddingTop: 76, paddingHorizontal: 18 },
