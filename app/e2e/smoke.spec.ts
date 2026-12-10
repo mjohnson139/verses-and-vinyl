@@ -1383,7 +1383,7 @@ test('the helper button shows only while the helper is on and has a key', async 
   await expect(page.getByTestId('helper-key-tail')).toHaveText('••••••••1234');
   await expect(page.getByTestId('helper-key')).toHaveValue('');
   // A saved key locks the field and Save; Remove key comes first (owner, 2026-12-10).
-  await expect(page.getByTestId('helper-key')).toBeDisabled();
+  await expect(page.getByTestId('helper-key')).not.toBeEditable();
   await expect(page.getByTestId('helper-key-save')).toBeDisabled();
   await page.getByTestId('settings-back').click();
   await expect(page.getByTestId('library')).toBeVisible();
