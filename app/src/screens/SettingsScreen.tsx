@@ -5,6 +5,9 @@ import { helperState, useHelper } from '../helper/useHelper';
 import { TextField } from '../ui/TextField';
 import { COLUMN, color } from '../ui/theme';
 
+/** The saved key as the field shows it: dots, then its last 4 characters. */
+export const maskedKey = (tail: string) => `••••••••${tail}`;
+
 const SENDS_LINE = 'When it is on, the app sends a song and your key to Anthropic only when you ask the helper.';
 
 /** Settings: the song helper's switch and the songwriter's own Anthropic key. */
@@ -13,6 +16,10 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const [draft, setDraft] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const showMask = !!keyTail && !draft && !focused;
+  // A slow answer for an old key, or after the switch went off, is dropped.
+  const testRun = useRef(0);
 
   const save = async () => {
     try {
@@ -24,6 +31,10 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     }
   };
   const remove = async () => {
+    // A key test that is still out is dropped, and nothing typed stays in the field.
+    testRun.current++;
+    setTesting(false);
+    setDraft('');
     try {
       await helperState.removeKey();
       setNote('Key removed');
@@ -31,8 +42,6 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
       setNote('Could not remove the key.');
     }
   };
-  // A slow answer for an old key, or after the switch went off, is dropped.
-  const testRun = useRef(0);
   const test = async () => {
     if (testing) return;
     const run = ++testRun.current;
@@ -87,18 +96,30 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           {enabled ? (
             <View style={styles.keyBlock}>
               <Text style={styles.lbl}>Anthropic key</Text>
-              {keyTail ? <Text style={styles.small} testID="helper-key-tail">{`Saved key ends in ${keyTail}`}</Text> : null}
-              <TextField
-                testID="helper-key"
-                value={draft}
-                onChangeText={setDraft}
-                placeholder={keyTail ? 'Paste a new key' : 'Paste your key'}
-                secureTextEntry
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="off"
-                accessibilityLabel="Anthropic key"
-              />
+              <View>
+                <TextField
+                  testID="helper-key"
+                  value={draft}
+                  onChangeText={setDraft}
+                  onFocus={() => setFocused(true)}
+                  onBlur={() => setFocused(false)}
+                  // The masked key covers the field when a key is saved, so the hint shows only when it is hidden.
+                  placeholder={keyTail ? (showMask ? '' : 'Paste a new key') : 'Paste your key'}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="off"
+                  accessibilityLabel={keyTail ? `Anthropic key, saved, ends in ${keyTail}` : 'Anthropic key'}
+                />
+                {showMask ? (
+                  // Only the last 4 characters: the key itself never leaves the key store for the screen.
+                  <View style={styles.mask} pointerEvents="none">
+                    <Text style={styles.maskText} testID="helper-key-tail" numberOfLines={1}>
+                      {maskedKey(keyTail)}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
               <Text style={styles.small}>Your key stays on this device.</Text>
               <View style={styles.buttons}>
                 <Button label="Save" onPress={() => void save()} testID="helper-key-save" disabled={!draft.trim()} primary />
@@ -159,6 +180,9 @@ const styles = StyleSheet.create({
   small: { fontSize: 14, lineHeight: 20, color: color.muted },
   keyBlock: { gap: 10, marginTop: 8 },
   lbl: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: color.muted },
+  // Lies over the field, inside its border and side padding (ui/TextField.tsx: height 44, border 2, padding 14).
+  mask: { position: 'absolute', top: 0, bottom: 0, left: 16, right: 16, justifyContent: 'center' },
+  maskText: { fontSize: 16, color: color.ink, letterSpacing: 1 },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   button: { minHeight: 44, paddingHorizontal: 16, borderRadius: 14, borderWidth: 2, borderColor: color.border, alignItems: 'center', justifyContent: 'center', backgroundColor: color.card },
   buttonPrimary: { backgroundColor: color.pink, borderColor: color.pink },

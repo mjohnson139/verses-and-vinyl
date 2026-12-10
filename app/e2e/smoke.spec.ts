@@ -1379,8 +1379,9 @@ test('the helper button shows only while the helper is on and has a key', async 
   await expect(page.getByTestId('helper-switch').getByRole('switch')).toBeChecked();
   await page.getByTestId('helper-key').fill('sk-ant-fake-key-0000001234');
   await page.getByTestId('helper-key-save').click();
-  await expect(page.getByTestId('helper-key-tail')).toContainText('1234');
-  await expect(page.getByTestId('helper-key-tail')).not.toContainText('fake');
+  // The field shows the saved key masked: dots, then the last 4 characters (owner, 2026-12-10).
+  await expect(page.getByTestId('helper-key-tail')).toHaveText('••••••••1234');
+  await expect(page.getByTestId('helper-key')).toHaveValue('');
   await page.getByTestId('settings-back').click();
   await expect(page.getByTestId('library')).toBeVisible();
   await openEditor();
@@ -1430,6 +1431,9 @@ test('the helper button needs a saved key, and goes when the key is removed', as
   await page.getByTestId('menu').click();
   await page.getByTestId('settings-button').click();
   await page.getByTestId('helper-key-remove').click();
+  await expect(page.getByTestId('helper-note')).toHaveText('Key removed');
+  await expect(page.getByTestId('helper-key-tail')).toHaveCount(0);
+  await expect(page.getByTestId('helper-key')).toHaveAttribute('placeholder', 'Paste your key');
   await expect(sw).toBeChecked();
   await page.getByTestId('settings-back').click();
   await page.getByTestId('new-song').click();
