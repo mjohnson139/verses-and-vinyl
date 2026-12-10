@@ -13,3 +13,4 @@ export * from './review';
 export * from './chordSheet';
 export * from './chordSheetHtml';
 export * from './docsHtml';
+export * from './docsExport';
