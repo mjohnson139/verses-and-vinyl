@@ -24,6 +24,7 @@
 import { cleanBpm, KEYS } from './details';
 import { chordProLine } from './export';
 import { newId } from './ids';
+import { mergeSection } from './lineDiff';
 import type { ProposalLine, ProposalSection } from './review';
 import type { ChordAnchor, ID, IdFactory, LyricLine, Section, SectionKind, Song } from './types';
 
@@ -31,9 +32,18 @@ export const MAX_SECTIONS = 30;
 export const MAX_LINES_PER_SECTION = 80;
 export const MAX_ARRANGEMENT = 40;
 export const MAX_TITLE = 80;
-const MAX_SOUND = 600;
-const MAX_SECTION_NAME = 40;
-const MAX_LINE_TEXT = 200;
+export const MAX_SOUND = 600;
+export const MAX_SECTION_NAME = 40;
+export const MAX_LINE_TEXT = 200;
+/** Longest ChordPro line read; the rest is dropped before parsing. */
+const MAX_CHORDPRO_SOURCE = 1000;
+
+/** The first `n` UTF-16 units of `s`, never ending between the two halves of an emoji. */
+function cutAt(s: string, n: number): string {
+  if (s.length <= n) return s;
+  const last = s.charCodeAt(n - 1);
+  return s.slice(0, last >= 0xd800 && last <= 0xdbff ? n - 1 : n);
+}
 
 const KINDS: readonly string[] = ['verse', 'chorus', 'bridge', 'intro', 'outro', 'custom'];
 
@@ -128,7 +138,8 @@ export function songForModel(song: Song): ModelSong {
 }
 
 /** Prototype `parseCP`: `[G]text` to text and chords. Brackets that do not hold a chord are dropped. */
-function parseChordPro(src: string, makeId: IdFactory): { text: string; chords: ChordAnchor[] } {
+function parseChordPro(input: string, makeId: IdFactory): { text: string; chords: ChordAnchor[] } {
+  const src = cutAt(input, MAX_CHORDPRO_SOURCE);
   let text = '';
   let last = 0;
   const found: ChordAnchor[] = [];
@@ -139,7 +150,7 @@ function parseChordPro(src: string, makeId: IdFactory): { text: string; chords: 
     if (/^[A-G]/.test(symbol)) found.push({ id: makeId(), symbol, offset: text.length });
     last = re.lastIndex;
   }
-  text = (text + src.slice(last)).replace(/\s+$/, '').slice(0, MAX_LINE_TEXT);
+  text = cutAt((text + src.slice(last)).replace(/\s+$/, ''), MAX_LINE_TEXT);
   const byOffset = new Map<number, ChordAnchor>();
   for (const c of found) {
     c.offset = Math.min(c.offset, text.length);
@@ -152,13 +163,21 @@ const bad = (reason: string): ParseResult => ({ ok: false, error: { code: 'bad_o
 
 /** Prototype `parseProposal`. Never throws; a missing or wrong field falls back to the song's own value. */
 export function parseProposal(raw: unknown, base: Song, makeId: IdFactory = newId): ParseResult {
+  try {
+    return parseProposalUnsafe(raw, base, makeId);
+  } catch {
+    return bad('unreadable output');
+  }
+}
+
+function parseProposalUnsafe(raw: unknown, base: Song, makeId: IdFactory): ParseResult {
   if (!isObj(raw)) return bad('The output is not an object.');
   const s = isObj(raw.song) ? raw.song : raw;
   if (!Array.isArray(s.sections)) return bad('The song has no sections list.');
   const ids = modelIds(base);
   const proposal: Proposal = {
-    title: typeof s.title === 'string' ? s.title.slice(0, MAX_TITLE) : base.title,
-    sound: typeof s.sound === 'string' ? s.sound.slice(0, MAX_SOUND) : base.sound || '',
+    title: typeof s.title === 'string' ? cutAt(s.title, MAX_TITLE) : base.title,
+    sound: typeof s.sound === 'string' ? cutAt(s.sound, MAX_SOUND) : base.sound || '',
     key: s.key === '' ? '' : typeof s.key === 'string' && KEYS.includes(s.key) ? s.key : base.key || '',
     bpm: s.bpm === '' || s.bpm === null ? '' : cleanBpm(s.bpm) || base.bpm || '',
     instrumental: typeof s.instrumental === 'boolean' ? s.instrumental : !!base.instrumental,
@@ -185,7 +204,7 @@ export function parseProposal(raw: unknown, base: Song, makeId: IdFactory = newI
       return { id: lineId ?? null, text: p.text, chords: p.chords };
     });
     const kind = typeof ps.kind === 'string' && KINDS.includes(ps.kind) ? (ps.kind as SectionKind) : bs ? bs.kind : 'verse';
-    proposal.sections.push({ id, kind, name: String(ps.name || bs?.name || 'New section').slice(0, MAX_SECTION_NAME), lines });
+    proposal.sections.push({ id, kind, name: cutAt(String(ps.name || bs?.name || 'New section'), MAX_SECTION_NAME), lines });
   }
   const listed = Array.isArray(s.arrangement) ? (s.arrangement as unknown[]) : [];
   proposal.arrangement = listed
@@ -201,43 +220,6 @@ export function parseProposal(raw: unknown, base: Song, makeId: IdFactory = newI
   }
   const summary = typeof raw.summary === 'string' ? raw.summary : '';
   return { ok: true, proposal, summary };
-}
-
-const lineSig = (l: { text: string; chords: ChordAnchor[] }) =>
-  `${l.text}§${l.chords
-    .slice()
-    .sort((a, b) => a.offset - b.offset)
-    .map((c) => `${c.offset}:${c.symbol}`)
-    .join(',')}`;
-
-type RawItem = { kind: 'same' | 'edit' | 'add' | 'del'; from?: LyricLine; to?: ProposalLine };
-
-/** Prototype `mergeRaw`: a deleted line goes after its nearest surviving earlier neighbour. */
-function mergeSection(bs: Section, ps: ProposalSection): RawItem[] {
-  const byId = new Map(bs.lines.map((l) => [l.id, l]));
-  const items: RawItem[] = [];
-  const seen = new Set<ID>();
-  for (const pl of ps.lines) {
-    const bl = pl.id ? byId.get(pl.id) : undefined;
-    if (bl && !seen.has(bl.id)) {
-      seen.add(bl.id);
-      items.push(lineSig(bl) === lineSig(pl) ? { kind: 'same', from: bl } : { kind: 'edit', from: bl, to: pl });
-    } else items.push({ kind: 'add', to: pl });
-  }
-  bs.lines.forEach((bl, j) => {
-    if (seen.has(bl.id)) return;
-    let at = 0;
-    for (let k = j - 1; k >= 0; k--) {
-      const prev = (bs.lines[k] as LyricLine).id;
-      const idx = items.findIndex((it) => it.from?.id === prev);
-      if (idx >= 0) {
-        at = idx + 1;
-        break;
-      }
-    }
-    items.splice(at, 0, { kind: 'del', from: bl });
-  });
-  return items;
 }
 
 const META_FIELDS: MetaField[] = ['title', 'sound', 'key', 'bpm', 'instrumental'];
@@ -277,7 +259,11 @@ export function buildReview(base: Song, proposal: Proposal): Review {
   return { proposal, changes, merged };
 }
 
-/** Prototype `applyChanges`: only the changes whose ids are in `keptChangeIds` are applied. Returns a new song; the caller stamps `updatedAt`. */
+/**
+ * Prototype `applyChanges`: only the changes whose ids are in `keptChangeIds` are applied.
+ * Returns a new song that shares untouched objects (sections, lines) with `base`; callers must not mutate it in place.
+ * The caller stamps `updatedAt`.
+ */
 export function applyChanges(base: Song, review: Review, keptChangeIds: Iterable<string>, makeId: IdFactory = newId): Song {
   const kept = new Set(keptChangeIds);
   const on = (changeId: string) => kept.has(changeId);

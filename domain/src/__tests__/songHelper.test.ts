@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_ARRANGEMENT,
   MAX_LINES_PER_SECTION,
+  MAX_LINE_TEXT,
+  MAX_SECTION_NAME,
+  MAX_SOUND,
   MAX_SECTIONS,
   MAX_TITLE,
   applyChanges,
@@ -99,7 +102,7 @@ describe('parseProposal: bad and incomplete output', () => {
     );
     if (!r.ok) throw new Error('should parse');
     expect(r.proposal.title).toHaveLength(MAX_TITLE);
-    expect(r.proposal.sections.filter((s) => s.id.startsWith('new:')).length + 1).toBeLessThanOrEqual(MAX_SECTIONS);
+    expect(r.proposal.sections).toHaveLength(MAX_SECTIONS);
     expect(r.proposal.sections.find((s) => s.id === 'v1')!.lines).toHaveLength(MAX_LINES_PER_SECTION);
     expect(r.proposal.arrangement).toHaveLength(MAX_ARRANGEMENT);
   });
@@ -304,6 +307,124 @@ describe('applyChanges', () => {
     applyChanges(base, r, keepAll(r), counter('n'));
     expect(base).toEqual(baseCopy);
     expect(r).toEqual(reviewCopy);
+  });
+});
+
+const hasLoneSurrogate = (s: string) => /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
+
+describe('parseProposal: limits', () => {
+  const base = paperPlanets();
+  const parse = (song: Record<string, unknown>) => {
+    const r = parseProposal({ song: { sections: [], ...song } }, base);
+    if (!r.ok) throw new Error('should parse');
+    return r.proposal;
+  };
+
+  it.each([
+    ['title', MAX_TITLE, (v: string) => parse({ title: v }).title],
+    ['sound', MAX_SOUND, (v: string) => parse({ sound: v }).sound],
+    ['section name', MAX_SECTION_NAME, (v: string) => parse({ sections: [{ ref: 'n', name: v }] }).sections[0]!.name],
+    ['line text', MAX_LINE_TEXT, (v: string) => parse({ sections: [{ id: 's1', lines: [v] }] }).sections[0]!.lines[0]!.text],
+  ])('cuts the %s to its limit', (_name, max, read) => {
+    expect(read('x'.repeat(max + 50))).toHaveLength(max);
+    expect(read('y'.repeat(max))).toHaveLength(max);
+  });
+
+  it.each([
+    ['title', MAX_TITLE, (v: string) => parse({ title: v }).title],
+    ['sound', MAX_SOUND, (v: string) => parse({ sound: v }).sound],
+    ['section name', MAX_SECTION_NAME, (v: string) => parse({ sections: [{ ref: 'n', name: v }] }).sections[0]!.name],
+    ['line text', MAX_LINE_TEXT, (v: string) => parse({ sections: [{ id: 's1', lines: [v] }] }).sections[0]!.lines[0]!.text],
+  ])('does not split an emoji at the %s limit', (_name, max, read) => {
+    const out = read('x'.repeat(max - 1) + '\u{1F600}tail');
+    expect(hasLoneSurrogate(out)).toBe(false);
+    expect(out).toBe('x'.repeat(max - 1));
+  });
+
+  it('reads at most 1000 characters of a ChordPro line, fast', () => {
+    const start = Date.now();
+    const p = parse({ sections: [{ id: 's1', lines: ['[A]'.repeat(200_000) + 'tail'] }] });
+    const line = p.sections[0]!.lines[0]!;
+    expect(Date.now() - start).toBeLessThan(1000);
+    expect(line.text).toBe('[');
+    expect(line.chords).toHaveLength(1);
+    expect(line.chords[0]!.offset).toBe(0);
+  });
+
+  it('never throws on a null-prototype object or a BigInt', () => {
+    const bare = Object.assign(Object.create(null), { sections: [Object.assign(Object.create(null), { ref: 'n', name: Object.create(null) })] });
+    for (const raw of [bare, { song: bare }, { song: { sections: [], bpm: BigInt(90) } }]) {
+      const r = parseProposal(raw, base);
+      expect(r.ok === false || r.ok === true).toBe(true);
+    }
+    const r = parseProposal(bare, base);
+    expect(r).toEqual({ ok: false, error: { code: 'bad_output', reason: 'unreadable output' } });
+  });
+});
+
+describe('song helper: sections and kept changes', () => {
+  const base = paperPlanets();
+  const ids = (s: Song) => new Set(Object.values(s.sections).flatMap((x) => x.lines.map((l) => l.id)));
+
+  it('gives a kept add in an existing section an id that is not in the song', () => {
+    const r = review(base, (s) => {
+      sec(s, 's1').lines.push({ id: '', text: 'Added' });
+    });
+    const out = applyChanges(base, r, keepAll(r), counter('n'));
+    const added = out.sections['v1']!.lines.at(-1)!;
+    expect(added.text).toBe('Added');
+    expect(ids(base).has(added.id)).toBe(false);
+  });
+
+  it('keeps the lines of a section the model dropped but still plays', () => {
+    const p = proposalOf(base, (s) => {
+      s.sections = s.sections.filter((x) => x.id !== 's2');
+    });
+    expect(p.sections.find((x) => x.id === 'ch')!.lines.map((l) => l.id)).toEqual(['cha', 'chb', 'chc']);
+    expect(buildReview(base, p).changes).toEqual([]);
+  });
+
+  it('does not send a section that is not in the arrangement', () => {
+    const song = structuredClone(base);
+    song.sections['x'] = { id: 'x', kind: 'bridge', name: 'Unused', lines: [{ id: 'xa', text: 'hidden', chords: [] }] };
+    const m = songForModel(song);
+    expect(m.sections.map((s) => s.name)).not.toContain('Unused');
+    expect(JSON.stringify(m)).not.toContain('hidden');
+  });
+
+  it('applies a kept rename alone', () => {
+    const r = review(base, (s) => {
+      sec(s, 's1').name = 'Opening';
+      sec(s, 's1').lines[0]!.text = 'Changed';
+      s.arrangement = ['s1'];
+    });
+    const rename = r.changes.find((c) => c.type === 'rename')!;
+    const out = applyChanges(base, r, [rename.id], counter('n'));
+    expect(out.sections['v1']).toEqual({ ...base.sections['v1'], name: 'Opening' });
+    expect(out.arrangement).toEqual(base.arrangement);
+  });
+
+  it('applies a kept structure change alone', () => {
+    const r = review(base, (s) => {
+      sec(s, 's1').name = 'Opening';
+      s.arrangement = ['s1', 's2'];
+    });
+    const structure = r.changes.find((c) => c.type === 'structure')!;
+    const out = applyChanges(base, r, [structure.id], counter('n'));
+    expect(out.arrangement.map((o) => o.sectionId)).toEqual(['v1', 'ch']);
+    expect(out.sections['v1']).toEqual(base.sections['v1']);
+  });
+
+  it('reads a line moved to another section as a delete plus an add', () => {
+    const r = review(base, (s) => {
+      const [moved] = sec(s, 's1').lines.splice(0, 1);
+      sec(s, 's2').lines.push(moved!);
+    });
+    expect(r.changes.map((c) => c.type).sort()).toEqual(['add', 'del']);
+    const del = r.changes.find((c) => c.type === 'del')!;
+    const add = r.changes.find((c) => c.type === 'add')!;
+    expect(del).toMatchObject({ sectionId: 'v1' });
+    expect(add).toMatchObject({ sectionId: 'ch' });
   });
 });
 
