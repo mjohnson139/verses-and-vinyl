@@ -16,8 +16,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const [draft, setDraft] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const showMask = !!keyTail && !draft && !focused;
+  // A saved key shows masked, and the field is locked (owner, 2026-12-10). To change the key, remove it first.
+  const showMask = !!keyTail;
   // A slow answer for an old key, or after the switch went off, is dropped.
   const testRun = useRef(0);
 
@@ -105,10 +105,10 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                   testID="helper-key"
                   value={draft}
                   onChangeText={setDraft}
-                  onFocus={() => setFocused(true)}
-                  onBlur={() => setFocused(false)}
-                  // The masked key covers the field when a key is saved, so the hint shows only when it is hidden.
-                  placeholder={keyTail ? (showMask ? '' : 'Paste a new key') : 'Paste your key'}
+                  editable={!showMask}
+                  accessibilityState={{ disabled: showMask }}
+                  // The masked key covers the field when a key is saved, so the hint shows only with no key.
+                  placeholder={showMask ? '' : 'Paste your key'}
                   secureTextEntry
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -124,9 +124,9 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                   </View>
                 ) : null}
               </View>
-              <Text style={styles.small}>Your key stays on this device.</Text>
+              <Text style={styles.small}>{keyTail ? 'Your key stays on this device. To use a different key, remove this key first.' : 'Your key stays on this device.'}</Text>
               <View style={styles.buttons}>
-                <Button label="Save" onPress={() => void save()} testID="helper-key-save" disabled={!draft.trim()} primary />
+                <Button label="Save" onPress={() => void save()} testID="helper-key-save" disabled={!!keyTail || !draft.trim()} primary />
                 <Button label="Test" onPress={() => void test()} testID="helper-key-test" disabled={!keyTail || testing} />
                 <Button label="Remove key" onPress={() => void remove()} testID="helper-key-remove" disabled={!keyTail} />
               </View>

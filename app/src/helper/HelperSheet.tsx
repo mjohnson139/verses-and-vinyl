@@ -1,5 +1,7 @@
 import type { Song, songHelper } from '@verses-and-vinyl/domain';
 import { useEffect, useRef, useState } from 'react';
+import type { ComponentRef } from 'react';
+import Animated from 'react-native-reanimated';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { deviceFs, storeRoot } from '../store/deviceFs';
@@ -44,6 +46,7 @@ export function HelperSheet({ open, songId, getSong, lastLineId, onClose, onRevi
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
+  const turnsRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const [tab, setTab] = useState<HelperTab>('ask');
   const tools = useHelperTools({ open, getSong, lastLineId, onChordIdeas });
 
@@ -100,12 +103,13 @@ export function HelperSheet({ open, songId, getSong, lastLineId, onClose, onRevi
         </View>
 
         {tab !== 'ask' ? (
-          <SheetScrollView contentContainerStyle={styles.turns} keyboardShouldPersistTaps="handled" testID="helper-tool-scroll">
+          <SheetScrollView style={styles.shrink} contentContainerStyle={styles.turns} keyboardShouldPersistTaps="handled" testID="helper-tool-scroll">
             <HelperToolPanel tool={tab} tools={tools} />
           </SheetScrollView>
         ) : (
           <>
-        <SheetScrollView contentContainerStyle={styles.turns} keyboardShouldPersistTaps="handled" testID="helper-turns">
+        {/* The turns scroll and shrink; the Ask box below them always stays in the sheet (owner, 2026-12-10). */}
+        <SheetScrollView ref={turnsRef} style={styles.shrink} contentContainerStyle={styles.turns} keyboardShouldPersistTaps="handled" onContentSizeChange={() => turnsRef.current?.scrollToEnd({ animated: false })} testID="helper-turns">
           {chat.turns.length === 0 && isEmptySong(getSong()) ? <Text style={styles.hint}>{HELPER_COPY.emptyHint}</Text> : null}
           {chat.turns.map((t, i) => (
             <View key={i} style={[styles.bubble, t.role === 'user' ? styles.mine : styles.theirs]} testID={t.role === 'user' ? 'helper-request' : 'helper-summary'}>
@@ -160,7 +164,9 @@ export function HelperSheet({ open, songId, getSong, lastLineId, onClose, onRevi
 
 const styles = StyleSheet.create({
   sheet: { backgroundColor: color.page, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 2, borderBottomWidth: 0, borderColor: color.border },
-  inner: { paddingTop: 8, paddingHorizontal: 16 },
+  // The sheet has a max height; the inner view and the turns must shrink to it, or the Ask box falls off the bottom.
+  inner: { paddingTop: 8, paddingHorizontal: 16, flexShrink: 1, minHeight: 0 },
+  shrink: { flexShrink: 1, minHeight: 0 },
   grab: { width: 44, height: 5, borderRadius: 3, backgroundColor: color.grab, alignSelf: 'center', marginBottom: 8 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   title: { flex: 1, fontSize: 22, lineHeight: 28, fontWeight: '800', color: color.ink },

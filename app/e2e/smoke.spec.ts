@@ -1382,6 +1382,9 @@ test('the helper button shows only while the helper is on and has a key', async 
   // The field shows the saved key masked: dots, then the last 4 characters (owner, 2026-12-10).
   await expect(page.getByTestId('helper-key-tail')).toHaveText('••••••••1234');
   await expect(page.getByTestId('helper-key')).toHaveValue('');
+  // A saved key locks the field and Save; Remove key comes first (owner, 2026-12-10).
+  await expect(page.getByTestId('helper-key')).toBeDisabled();
+  await expect(page.getByTestId('helper-key-save')).toBeDisabled();
   await page.getByTestId('settings-back').click();
   await expect(page.getByTestId('library')).toBeVisible();
   await openEditor();
@@ -1434,6 +1437,7 @@ test('the helper button needs a saved key, and goes when the key is removed', as
   await expect(page.getByTestId('helper-note')).toHaveText('Key removed');
   await expect(page.getByTestId('helper-key-tail')).toHaveCount(0);
   await expect(page.getByTestId('helper-key')).toHaveAttribute('placeholder', 'Paste your key');
+  await expect(page.getByTestId('helper-key')).toBeEditable();
   await expect(sw).toBeChecked();
   await page.getByTestId('settings-back').click();
   await page.getByTestId('new-song').click();
@@ -1514,6 +1518,27 @@ test('the song chat starts an empty song, and Apply is one Undo', async ({ page 
   await expectLines(page, ['']);
   await expect(page.getByTestId('chord-pill')).toHaveCount(0);
   await expect(page.getByTestId('undo')).toBeDisabled();
+});
+
+// Owner, 2026-12-10, on 669a8ed: after two long turns the Ask box fell below the sheet, so nothing could be typed.
+test('after many long turns the Ask box stays in the sheet and on screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  const long = 'I read the whole song and nothing needs a change yet. '.repeat(6).trim();
+  await openChatOnNewSong(page, [JSON.stringify({ summary: long, song: { sections: [] } })]);
+  for (let i = 1; i <= 3; i++) {
+    await ask(page, `Request ${i}: make the verse about a long drive home at night, with the radio on`);
+    await expect(page.getByTestId('helper-summary')).toHaveCount(i);
+  }
+  const box = (await page.getByTestId('helper-ask').boundingBox())!;
+  const send = (await page.getByTestId('helper-send').boundingBox())!;
+  const sheet = (await page.getByTestId('helper-sheet').boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(96);
+  expect(send.y + send.height).toBeLessThanOrEqual(664);
+  expect(send.y + send.height).toBeLessThanOrEqual(sheet.y + sheet.height + 0.5);
+  // The newest answer shows: the turns scroll to the end.
+  await expect(page.getByTestId('helper-summary').last()).toBeInViewport();
+  await page.getByTestId('helper-ask').fill('one more');
+  await expect(page.getByTestId('helper-ask')).toHaveValue('one more');
 });
 
 test('a follow-up request sends the earlier turns', async ({ page }) => {
