@@ -4,7 +4,8 @@
  * and `isCurrent`. Compare and partial restore come with the Phase 2 editor.
  */
 import { newId } from './ids';
-import type { IdFactory, LyricLine, Song, SongSnapshot, Version } from './types';
+import { lineSig } from './lineDiff';
+import type { IdFactory, Song, SongSnapshot, Version } from './types';
 
 export const MAX_VERSIONS = 60;
 export const MAX_VERSION_MSG = 200;
@@ -16,13 +17,6 @@ export function snapshotOf(song: Song): SongSnapshot {
   // Songs are plain JSON, and Hermes doesn't promise structuredClone.
   return JSON.parse(JSON.stringify(snapshot)) as SongSnapshot;
 }
-
-const lineSig = (l: LyricLine) =>
-  `${l.text}§${l.chords
-    .slice()
-    .sort((a, b) => a.offset - b.offset)
-    .map((c) => `${c.offset}:${c.symbol}`)
-    .join(',')}`;
 
 /**
  * A string that is equal for two songs exactly when what the songwriter
