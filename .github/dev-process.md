@@ -68,10 +68,10 @@ Titles read like the commit that will close them, scope optional: `feat(backup):
 
      For each step from 5, reply "pass" or "fail".
      ```
-   - **Sessions can publish to the test channels by hand** (owner, 2026-12-09: "That is not supposed to be for previews. Just production."). Do it when the workflow can't publish a change the owner wants to test, for example when its runtime check fails but a matching build exists outside EAS's build list, or when the workflow is down.
-     - Use `EXPO_TOKEN=proxy-injected npm run update:<main|preview> -- --message "<…>"` in `app/`, never a bare `eas update`: the script sets the variant and `--environment` the build has. Add `--platform ios` or `--platform android` to send one platform only.
+   - **Sessions can publish to `preview` by hand, and only to `preview`** (owner, 2026-12-09: "That is not supposed to be for previews. Just production."; then "Only to preview"). Do it when the workflow can't publish a change the owner wants to test, for example when its runtime check fails but a matching build exists outside EAS's build list, or when the workflow is down.
+     - Use `EXPO_TOKEN=proxy-injected npm run update:preview -- --message "<…>"` in `app/`, never a bare `eas update`: the script sets the variant and `--environment` the build has. Add `--platform ios` or `--platform android` to send one platform only.
      - Publish to `preview` from a PR branch, with a message in the workflow's form: `PR #<n>: <title> (<short sha>)`.
-     - Publish to `main` only from a commit on `main`. The `main` app follows merges.
+     - Never publish to `main` by hand. The `main` app gets updates only from the workflow, after a merge.
      - The rules for one thing on the preview channel (above) still apply.
      - First compare the commit's runtime version with the build the owner runs (`npx expo-updates runtimeversion:resolve`). An update with another runtime version reaches no app.
      - Put the update group id and its runtime version in the PR.

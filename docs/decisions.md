@@ -4,9 +4,9 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
-### 2026-12-09: Sessions publish test updates by hand; production stays with the owner
-Owner, 2026-12-09, when a session could not publish a test update for PR #74: "We need to change the repo rules. That is not supposed to be for previews. Just production."
-- **Sessions can publish to `preview` and `main` by hand,** with `npm run update:<variant>` from `app/`. `main` only from a commit on `main`. The workflow still publishes merges and PR pushes; this is for the cases it can't do. This replaces "sessions no longer publish by hand" in the 2026-12-02 entry.
+### 2026-12-09: Sessions publish to `preview` by hand; production stays with the owner
+Owner, 2026-12-09, when a session could not publish a test update for PR #74: "We need to change the repo rules. That is not supposed to be for previews. Just production." Then: "Only to preview".
+- **Sessions can publish to `preview` by hand,** with `npm run update:preview` from `app/`. `main` gets updates only from the workflow. The workflow still publishes merges and PR pushes; this is for the cases it can't do. This replaces "sessions no longer publish by hand" in the 2026-12-02 entry.
 - **Production is the owner's:** `production` builds, `eas submit`, and any change to credentials, secrets, channels or updates for the store app.
 
 ### 2026-12-09: A calm History sheet, and a record with a V as the app icon
@@ -106,7 +106,7 @@ Decided by the session in #27, on the issue's defaults; the owner can overrule.
 ### 2026-12-02: Two test apps, one per channel, updated by GitHub Actions
 The owner wants each merge to `main` on their devices without anyone starting an update, and PR work kept apart from it ("we don't necessarily want main to overwrite preview"). Their answers to the options put to them (#46):
 - **Two apps side by side**, not one app that switches channel. **"Verses & Vinyl"** (`APP_VARIANT=main`, build profile `main`) keeps the base id `app.versesandvinyl` and follows the `main` channel; installed over the earlier preview build it upgrades in place and keeps the songs, and at release it becomes the store app with the same id. **"V&V Preview"** (`APP_VARIANT=preview`) is `app.versesandvinyl.preview`, with an orange icon, on the `preview` channel; it is a separate, empty app.
-- **GitHub Actions publish the updates** (`.github/workflows/eas-update.yml`), not sessions (changed 2026-12-09: sessions can publish to the test channels by hand too). A push to `main` publishes to `main` with the commit's first line; a push to a PR from this repository publishes to `preview` as `PR #<n>: <title> (<sha>)`, and the last PR pushed wins. Both only after `verify` passes, one at a time per channel. The job fails loudly when the commit's runtime version doesn't match the latest build of that profile: a native change needs a build first.
+- **GitHub Actions publish the updates** (`.github/workflows/eas-update.yml`), not sessions (changed 2026-12-09: sessions can publish to `preview` by hand too). A push to `main` publishes to `main` with the commit's first line; a push to a PR from this repository publishes to `preview` as `PR #<n>: <title> (<sha>)`, and the last PR pushed wins. Both only after `verify` passes, one at a time per channel. The job fails loudly when the commit's runtime version doesn't match the latest build of that profile: a native change needs a build first.
 - **Defaults taken:** no PR comment with the update link (the check and its summary are enough); sessions no longer publish by hand (changed 2026-12-09); both profiles use the EAS `preview` environment.
 - **Later:** V&V Preview's own id and scheme will need their own Google OAuth client and redirect when Google sign-in arrives (Phase 1), and its own iCloud container if it backs up.
 - Production is unchanged: updates off, no URL, no channel. Turning updates on for the store build at release is a separate owner decision that changes `PRIVACY.md`.
