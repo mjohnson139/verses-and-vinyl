@@ -4,6 +4,12 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-10: The update check tests iOS only, for now
+Owner, 2026-12-10: "don't currently care about android", then "make the check iOS only for now".
+- **The `publish` job checks only the iOS runtime version** (`CHECK_PLATFORMS: ios` in `.github/workflows/eas-update.yml`, read by `.github/scripts/check-runtime-version.sh`). A native PR no longer waits for an Android build.
+- **Android updates still publish.** After a native change, they reach no Android app until a new Android build exists, and nothing says so.
+- **To check Android again,** set `CHECK_PLATFORMS: ios android` in the workflow, or remove the line.
+
 ### 2026-12-09: Sessions publish to `preview` by hand; production stays with the owner
 Owner, 2026-12-09, when a session could not publish a test update for PR #74: "We need to change the repo rules. That is not supposed to be for previews. Just production." Then: "Only to preview".
 - **Sessions can publish to `preview` by hand,** with `npm run update:preview` from `app/`. `main` gets updates only from the workflow. The workflow still publishes merges and PR pushes; this is for the cases it can't do. This replaces "sessions no longer publish by hand" in the 2026-12-02 entry.

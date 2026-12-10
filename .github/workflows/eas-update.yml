@@ -74,6 +74,10 @@ jobs:
           token: ${{ secrets.EXPO_TOKEN }}
       - name: Check the latest build can take this update
         working-directory: app
+        env:
+          # iOS only for now (owner, 2026-12-10; docs/decisions.md). Android updates still
+          # publish, but nothing checks that an Android build can take them.
+          CHECK_PLATFORMS: ios
         run: ../.github/scripts/check-runtime-version.sh "$VARIANT"
       - name: Publish
         working-directory: app
