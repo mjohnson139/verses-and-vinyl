@@ -14,6 +14,7 @@ export const EXPORT_FORMATS: { format: ExportFormat; label: string }[] = [
 export const EMPTY_EXPORT = 'Nothing to export yet. Write a line first.';
 export const NOTHING_TO_COPY = 'Nothing to copy yet';
 export const COPY_FAILED = "Couldn't copy here. Use Share instead";
+export const PRINT_FAILED = "Couldn't print here. Use Share instead";
 export const SHARE_FAILED = "Couldn't share here. Use Copy instead";
 
 /** ChordPro always has a title line, so a song is empty when it has no lyric text. */

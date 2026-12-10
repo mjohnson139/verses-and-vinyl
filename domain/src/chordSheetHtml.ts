@@ -6,10 +6,13 @@ import type { Song } from './types';
 /** Columns that fit one line on Letter and A4 at 11pt with 16mm margins (A4 is the narrower page). */
 export const PRINT_COLUMNS = 72;
 
+/** Page margin on every side. iOS ignores the CSS `@page` margin, so the app also passes it to the print call. */
+export const PRINT_MARGIN_MM = 16;
+
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ESCAPES[c] as string);
 
-const CSS = `@page { margin: 16mm; }
+const CSS = `@page { margin: ${PRINT_MARGIN_MM}mm; }
 body { font-family: Helvetica, Arial, sans-serif; color: #2A1438; margin: 0; }
 h1 { font-size: 22pt; margin: 0 0 2pt; }
 .meta { font-size: 10pt; color: #6B5878; margin: 0 0 14pt; }

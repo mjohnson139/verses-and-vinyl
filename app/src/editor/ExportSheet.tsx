@@ -1,4 +1,4 @@
-import { displayTitle } from "@verses-and-vinyl/domain";
+import { chordSheetHtml, displayTitle } from "@verses-and-vinyl/domain";
 import type { Song } from "@verses-and-vinyl/domain";
 import { useEffect, useRef, useState } from "react";
 import type { TextStyle } from "react-native";
@@ -24,6 +24,7 @@ import {
   EMPTY_EXPORT,
   EXPORT_FORMATS,
   NOTHING_TO_COPY,
+  PRINT_FAILED,
   SHARE_FAILED,
   copiedMessage,
   copyLabel,
@@ -32,6 +33,7 @@ import {
   hasWords,
 } from "./exportSheet";
 import type { ExportFormat } from "./exportSheet";
+import { printHtml } from "./print";
 
 const TOAST_MS = 2400;
 /** How long Copy shows its tick. */
@@ -118,6 +120,15 @@ export function ExportSheet({
       copiedTimer.current = setTimeout(() => setCopied(false), COPIED_MS);
     } catch {
       flash(COPY_FAILED);
+    }
+  };
+
+  const print = async () => {
+    if (!words) return flash(NOTHING_TO_COPY);
+    try {
+      await printHtml(chordSheetHtml(song));
+    } catch {
+      flash(PRINT_FAILED);
     }
   };
 
@@ -229,6 +240,16 @@ export function ExportSheet({
             accessibilityState={{ disabled: !words }}
           >
             <Text style={styles.shareText}>Share</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.print, !words && styles.off]}
+            onPress={print}
+            disabled={!words}
+            testID="export-print"
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !words }}
+          >
+            <Text style={styles.printText}>Print chord sheet</Text>
           </Pressable>
         </View>
         {toast ? <Toast text={toast} bottom={insets.bottom + 28} /> : null}
@@ -386,5 +407,16 @@ const styles = StyleSheet.create({
   copyDone: { backgroundColor: color.pink, borderColor: color.pink },
   copyText: { fontSize: 13, fontWeight: "800", color: color.ink },
   copyTextDone: { color: "#FFFFFF" },
+  print: {
+    minHeight: 48,
+    marginTop: 10,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: color.card,
+    borderWidth: 2,
+    borderColor: color.border,
+  },
+  printText: { fontSize: 16, fontWeight: "800", color: color.ink },
   off: { opacity: 0.4 },
 });

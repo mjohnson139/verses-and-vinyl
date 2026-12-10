@@ -78,6 +78,14 @@ Decided by the session in #57, on the issue's defaults; the owner judges the fee
 - **One motion vocabulary** in `app/src/ui/motion.ts`: a few durations, three springs (`sheet`, `pop`, `glide`) and two curves. Anything that moves with the keyboard follows the system's own curve. With Reduce Motion on, animations jump to their end and sheets fade in place instead of sliding.
 - **Haptics, each a light touch** (`app/src/ui/haptics.ts`): a chord lands, each letter of a nudge, a nudge that can't go, a chord removed, a section added, repeated or made unique.
 
+### 2026-12-05: Print and PDF: system dialog, system monospace font, printer page size, wrap long lines
+
+- **Print through the system print dialog** (`expo-print`), from "Print chord sheet" in the Export sheet. The dialog also saves a PDF, so there is no separate PDF button.
+- **A system monospace font** (Menlo on iOS, `monospace` on Android), not a bundled font. Any monospace font keeps chords over their letters, and a bundled font only makes the app bigger.
+- **The printer's page size**, with 16 mm margins. The same sheet fits US Letter and A4; there is no page-size picker.
+- **Long lines wrap at 72 characters**, the width that fits A4 at 11 pt, and each chord moves with its letter. The font does not shrink.
+- Investigation: `docs/solutions/spikes/print-and-pdf-with-expo-print.md`. Pending: the owner's PDFs from iPhone, iPad and Android.
+
 ### 2026-12-04: The section bar, linked copies and Make unique
 Decided by the session in #29, on the issue's defaults; the owner can overrule.
 - **A dark bar at the bottom in Lyrics mode** with + Verse, Chorus and + Bridge, as in the prototype. Chorus repeats the song's first chorus as a linked copy ("Chorus repeated. It stays linked."), or adds a chorus when there is none. There is no button for a second, separate chorus: Make unique makes one from a copy. Chords mode keeps its hint in the same place.
