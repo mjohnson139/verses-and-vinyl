@@ -15,6 +15,9 @@ import type { Flight } from '../editor/ChordFlight';
 import { flightLanding } from '../editor/chordFlightPath';
 import { ChordPicker } from '../editor/ChordPicker';
 import { ExportButton, ExportSheet } from '../editor/ExportSheet';
+import { HelperButton } from '../helper/HelperButton';
+import { HelperSheet } from '../helper/HelperSheet';
+import { useHelperEnabled } from '../helper/useHelper';
 import type { Point } from '../editor/ChordPicker';
 import { CompareView } from '../editor/CompareView';
 import { HistoryButton } from '../editor/HistoryButton';
@@ -105,6 +108,9 @@ const SAVE_TEXT: Record<SaveStatus, string> = {
  * by `editor/lineEdit`; this screen applies the result and moves focus.
  */
 export function EditorScreen({ initial, status, onChange, onBack, versions, hideBack, column = COLUMN }: Props) {
+  // The helper's entry point: nothing renders unless the switch is on and a key is saved.
+  const helperOn = useHelperEnabled();
+  const [helperOpen, setHelperOpen] = useState(false);
   const columnStyle = { maxWidth: column };
   // Undo and Redo (editor/history): the stack lives while this song is open, as in the prototype.
   const [history, setHistory] = useState(() => startHistory(withEditableLines(initial)));
@@ -476,6 +482,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
               </Pressable>
             )}
             <View style={styles.grow} />
+            {helperOn ? <HelperButton onPress={() => setHelperOpen(true)} /> : null}
             <ExportButton onPress={openExport} />
             <HistoryButton onPress={openHistory} />
             <HistoryButtons canUndo={canUndo(history)} canRedo={canRedo(history)} onUndo={() => step(undo)} onRedo={() => step(redo)} />
@@ -655,6 +662,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
         <HistorySheet open={historyOpen} song={song} versions={saved} now={now()} onSave={(name) => void saveVersion(name)} onCompare={openCompare} onClose={() => setHistoryOpen(false)} />
         {toast && covered ? <Toast text={toast.text} onUndo={toastUndo} top={TOAST_OVER_SHEET} /> : null}
         {exporting ? <ExportSheet song={song} onClose={() => setExporting(false)} /> : null}
+        {helperOn ? <HelperSheet open={helperOpen} onClose={() => setHelperOpen(false)} /> : null}
       </View>
     </LayoutAnimationConfig>
   );

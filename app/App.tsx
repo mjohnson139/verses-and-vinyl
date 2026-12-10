@@ -21,6 +21,7 @@ import { openAfterDelete } from './src/library/pane';
 import { deletedToast, leaveAction, removeEntry, sameEntries, upsertEntry } from './src/library/library';
 import { EditorScreen } from './src/screens/EditorScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
+import { SettingsScreen } from './src/screens/SettingsScreen';
 import { store } from './src/store';
 import type { SongEntry } from './src/store';
 import { Toast } from './src/ui/Toast';
@@ -45,6 +46,7 @@ export default function App() {
   const [status, setStatus] = useState<SaveStatus>('saved');
   const [open, setOpen] = useState<Song | null>(null);
   const [deleted, setDeleted] = useState<Deleted | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const layout = layoutFor(useWindowDimensions().width);
   const split = layout === 'split';
@@ -200,6 +202,8 @@ export default function App() {
   const onShared = useCallback(
     async (files: IncomingFile[]) => {
       let text: string;
+      // The note shows on My Songs, and Back must not land on a hidden Settings.
+      setSettingsOpen(false);
       try {
         if (editing.current) await goLibrary(editing.current);
         text = await bringIn(files);
@@ -213,6 +217,16 @@ export default function App() {
     [bringIn, goLibrary],
   );
   useIncomingFiles(onShared);
+
+  // Android back in Settings goes back to My Songs.
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSettingsOpen(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [settingsOpen]);
 
   // Android back in the editor goes to the library.
   useEffect(() => {
@@ -232,6 +246,7 @@ export default function App() {
 
   const edit = (song: Song) => {
     editing.current = song;
+    setSettingsOpen(false);
     setOpen(song);
   };
   // In two panes a song can be open while another is picked: leave it first, as Back does (saves it, drops it if blank).
@@ -298,6 +313,9 @@ export default function App() {
     [autosave, split],
   );
 
+  // While Settings is up, screen readers skip the panes underneath.
+  const hidden = settingsOpen ? ({ importantForAccessibility: 'no-hide-descendants', accessibilityElementsHidden: true } as const) : {};
+
   // The sheets' drag to close needs the gesture root; the editor follows the keyboard frame by frame through the keyboard provider.
   return (
     <GestureHandlerRootView style={styles.root}>
@@ -308,18 +326,24 @@ export default function App() {
             <LayoutAnimationConfig skipExiting>
               <View style={styles.panes}>
                 {split || !open ? (
-                  <View style={split ? styles.listPane : styles.root}>
-                    <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} openId={split ? open?.id : null} />
+                  <View style={split ? styles.listPane : styles.root} {...hidden}>
+                    <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} />
                     {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : shareNote ? <Toast text={shareNote} /> : null}
                   </View>
                 ) : null}
                 {open ? (
-                  <View style={styles.root}>
+                  <View style={styles.root} {...hidden}>
                     <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} hideBack={split} column={columnFor(layout)} />
                   </View>
                 ) : split ? (
-                  <View style={[styles.root, styles.none]} testID="no-song-open">
+                  <View style={[styles.root, styles.none]} testID="no-song-open" {...hidden}>
                     <Text style={styles.noneText}>Pick a song, or start a new one.</Text>
+                  </View>
+                ) : null}
+                {/* Over the panes, which stay mounted underneath, so an open song keeps its place. */}
+                {settingsOpen ? (
+                  <View style={[StyleSheet.absoluteFill, styles.root]} accessibilityViewIsModal>
+                    <SettingsScreen onBack={() => setSettingsOpen(false)} />
                   </View>
                 ) : null}
               </View>
