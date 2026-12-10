@@ -1,0 +1,74 @@
+import { contentSignature, songHelper, type Song } from '@verses-and-vinyl/domain';
+import type { ChatProvider, ProviderErrorCode } from './chatProvider';
+import { buildChatRequest, MAX_TURNS, type ChatTurn } from './songChatRequest';
+
+export const EMPTY_ASK_MESSAGE = 'Tell the helper what to change.';
+export const CHANGED_MESSAGE = 'The song changed while the helper was working. Try again.';
+const GENERIC = "That didn't work. Try again, or word it a little differently.";
+
+export const ERROR_COPY: Record<ProviderErrorCode, string> = {
+  rate_limited: 'Claude needs a short break. Try again in a minute.',
+  too_long: 'That was too big to do in one go. Try asking for something smaller.',
+  offline: 'No connection. Try again when you are online.',
+  bad_key: 'Anthropic did not accept your key. Check it in Settings.',
+  overloaded: 'Claude is busy right now. Try again in a minute.',
+  timeout: 'The helper took too long. Try again, or ask for something smaller.',
+  refused: GENERIC,
+  failed: GENERIC,
+};
+
+export type ChatStatus =
+  | { kind: 'idle' }
+  | { kind: 'sending' }
+  /** `review` is null when the helper changed nothing: show the summary only. */
+  | { kind: 'review'; summary: string; review: songHelper.Review | null }
+  | { kind: 'error'; message: string };
+
+export interface ChatState {
+  turns: ChatTurn[];
+  status: ChatStatus;
+}
+
+export const initialChat = (turns: ChatTurn[] = []): ChatState => ({ turns: turns.slice(-MAX_TURNS), status: { kind: 'idle' } });
+
+/** The first {...} in the text, as the prototype does. */
+function parseReply(text: string): unknown {
+  const m = text.match(/\{[\s\S]*\}/);
+  if (!m) throw new Error('no json');
+  return JSON.parse(m[0]);
+}
+
+/**
+ * One request. `getSong` reads the live song, so a change made while the
+ * helper works is noticed. Never throws; the result is the next chat state.
+ * `onStatus` lets a screen show "sending" while the call is out.
+ */
+export async function sendChat(
+  state: ChatState,
+  ask: string,
+  deps: { provider: ChatProvider; getSong: () => Song; signal?: AbortSignal; onStatus?: (s: ChatStatus) => void },
+): Promise<ChatState> {
+  const text = ask.trim();
+  const fail = (message: string): ChatState => ({ turns: state.turns, status: { kind: 'error', message } });
+  if (!text) return fail(EMPTY_ASK_MESSAGE);
+
+  const base = deps.getSong();
+  deps.onStatus?.({ kind: 'sending' });
+  const { system, messages } = buildChatRequest(base, state.turns, text);
+  const result = await deps.provider.send({ system, messages, signal: deps.signal });
+  if (!result.ok) return fail(ERROR_COPY[result.code]);
+
+  let parsed: songHelper.ParseResult;
+  try {
+    parsed = songHelper.parseProposal(parseReply(result.text), base);
+  } catch {
+    return fail(GENERIC);
+  }
+  if (!parsed.ok) return fail(GENERIC);
+  if (contentSignature(deps.getSong()) !== contentSignature(base)) return fail(CHANGED_MESSAGE);
+
+  const summary = parsed.summary || 'The helper found nothing to change.';
+  const built = songHelper.buildReview(base, parsed.proposal);
+  const turns = [...state.turns, { role: 'user' as const, text }, { role: 'assistant' as const, text: summary }].slice(-MAX_TURNS);
+  return { turns, status: { kind: 'review', summary, review: built.changes.length ? built : null } };
+}

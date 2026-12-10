@@ -17,6 +17,11 @@ import { ChordPicker } from '../editor/ChordPicker';
 import { ExportButton, ExportSheet } from '../editor/ExportSheet';
 import { HelperButton } from '../helper/HelperButton';
 import { HelperSheet } from '../helper/HelperSheet';
+import type { HelperReviewStart } from '../helper/HelperSheet';
+import { ReviewBar } from '../helper/ReviewBar';
+import { ReviewView } from '../helper/ReviewView';
+import { applyReview } from '../helper/reviewPlay';
+import { useHelperReview } from '../helper/useHelperReview';
 import { useHelperEnabled } from '../helper/useHelper';
 import type { Point } from '../editor/ChordPicker';
 import { CompareView } from '../editor/CompareView';
@@ -111,6 +116,8 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
   // The helper's entry point: nothing renders unless the switch is on and a key is saved.
   const helperOn = useHelperEnabled();
   const [helperOpen, setHelperOpen] = useState(false);
+  // An open helper review (#63): the song is read-only until it is applied or discarded.
+  const [helperReview, setHelperReview] = useState<HelperReviewStart | null>(null);
   const columnStyle = { maxWidth: column };
   // Undo and Redo (editor/history): the stack lives while this song is open, as in the prototype.
   const [history, setHistory] = useState(() => startHistory(withEditableLines(initial)));
@@ -185,6 +192,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
     if (picker) setPicker(null);
   }
   const reducedMotion = useReducedMotion();
+  const helperPlay = useHelperReview(helperReview?.review ?? null, reducedMotion);
   // While the keyboard is up for a lyric line, the header folds to its top row so the song has room
   // (owner, 2026-12-04). The fold follows the keyboard frame by frame. Not for the title or the tempo
   // field: the keyboard going down ends it. The chord picker doesn't fold it (#79).
@@ -452,6 +460,32 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
       restoring.current = false;
     }
   };
+  const startHelperReview = (start: HelperReviewStart) => {
+    Keyboard.dismiss();
+    setPicker(null);
+    setSelected(null);
+    setInfo(null);
+    hideToast();
+    setHelperOpen(false);
+    setHelperReview(start);
+    scrollToEnd.current = false;
+    doc.current?.scrollTo({ y: 0, animated: false });
+  };
+  // Apply is one undo step: the kept changes go in with one commit and no key.
+  const applyHelperReview = () => {
+    if (!helperReview) return;
+    if (helperPlay.kept.length === 0) {
+      setHelperReview(null);
+      return flash({ text: 'No changes kept.' });
+    }
+    const result = applyReview(helperReview.base, latest.current, helperReview.review, helperPlay.kept);
+    setHelperReview(null);
+    if (!result.ok) return flash({ text: result.message });
+    if (commit(result.song)) {
+      haptic.section();
+      flash({ text: 'Helper changes added. Undo takes them back.', history: true });
+    }
+  };
   const selectedView = selected ? findSelected(song, selected) : null;
   const nudgeable = selectedView ? canNudge(selectedView.line, selectedView.chord) : { left: false, right: false };
   const pickerLine = picker ? song.sections[picker.sectionId]?.lines.find((l) => l.id === picker.lineId) : undefined;
@@ -464,7 +498,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
     <LayoutAnimationConfig skipExiting>
       <View style={styles.page} testID="editor">
         {/* Behind the Arrange sheet, the song is out of reach for VoiceOver and TalkBack too. */}
-        <View style={styles.hdr} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
+        <View style={styles.hdr} pointerEvents={helperReview ? 'none' : 'auto'} accessibilityElementsHidden={covered || !!helperReview} importantForAccessibility={covered || helperReview ? 'no-hide-descendants' : 'auto'}>
           <View style={[styles.column, columnStyle, styles.padded, styles.row]}>
             {/* The arrow and "My Songs" are one button. */}
             {hideBack ? null : (
@@ -500,6 +534,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
                 accessibilityLabel="Song title"
                 autoComplete="off"
                 autoFocus={isNew}
+                editable={!helperReview}
                 returnKeyType="next"
                 submitBehavior="submit"
                 onSubmitEditing={focusFirstLine}
@@ -536,7 +571,23 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
           >
             {/* A tap on empty space in the song closes the picker; a tap on a letter or a chord is theirs. */}
             <View onStartShouldSetResponder={() => picker !== null} onResponderRelease={closePicker} style={mode === 'chords' && styles.docChords}>
-              {song.arrangement.length === 0 ? (
+              {helperReview ? (
+                <>
+                  <Text style={styles.reviewSummary} testID="helper-review-summary">
+                    {helperReview.summary}
+                  </Text>
+                  <ReviewView
+                    base={helperReview.base}
+                    review={helperReview.review}
+                    off={helperPlay.off}
+                    play={helperPlay.play}
+                    onToggle={helperPlay.toggle}
+                    onReveal={(y) => doc.current?.scrollTo({ y: Math.max(0, y - 6), animated: !reducedMotion })}
+                  />
+                  <View style={styles.reviewRoom} />
+                </>
+              ) : null}
+              {helperReview ? null : song.arrangement.length === 0 ? (
                 <View style={styles.empty}>
                   <Text style={styles.emptyTitle}>{NO_SECTIONS}</Text>
                   <Text style={styles.emptyText} testID="no-sections">
@@ -544,7 +595,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
                   </Text>
                 </View>
               ) : null}
-              {song.arrangement.map((occ) => {
+              {helperReview ? null : song.arrangement.map((occ) => {
                 const section = song.sections[occ.sectionId];
                 if (!section) return null;
                 const [bg, ink] = SECTION_TAG[section.kind];
@@ -616,7 +667,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
               })}
             </View>
           </KeyboardAwareScrollView>
-          {mode === 'lyrics' ? (
+          {mode === 'lyrics' && !helperReview ? (
             <KeyboardStickyView style={[styles.barSlot, { paddingBottom: barPadBottom }]} offset={{ closed: 0, opened: barOpenedOffset(insets.bottom) }}>
               {/* Hidden while Arrange is open (prototype `barHTML`), but kept in the layout so the song doesn't move. */}
               <View style={covered && styles.hidden} pointerEvents={covered ? 'none' : 'auto'} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
@@ -626,7 +677,23 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
             </KeyboardStickyView>
           ) : null}
         </KeyboardGestureArea>
-        {mode === 'chords' && !picker && !selected && !covered ? (
+        {helperReview ? (
+          <View style={styles.reviewBar}>
+            <ReviewBar
+              kept={helperPlay.kept.length}
+              total={helperReview.review.changes.length}
+              playingAt={helperPlay.play.playing ? helperPlay.play.shown : null}
+              bottom={insets.bottom}
+              onKeepAll={helperPlay.keepAll}
+              onSkipAll={helperPlay.skipAll}
+              onSkipPlay={helperPlay.skipPlay}
+              onReplay={helperPlay.replay}
+              onDiscard={() => setHelperReview(null)}
+              onApply={applyHelperReview}
+            />
+          </View>
+        ) : null}
+        {mode === 'chords' && !picker && !selected && !covered && !helperReview ? (
           <View style={[styles.hintWrap, { bottom: BAR_REST_GAP + insets.bottom }]} pointerEvents="none">
             <View style={styles.hint} testID="chord-hint">
               <Text style={styles.spark}>✦</Text>
@@ -662,7 +729,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
         <HistorySheet open={historyOpen} song={song} versions={saved} now={now()} onSave={(name) => void saveVersion(name)} onCompare={openCompare} onClose={() => setHistoryOpen(false)} />
         {toast && covered ? <Toast text={toast.text} onUndo={toastUndo} top={TOAST_OVER_SHEET} /> : null}
         {exporting ? <ExportSheet song={song} onClose={() => setExporting(false)} /> : null}
-        {helperOn ? <HelperSheet open={helperOpen} onClose={() => setHelperOpen(false)} /> : null}
+        {helperOn ? <HelperSheet open={helperOpen} songId={song.id} getSong={() => latest.current} onClose={() => setHelperOpen(false)} onReview={startHelperReview} /> : null}
       </View>
     </LayoutAnimationConfig>
   );
@@ -687,6 +754,9 @@ const styles = StyleSheet.create({
   crumb: { fontSize: 12, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: color.muted },
   title: { ...noOutline, fontSize: 32, lineHeight: 38, fontWeight: '800', color: color.ink, padding: 0 },
   save: { marginTop: 8, fontSize: 12, color: color.muted },
+  reviewSummary: { fontSize: 15, lineHeight: 21, color: color.muted, marginBottom: 16 },
+  reviewRoom: { height: 80 },
+  reviewBar: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   hintWrap: { position: 'absolute', left: 12, right: 12, alignItems: 'center' },
   hint: { flexDirection: 'row', alignItems: 'center', gap: 12, width: '100%', maxWidth: COLUMN, backgroundColor: color.ink, borderRadius: 22, paddingVertical: 13, paddingHorizontal: 16 },
   spark: { fontSize: 22, color: color.sparkle },

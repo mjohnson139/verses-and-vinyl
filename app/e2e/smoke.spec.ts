@@ -1384,7 +1384,7 @@ test('the helper button shows only while the helper is on and has a key', async 
   await expect(page.getByTestId('library')).toBeVisible();
   await openEditor();
   await page.getByTestId('helper-button').click();
-  await expect(page.getByText('The song chat comes next.')).toBeVisible();
+  await expect(page.getByText('Start from a one-line idea.')).toBeVisible();
   await page.getByTestId('helper-close').click();
   await closeEditor();
 
@@ -1430,4 +1430,121 @@ test('the helper button needs a saved key, and goes when the key is removed', as
   await page.getByTestId('new-song').click();
   await expect(page.getByTestId('editor')).toBeVisible();
   await expect(page.getByTestId('helper-button')).toHaveCount(0);
+});
+
+// The song chat (#63). A test model stands in for Anthropic: the page asks `__VV_E2E_PROVIDER__`, so nothing leaves the page.
+type Reply = string | { ok: false; code: string };
+const draft = JSON.stringify({
+  summary: 'Here is a first verse and a chorus about the drive home.',
+  song: {
+    title: 'Drive Home',
+    sections: [
+      { id: 's1', kind: 'verse', name: 'Verse 1', lines: ['The [G]road is long', 'The [C]radio is low'] },
+      { ref: 'n1', kind: 'chorus', name: 'Chorus', lines: ['Take me [D]home tonight'] },
+    ],
+    arrangement: ['s1', 'n1'],
+  },
+});
+
+async function openChatOnNewSong(page: Page, replies: Reply[], options: { reducedMotion?: boolean } = {}) {
+  if (options.reducedMotion) await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript((script) => {
+    const g = globalThis as unknown as { __VV_E2E_REQUESTS__: unknown[]; __VV_E2E_PROVIDER__: unknown };
+    g.__VV_E2E_REQUESTS__ = [];
+    let next = 0;
+    g.__VV_E2E_PROVIDER__ = {
+      async send(req: unknown) {
+        g.__VV_E2E_REQUESTS__.push(req);
+        const reply = script[Math.min(next++, script.length - 1)];
+        return typeof reply === 'string' ? { ok: true, text: reply } : reply;
+      },
+    };
+  }, replies);
+  await page.goto('/');
+  await expect(page.getByTestId('library')).toBeVisible();
+  await page.getByTestId('settings-button').click();
+  await page.getByTestId('helper-switch').getByRole('switch').click({ force: true });
+  await page.getByTestId('helper-key').fill('sk-ant-fake-key-0000001234');
+  await page.getByTestId('helper-key-save').click();
+  await expect(page.getByTestId('helper-key-tail')).toContainText('1234');
+  await page.getByTestId('settings-back').click();
+  await page.getByTestId('new-song').click();
+  await expect(page.getByTestId('editor')).toBeVisible();
+  await page.getByTestId('helper-button').click();
+}
+
+async function ask(page: Page, text: string) {
+  await page.getByTestId('helper-ask').fill(text);
+  await page.getByTestId('helper-send').click();
+}
+
+const sentMessages = (page: Page) =>
+  page.evaluate(() => (globalThis as unknown as { __VV_E2E_REQUESTS__: { messages: { role: string; content: string }[] }[] }).__VV_E2E_REQUESTS__.map((r) => r.messages));
+
+test('the song chat starts an empty song, and Apply is one Undo', async ({ page }) => {
+  await openChatOnNewSong(page, [draft]);
+  await ask(page, 'a song about the drive home');
+  await expect(page.getByTestId('helper-review-bar')).toBeVisible();
+  // The sheet is closed and the song is read-only behind the review.
+  await expect(page.getByTestId('helper-sheet')).toHaveCount(0);
+  await expect(page.getByTestId('helper-play-status')).toContainText('Showing change');
+  await page.getByTestId('helper-keep-all').click();
+  await expect(page.getByTestId('helper-kept-count')).toContainText('5 of 5 kept');
+  await page.getByTestId('helper-apply').click();
+
+  await expect(page.getByTestId('helper-review-bar')).toHaveCount(0);
+  await expect(page.getByTestId('song-title')).toHaveValue('Drive Home');
+  await expect(page.getByTestId('section-name')).toHaveText(['Verse 1', 'Chorus']);
+  await expectLines(page, ['The road is long', 'The radio is low', 'Take me home tonight']);
+  await expect(page.getByTestId('chord-pill')).toHaveCount(3);
+
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('song-title')).toHaveValue('');
+  await expect(page.getByTestId('section-name')).toHaveText(['Verse 1']);
+  await expectLines(page, ['']);
+  await expect(page.getByTestId('chord-pill')).toHaveCount(0);
+  await expect(page.getByTestId('undo')).toBeDisabled();
+});
+
+test('a follow-up request sends the earlier turns', async ({ page }) => {
+  await openChatOnNewSong(page, [draft, JSON.stringify({ summary: 'Nothing to change.', song: { sections: [] } })]);
+  await ask(page, 'a song about the drive home');
+  await page.getByTestId('helper-discard').click();
+  await expect(page.getByTestId('helper-review-bar')).toHaveCount(0);
+  await expect(page.getByTestId('song-title')).toHaveValue('');
+
+  await page.getByTestId('helper-button').click();
+  await expect(page.getByTestId('helper-request')).toHaveText('a song about the drive home');
+  await expect(page.getByTestId('helper-summary')).toContainText('first verse and a chorus');
+  await ask(page, 'make it sadder');
+  await expect(page.getByTestId('helper-summary')).toHaveCount(2);
+
+  const [first, second] = await sentMessages(page);
+  expect(first).toHaveLength(1);
+  expect(second).toHaveLength(3);
+  expect(second![0]).toEqual({ role: 'user', content: 'a song about the drive home' });
+  expect(second![1]!.role).toBe('assistant');
+  expect(second![2]!.content).toContain('make it sadder');
+});
+
+test('with reduced motion the review shows every change at once', async ({ page }) => {
+  await openChatOnNewSong(page, [draft], { reducedMotion: true });
+  await ask(page, 'a song about the drive home');
+  await expect(page.getByTestId('helper-review-bar')).toBeVisible();
+  await expect(page.getByTestId('helper-play-status')).toHaveText('Tap a change to keep or skip it');
+  await expect(page.getByTestId('helper-change')).toHaveCount(6);
+  await expect(page.getByTestId('helper-change').last()).toHaveCSS('opacity', '1');
+  await page.getByTestId('helper-skip-all').click();
+  await expect(page.getByTestId('helper-kept-count')).toContainText('0 of 5 kept');
+  await page.getByTestId('helper-apply').click();
+  await expect(page.getByTestId('song-title')).toHaveValue('');
+  await expect(page.getByTestId('section-name')).toHaveText(['Verse 1']);
+});
+
+test('the song chat says so when there is no connection', async ({ page }) => {
+  await openChatOnNewSong(page, [{ ok: false, code: 'offline' }]);
+  await ask(page, 'a song about the drive home');
+  await expect(page.getByTestId('helper-error')).toHaveText('No connection. Try again when you are online.');
+  await expect(page.getByTestId('helper-review-bar')).toHaveCount(0);
+  await expect(page.getByTestId('helper-ask')).toHaveValue('a song about the drive home');
 });

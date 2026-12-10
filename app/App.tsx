@@ -9,6 +9,7 @@ import { LayoutAnimationConfig } from 'react-native-reanimated';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { checkMessage, createUpdater } from './src/build/updater';
 import { realUpdatesPort } from './src/build/updatesPort';
+import { removeChat } from './src/helper/chatStorage';
 import { createAutosave } from './src/library/autosave';
 import { backUpSongs } from './src/library/backup';
 import { useIncomingFiles } from './src/library/incomingShare';
@@ -23,6 +24,7 @@ import { EditorScreen } from './src/screens/EditorScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { store } from './src/store';
+import { deviceFs, storeRoot } from './src/store/deviceFs';
 import type { SongEntry } from './src/store';
 import { Toast } from './src/ui/Toast';
 import { LIST_WIDTH, columnFor, layoutFor } from './src/ui/layout';
@@ -185,7 +187,10 @@ export default function App() {
       } else {
         const inLibrary = entriesRef.current.some((e) => e.id === song.id);
         const written = (await autosave.discard(song.id)) || inLibrary;
-        if (leaveAction(song, written) === 'delete') await store.deleteSong(song.id);
+        if (leaveAction(song, written) === 'delete') {
+          await store.deleteSong(song.id);
+          removeChat(deviceFs, storeRoot, song.id);
+        }
         setEntries((list) => removeEntry(list, song.id));
       }
       setNow(Date.now());
@@ -279,6 +284,8 @@ export default function App() {
       const song = autosave.latest(id) ?? (await store.loadSong(id));
       await autosave.discard(id);
       await store.deleteSong(id);
+      // The helper's chat lives only as long as the song.
+      removeChat(deviceFs, storeRoot, id);
       setEntries((list) => removeEntry(list, id));
       if (open && openAfterDelete(open.id, id) === null) {
         editing.current = null;
