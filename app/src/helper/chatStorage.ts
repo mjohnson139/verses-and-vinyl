@@ -18,7 +18,8 @@ function parseTurns(text: string | null): ChatTurn[] {
     if (!Array.isArray(turns)) return [];
     return turns
       .filter((t): t is ChatTurn => (t?.role === 'user' || t?.role === 'assistant') && typeof t.text === 'string')
-      .slice(-MAX_TURNS);
+      .slice(-MAX_TURNS)
+      .reduce<ChatTurn[]>((kept, t) => (kept.length === 0 && t.role === 'assistant' ? kept : [...kept, t]), []);
   } catch {
     return [];
   }

@@ -187,7 +187,10 @@ export default function App() {
       } else {
         const inLibrary = entriesRef.current.some((e) => e.id === song.id);
         const written = (await autosave.discard(song.id)) || inLibrary;
-        if (leaveAction(song, written) === 'delete') await store.deleteSong(song.id);
+        if (leaveAction(song, written) === 'delete') {
+          await store.deleteSong(song.id);
+          removeChat(deviceFs, storeRoot, song.id);
+        }
         setEntries((list) => removeEntry(list, song.id));
       }
       setNow(Date.now());

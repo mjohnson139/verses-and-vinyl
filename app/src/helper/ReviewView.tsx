@@ -1,7 +1,7 @@
 import type { ChordAnchor, SectionKind, Song, songHelper } from '@verses-and-vinyl/domain';
 import { useEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ChordLine } from '../editor/ChordLine';
 import { SECTION_TAG } from '../editor/sectionTag';
 import { color } from '../ui/theme';
@@ -31,6 +31,10 @@ export function ReviewView({ base, review, off, play, onToggle, onReveal }: Prop
   const blocks = useMemo(() => reviewBlocks(base, review), [base, review]);
   const indexOf = useMemo(() => new Map(review.changes.map((c, i) => [c.id, i])), [review]);
   const phase = (id: string): Phase => phaseOf(play, indexOf.get(id) ?? 0);
+  useEffect(() => {
+    const n = review.changes.length;
+    AccessibilityInfo.announceForAccessibility(`The helper made ${n} ${n === 1 ? 'change' : 'changes'}. Review them.`);
+  }, [review]);
   const tops = useRef(new Map<string, number>());
 
   // Bring the block that now plays into view.
@@ -42,7 +46,7 @@ export function ReviewView({ base, review, off, play, onToggle, onReveal }: Prop
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveKey]);
 
-  const row = (id: string, children: ReactNode) => {
+  const row = (id: string, what: string, children: ReactNode) => {
     const p = phase(id);
     const kept = !off.has(id);
     return (
@@ -53,7 +57,7 @@ export function ReviewView({ base, review, off, play, onToggle, onReveal }: Prop
         testID="helper-change"
         accessibilityRole="switch"
         accessibilityState={{ checked: kept }}
-        accessibilityLabel={kept ? 'Kept. Tap to skip this change' : 'Skipped. Tap to keep this change'}
+        accessibilityLabel={`${what}. ${kept ? 'Kept. Double tap to skip.' : 'Skipped. Double tap to keep.'}`}
       >
         <View style={styles.changeBody}>{children}</View>
         <View style={[styles.mark, kept ? styles.markOn : styles.markOff]}>
@@ -85,6 +89,7 @@ export function ReviewView({ base, review, off, play, onToggle, onReveal }: Prop
             {b.metas.map((m) =>
               row(
                 m.id,
+                `Change ${META_LABEL[m.field]} from ${metaText(m.field, m.from)} to ${metaText(m.field, m.to)}`,
                 <>
                   <Text style={styles.label}>{META_LABEL[m.field]}</Text>
                   <Text style={[styles.value, styles.oldLine, styles.oldText]}>{metaText(m.field, m.from)}</Text>
@@ -95,6 +100,7 @@ export function ReviewView({ base, review, off, play, onToggle, onReveal }: Prop
             {b.structure
               ? row(
                   b.structure.id,
+                  `Change song order from ${b.structure.from.join(', ') || 'empty'} to ${b.structure.to.join(', ') || 'empty'}`,
                   <>
                     <Text style={styles.label}>Song order</Text>
                     <Text style={[styles.value, styles.oldLine, styles.oldText]}>{b.structure.from.join(' → ') || 'empty'}</Text>
@@ -113,6 +119,7 @@ export function ReviewView({ base, review, off, play, onToggle, onReveal }: Prop
           {tag(b.kind, b.name, <Text style={[styles.newTag, !isNew && styles.goneTag]}>{isNew ? 'New' : 'Removed'}</Text>)}
           {row(
             b.change.id,
+            `${isNew ? 'Add' : 'Remove'} section ${b.name}: ${b.lines.map((l) => l.text).join(' / ') || 'empty'}`,
             <>{b.lines.map((l, i) => <View key={i}>{line(l, isNew ? 'new' : 'old')}</View>)}</>,
           )}
         </>
@@ -123,6 +130,7 @@ export function ReviewView({ base, review, off, play, onToggle, onReveal }: Prop
         {b.rename ? (
           row(
             b.rename.id,
+            `Rename section ${b.name} to ${b.rename.to}`,
             <>
               <Text style={[styles.stag, { backgroundColor: SECTION_TAG[b.kind][0], color: SECTION_TAG[b.kind][1], opacity: 0.6 }]}>{b.name}</Text>
               <Text style={[styles.stag, { backgroundColor: SECTION_TAG[b.kind][0], color: SECTION_TAG[b.kind][1], marginTop: 6 }]}>{b.rename.to}</Text>
@@ -134,8 +142,11 @@ export function ReviewView({ base, review, off, play, onToggle, onReveal }: Prop
         <View style={styles.card}>
           {b.lines.map((it, i) => {
             if (it.kind === 'same') return <View key={i}>{line(it.from, 'same')}</View>;
+            const what =
+              it.kind === 'add' ? `Add line: ${it.to.text}` : it.kind === 'del' ? `Delete line: ${it.from.text}` : `Change line from ${it.from.text} to ${it.to.text}`;
             return row(
               it.changeId,
+              what,
               <>
                 {it.kind !== 'add' ? line(it.from, 'old') : null}
                 {it.kind !== 'del' ? line(it.to, 'new') : null}

@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it } from 'vitest';
-import { anthropicProvider, type AnthropicReply } from '../anthropicProvider';
+import { ANTHROPIC_BASE_URL, anthropicProvider, type AnthropicReply } from '../anthropicProvider';
 import { createMemoryKeyStore } from '../keyStore';
 
 const headers = new Headers();
@@ -57,9 +57,36 @@ describe('anthropicProvider', () => {
     ['500', () => apiError(Anthropic.InternalServerError, 500), 'overloaded'],
     ['529', () => apiError(Anthropic.InternalServerError, 529), 'overloaded'],
     ['connection', () => new Anthropic.APIConnectionError({ message: 'down' }), 'offline'],
-    ['timeout', () => new Anthropic.APIConnectionTimeoutError(), 'offline'],
+    ['timeout', () => new Anthropic.APIConnectionTimeoutError(), 'timeout'],
     ['other', () => new Error('boom'), 'failed'],
   ])('maps %s', async (_n, make, code) => {
     expect(await send((await providerFor(make())).provider)).toEqual({ ok: false, code });
+  });
+});
+
+describe('anthropicProvider with the real SDK client', () => {
+  it('sends the decided request to api.anthropic.com and reads the text back', async () => {
+    const keys = createMemoryKeyStore();
+    await keys.set('anthropic', 'sk-test-key');
+    const seen: { url: string; headers: Headers; body: Record<string, unknown> }[] = [];
+    const fakeFetch = async (url: unknown, init?: RequestInit) => {
+      seen.push({ url: String(url), headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) });
+      return new Response(JSON.stringify({ id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text: 'hello' }], usage: { input_tokens: 1, output_tokens: 1 } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+    const provider = anthropicProvider(keys, (apiKey) => new Anthropic({ apiKey, baseURL: ANTHROPIC_BASE_URL, dangerouslyAllowBrowser: true, maxRetries: 0, fetch: fakeFetch as never }) as never);
+    expect(await provider.send({ system: 'sys', messages: [{ role: 'user', content: 'hi' }] })).toEqual({ ok: true, text: 'hello' });
+    const { url, headers, body } = seen[0]!;
+    const parsed = new URL(url);
+    expect(parsed.origin).toBe('https://api.anthropic.com');
+    expect(parsed.pathname).toBe('/v1/messages');
+    expect(headers.get('anthropic-beta')).toContain('server-side-fallback-2026-07-01');
+    // This SDK version sends the key as a bearer token.
+    expect(headers.get('authorization') ?? headers.get('x-api-key')).toContain('sk-test-key');
+    expect(body).toMatchObject({ model: 'claude-sonnet-5-5', output_config: { effort: 'medium' }, fallbacks: 'default', system: 'sys', messages: [{ role: 'user', content: 'hi' }] });
+    expect(body.max_tokens).toBeGreaterThan(0);
+    for (const k of ['temperature', 'top_p', 'top_k', 'thinking']) expect(body).not.toHaveProperty(k);
   });
 });

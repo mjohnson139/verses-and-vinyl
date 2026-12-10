@@ -18,7 +18,10 @@ export const SYSTEM_PROMPT =
   'Return one JSON object only, no markdown: {"summary":"1 or 2 friendly sentences on what you changed and why","song":{ the same shape }}. Rules for "song": include every section you keep, and keep the "id" of every section and line you keep, even when you edit it. New lines have no "id". A new section has a "ref" such as "n1" instead of an "id", and "arrangement" uses that ref. "arrangement" lists section ids or refs in play order and may repeat one. "key" is "" or a key like "G major", "E minor", "F# minor", "Bb major". "bpm" is a number or "". If nothing should change, return the song exactly as given and say why in "summary".';
 
 export function buildChatRequest(song: Song, turns: ChatTurn[], ask: string): { system: string; messages: ChatMessage[] } {
-  const earlier: ChatMessage[] = turns.slice(-MAX_TURNS).map((t) => ({ role: t.role, content: t.text }));
+  // The API wants the first message to be the user's: windowing can cut an exchange in half.
+  const windowed = turns.slice(-MAX_TURNS);
+  const start = windowed.findIndex((t) => t.role === 'user');
+  const earlier: ChatMessage[] = (start < 0 ? [] : windowed.slice(start)).map((t) => ({ role: t.role, content: t.text }));
   const latest: ChatMessage = {
     role: 'user',
     content: `Their request: "${ask}"\n\nThe song as JSON:\n${JSON.stringify(songHelper.songForModel(song))}`,

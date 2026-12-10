@@ -19,6 +19,12 @@ describe('chat storage', () => {
     expect([...files.keys()]).toEqual([`${ROOT}/${CHATS_DIR}/s1.json`]);
   });
 
+  it('drops leading assistant turns when reading', () => {
+    const { fs } = createFakeFs();
+    writeChat(fs, ROOT, 's1', [{ role: 'assistant', text: 'orphan' }, ...turns]);
+    expect(readChat(fs, ROOT, 's1')).toEqual(turns);
+  });
+
   it('reads a missing or damaged file as an empty chat', () => {
     const { fs } = createFakeFs();
     expect(readChat(fs, ROOT, 's1')).toEqual([]);

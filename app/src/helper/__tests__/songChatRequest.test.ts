@@ -30,4 +30,14 @@ describe('buildChatRequest', () => {
     expect(messages.slice(0, -1).map((m) => m.content)).toEqual(['t4', 't5', 't6', 't7', 't8', 't9']);
     expect(messages[0]!.content).not.toContain('sections');
   });
+
+  it('never starts with an assistant turn, even when the window cuts an exchange in half', () => {
+    const roles = ['user', 'assistant', 'assistant', 'user', 'assistant', 'user', 'assistant'] as const;
+    const turns: ChatTurn[] = roles.map((role, i) => ({ role, text: `t${i}` }));
+    // The last 6 turns start at t1 (assistant): the two leading assistant turns go.
+    const earlier = buildChatRequest(song, turns, 'go').messages.slice(0, -1);
+    expect(earlier.map((m) => m.content)).toEqual(['t3', 't4', 't5', 't6']);
+    expect(earlier[0]!.role).toBe('user');
+    expect(buildChatRequest(song, [{ role: 'assistant', text: 'only' }], 'go').messages).toHaveLength(1);
+  });
 });

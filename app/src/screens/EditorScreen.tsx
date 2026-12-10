@@ -474,6 +474,10 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
   // Apply is one undo step: the kept changes go in with one commit and no key.
   const applyHelperReview = () => {
     if (!helperReview) return;
+    if (helperPlay.kept.length === 0) {
+      setHelperReview(null);
+      return flash({ text: 'No changes kept.' });
+    }
     const result = applyReview(helperReview.base, latest.current, helperReview.review, helperPlay.kept);
     setHelperReview(null);
     if (!result.ok) return flash({ text: result.message });
@@ -494,7 +498,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
     <LayoutAnimationConfig skipExiting>
       <View style={styles.page} testID="editor">
         {/* Behind the Arrange sheet, the song is out of reach for VoiceOver and TalkBack too. */}
-        <View style={styles.hdr} pointerEvents={helperReview ? 'none' : 'auto'} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
+        <View style={styles.hdr} pointerEvents={helperReview ? 'none' : 'auto'} accessibilityElementsHidden={covered || !!helperReview} importantForAccessibility={covered || helperReview ? 'no-hide-descendants' : 'auto'}>
           <View style={[styles.column, columnStyle, styles.padded, styles.row]}>
             {/* The arrow and "My Songs" are one button. */}
             {hideBack ? null : (
@@ -530,6 +534,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
                 accessibilityLabel="Song title"
                 autoComplete="off"
                 autoFocus={isNew}
+                editable={!helperReview}
                 returnKeyType="next"
                 submitBehavior="submit"
                 onSubmitEditing={focusFirstLine}

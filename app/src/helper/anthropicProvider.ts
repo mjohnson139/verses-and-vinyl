@@ -1,7 +1,10 @@
+// The official SDK gives us typed errors and the server-side fallback beta, so we do not hand-roll fetch calls.
 import Anthropic from '@anthropic-ai/sdk';
 import type { ChatProvider, ProviderResult } from './chatProvider';
 import type { KeyStore } from './keyStore';
 
+/** Fixed, so no env var or profile can send the key and the song anywhere else. */
+export const ANTHROPIC_BASE_URL = 'https://api.anthropic.com';
 export const CHAT_MODEL = 'claude-sonnet-5-5';
 
 /** The slice of the SDK client this provider uses, so tests can replace it. */
@@ -17,7 +20,7 @@ export type ClientFactory = (apiKey: string) => AnthropicLike;
 
 // The app calls Anthropic directly with the songwriter's own key (docs/decisions.md, 2026-12-10).
 const defaultFactory: ClientFactory = (apiKey) =>
-  new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 120_000 }) as unknown as AnthropicLike;
+  new Anthropic({ apiKey, baseURL: ANTHROPIC_BASE_URL, dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 90_000 }) as unknown as AnthropicLike;
 
 /** Most specific class first. Uses the SDK's typed errors. */
 export function mapAnthropicError(e: unknown): ProviderResult & { ok: false } {
@@ -29,6 +32,7 @@ export function mapAnthropicError(e: unknown): ProviderResult & { ok: false } {
   if (e instanceof Anthropic.APIError && e.status === 413) return fail('too_long');
   if (e instanceof Anthropic.InternalServerError || (e instanceof Anthropic.APIError && e.status === 529)) return fail('overloaded');
   if (e instanceof Anthropic.APIUserAbortError) return fail('failed');
+  if (e instanceof Anthropic.APIConnectionTimeoutError) return fail('timeout');
   if (e instanceof Anthropic.APIConnectionError) return fail('offline');
   return fail('failed');
 }

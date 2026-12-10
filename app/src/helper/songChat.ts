@@ -12,6 +12,7 @@ export const ERROR_COPY: Record<ProviderErrorCode, string> = {
   offline: 'No connection. Try again when you are online.',
   bad_key: 'Anthropic did not accept your key. Check it in Settings.',
   overloaded: 'Claude is busy right now. Try again in a minute.',
+  timeout: 'The helper took too long. Try again, or ask for something smaller.',
   refused: GENERIC,
   failed: GENERIC,
 };

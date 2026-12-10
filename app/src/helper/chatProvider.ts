@@ -13,7 +13,7 @@ export interface ChatRequest {
   signal?: AbortSignal;
 }
 
-export type ProviderErrorCode = 'rate_limited' | 'too_long' | 'bad_key' | 'offline' | 'overloaded' | 'refused' | 'failed';
+export type ProviderErrorCode = 'rate_limited' | 'too_long' | 'bad_key' | 'offline' | 'overloaded' | 'refused' | 'timeout' | 'failed';
 
 export type ProviderResult = { ok: true; text: string } | { ok: false; code: ProviderErrorCode };
 
