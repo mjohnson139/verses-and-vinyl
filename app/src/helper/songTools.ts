@@ -18,7 +18,8 @@ export type HelperTab = (typeof HELPER_TABS)[number]['key'];
 
 /** Rhymes is a small look-up, so it uses the fast model (prototype: modelTier 'quick'). */
 export const TOOL_TIER: Record<ToolName, ModelTier> = { feedback: 'default', rhymes: 'fast', lines: 'default', chords: 'default' };
-export const TOOL_MAX_TOKENS = 4000;
+/** Thinking tokens count toward the limit, so these are roomy: the chat's 16000 for Sonnet, 8000 for Haiku. */
+export const TOOL_MAX_TOKENS: Record<ModelTier, number> = { default: 16000, fast: 8000 };
 
 export const PRE =
   'You are a friendly songwriting helper inside a songwriting app used by young songwriters, often teens. The songwriter owns every word: never write new lyric lines, never rewrite a line, never suggest replacement lyrics. Be warm, specific, plain-spoken and age-appropriate. Reply with one JSON object only: no markdown, no text before or after it.\n\n';
@@ -139,7 +140,7 @@ export function toolBlocker(tool: ToolName, song: Song, input: ToolInput): strin
 
 /** Prototype `buildPrompt`. The caller checks `toolBlocker` first. */
 export function buildToolRequest(tool: ToolName, song: Song, input: ToolInput): ToolRequest {
-  const base = { system: PRE, tier: TOOL_TIER[tool], maxTokens: TOOL_MAX_TOKENS };
+  const base = { system: PRE, tier: TOOL_TIER[tool], maxTokens: TOOL_MAX_TOKENS[TOOL_TIER[tool]] };
   const user = (content: string, context: ToolContext) => ({ ...base, messages: [{ role: 'user' as const, content }], context });
   if (tool === 'feedback') {
     return user(
@@ -152,7 +153,7 @@ export function buildToolRequest(tool: ToolName, song: Song, input: ToolInput): 
     const word = (input.word ?? '').trim().toLowerCase();
     return user(
       'Act as a rhyming dictionary for the word "' +
-        word.slice(0, 40) +
+        cut(word, 40) +
         '". JSON: {"perfect":["up to 12 true rhymes"],"near":["up to 10 slant or near rhymes"],"related":["up to 8 words with the same feeling or imagery"]}. Single words or two-word phrases a songwriter would actually sing. Nothing offensive.',
       { word },
     );
@@ -179,10 +180,13 @@ export function buildToolRequest(tool: ToolName, song: Song, input: ToolInput): 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/** Cut to `len` characters without splitting an emoji. */
+const cut = (s: string, len: number) => Array.from(s).slice(0, len).join('');
+
 /** Prototype `arr`: a list of trimmed, non-empty strings, at most `n` of them, each cut to `len`. */
 const strings = (x: unknown, n: number, len: number): string[] =>
-  Array.isArray(x) ? x.map((s) => String(s == null ? '' : s).trim()).filter(Boolean).slice(0, n).map((s) => s.slice(0, len)) : [];
-const text = (x: unknown, len: number) => String(x || '').slice(0, len);
+  Array.isArray(x) ? x.map((s) => String(s == null ? '' : s).trim()).filter(Boolean).slice(0, n).map((s) => cut(s, len)) : [];
+const text = (x: unknown, len: number) => cut(String(x || ''), len);
 
 /** The prototype's chord check. The domain has no chord parser, so the app keeps this one pattern. */
 const CHORD_NAME = /^[A-G][#b]?[A-Za-z0-9#b/+()]{0,8}$/;

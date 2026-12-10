@@ -1584,6 +1584,7 @@ test.describe('helper tools', () => {
     await page.getByTestId('helper-run-rhymes').click();
     await expect(page.getByTestId('helper-result-rhymes')).toContainText('dome');
     expect(await requests(page)).toHaveLength(1);
+    await expect(page.getByTestId('lyric-line').first()).toHaveValue(LINE);
   });
 
   test('Line check shows the syllables and a note', async ({ page }) => {
@@ -1594,6 +1595,7 @@ test.describe('helper tools', () => {
     await expect(page.getByTestId('helper-line-row')).toContainText(LINE);
     await expect(page.getByTestId('helper-line-row')).toContainText('8');
     await expect(page.getByTestId('helper-line-row')).toContainText('Longer than the line before it.');
+    await expect(page.getByTestId('lyric-line').first()).toHaveValue(LINE);
   });
 
   test('Chord ideas show in the chord picker as Helper ideas, and a tap places one', async ({ page }) => {
@@ -1623,6 +1625,10 @@ test.describe('helper tools', () => {
     await page.getByTestId('helper-idea').filter({ hasText: /^Em$/ }).click();
     await expect(page.getByTestId('chord-picker')).toHaveCount(0);
     await expect(page.getByTestId('chord-pill')).toHaveText('Em');
+    await page.getByTestId('undo').click();
+    await expect(page.getByTestId('chord-pill')).toHaveCount(0);
+    await page.getByTestId('mode-lyrics').click();
+    await expect(page.getByTestId('lyric-line').first()).toHaveValue(LINE);
   });
 
   test('a bad tool reply shows the error copy', async ({ page }) => {

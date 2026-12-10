@@ -103,7 +103,13 @@ describe('runTool', () => {
     const b = await runTool('rhymes', song, { word: 'home' }, { provider, cache });
     expect(a).toEqual(b);
     expect(provider.requests).toHaveLength(1);
-    expect(provider.requests[0]).toMatchObject({ tier: 'fast', maxTokens: 4000 });
+    expect(provider.requests[0]).toMatchObject({ tier: 'fast', maxTokens: 8000 });
+  });
+  it('asks Sonnet tools for 16000 tokens and cuts long text without splitting an emoji', async () => {
+    const provider = fakeProvider([JSON.stringify({ strengths: ['😀'.repeat(300)], questions: [], tip: '' })]);
+    const out = await runTool('feedback', song, {}, { provider });
+    expect(provider.requests[0]).toMatchObject({ tier: 'default', maxTokens: 16000 });
+    expect(out.ok && out.result.strengths[0]).toBe('😀'.repeat(240));
   });
   it('turns provider errors and bad output into the helper copy, and does not cache them', async () => {
     const cache = createRhymeCache();

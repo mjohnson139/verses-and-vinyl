@@ -120,6 +120,8 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
   // The line the songwriter last touched, and the chords the helper made for a line (#64).
   const [lastLineId, setLastLineId] = useState<string | null>(null);
   const [chordIdeas, setChordIdeas] = useState<ChordIdeasForLine | null>(null);
+  // Switching the helper off drops its ideas (React's adjust-state-while-rendering pattern).
+  if (!helperOn && chordIdeas) setChordIdeas(null);
   // An open helper review (#63): the song is read-only until it is applied or discarded.
   const [helperReview, setHelperReview] = useState<HelperReviewStart | null>(null);
   const columnStyle = { maxWidth: column };
@@ -725,7 +727,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
           open={picker && pickerLine ? { key: `${picker.sectionId}:${picker.lineId}:${picker.offset}:${picker.replace ?? ''}`, swapping: picker.replace !== undefined, context: letterContext(pickerLine.text, picker.offset) } : null}
           anchor={pickerAnchor?.box ?? null}
           used={usedChords(song)}
-          ideas={helperOn && picker && chordIdeas?.lineId === picker.lineId ? chordIdeas.symbols : undefined}
+          ideas={helperOn && picker && chordIdeas?.lineId === picker.lineId && chordIdeas.text === pickerLine?.text ? chordIdeas.symbols : undefined}
           songKey={song.key}
           onPlace={place}
           onClose={closePicker}

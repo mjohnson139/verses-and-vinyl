@@ -10,14 +10,16 @@ export const FAST_MODEL = 'claude-haiku-5-5';
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 
 /** Haiku has no server-side fallback, so the fast tier sends neither the beta nor `fallbacks`. */
-export function requestBody(tier: ModelTier | undefined, maxTokens: number | undefined): Record<string, unknown> {
-  if (tier === 'fast') return { model: FAST_MODEL, max_tokens: maxTokens ?? 4000, output_config: { effort: 'low' } };
+type BodyParams = Pick<Anthropic.Beta.Messages.MessageCreateParamsNonStreaming, 'model' | 'max_tokens' | 'output_config' | 'betas' | 'fallbacks'>;
+
+export function requestBody(tier: ModelTier | undefined, maxTokens: number | undefined): BodyParams {
+  if (tier === 'fast') return { model: FAST_MODEL, max_tokens: maxTokens ?? 8000, output_config: { effort: 'low' } };
   return { model: CHAT_MODEL, max_tokens: maxTokens ?? 16000, output_config: { effort: 'medium' }, betas: [FALLBACK_BETA], fallbacks: 'default' };
 }
 
 /** The slice of the SDK client this provider uses, so tests can replace it. */
 export interface AnthropicLike {
-  beta: { messages: { create(body: Record<string, unknown>, options?: { signal?: AbortSignal }): Promise<AnthropicReply> } };
+  beta: { messages: { create(body: Anthropic.Beta.Messages.MessageCreateParamsNonStreaming, options?: { signal?: AbortSignal }): Promise<AnthropicReply> } };
 }
 export interface AnthropicReply {
   stop_reason?: string | null;

@@ -7,6 +7,8 @@ import type { ToolName, ToolResults } from './songTools';
 /** The chords the helper made for one line, for the chord picker's "Helper ideas" row. */
 export interface ChordIdeasForLine {
   lineId: string;
+  /** The line's text when the ideas were made; the ideas show only while the line still reads the same. */
+  text: string;
   symbols: string[];
 }
 
@@ -57,7 +59,7 @@ export function useHelperTools(opts: { open: boolean; getSong: () => Song; lastL
     setResults((r) => ({ ...r, [tool]: outcome.result }));
     if (tool === 'chords') {
       const r = outcome.result as ToolResults['chords'];
-      onChordIdeas({ lineId: r.lineId, symbols: chordIdeaSymbols(r) });
+      onChordIdeas({ lineId: r.lineId, text: choices.find((c) => c.lineId === r.lineId)?.text ?? '', symbols: chordIdeaSymbols(r) });
     }
   };
   const cancel = () => abort.current?.abort();

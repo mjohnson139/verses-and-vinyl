@@ -17,14 +17,14 @@ const List = ({ title, items, testID }: { title: string; items: string[]; testID
   </View>
 );
 
-function Rhymes({ r, onWord }: { r: ToolResults['rhymes']; onWord: (w: string) => void }) {
+function Rhymes({ r, busy, onWord }: { r: ToolResults['rhymes']; busy: boolean; onWord: (w: string) => void }) {
   const group = (title: string, list: string[]) =>
     list.length ? (
       <View key={title}>
         <Text style={styles.label}>{title}</Text>
         <View style={styles.chips}>
           {list.map((w) => (
-            <Pressable key={w} style={styles.chip} onPress={() => onWord(w)} accessibilityRole="button" accessibilityLabel={`Rhymes with ${w}`} testID="helper-rhyme-word">
+            <Pressable key={w} style={[styles.chip, busy && styles.off]} disabled={busy} onPress={() => onWord(w)} accessibilityRole="button" accessibilityLabel={`Rhymes with ${w}`} testID="helper-rhyme-word">
               <Text style={styles.chipText}>{w}</Text>
             </Pressable>
           ))}
@@ -58,7 +58,7 @@ function Result({ tool, tools }: { tool: ToolName; tools: Tools }) {
       </View>
     );
   }
-  if (tool === 'rhymes') return <Rhymes r={res as ToolResults['rhymes']} onWord={(w) => { tools.setWord(w); void tools.run('rhymes', w); }} />;
+  if (tool === 'rhymes') return <Rhymes r={res as ToolResults['rhymes']} busy={!!tools.busy} onWord={(w) => { tools.setWord(w); void tools.run('rhymes', w); }} />;
   if (tool === 'lines') {
     const r = res as ToolResults['lines'];
     return (
@@ -107,7 +107,9 @@ function Result({ tool, tools }: { tool: ToolName; tools: Tools }) {
 export function HelperToolPanel({ tool, tools }: { tool: ToolName; tools: Tools }) {
   const busy = tools.busy === tool;
   const intro = { feedback: TOOL_COPY.feedbackIntro, rhymes: TOOL_COPY.rhymesIntro, lines: TOOL_COPY.linesIntro, chords: TOOL_COPY.chordsIntro }[tool];
-  const label = busy ? TOOL_COPY.thinking : tools.results[tool] ? TOOL_COPY.again : TOOL_COPY.runLabel[tool];
+  const chords = tools.results.chords;
+  const hasResult = tool === 'chords' ? !!chords && chords.lineId === tools.chosen?.lineId : !!tools.results[tool];
+  const label = busy ? TOOL_COPY.thinking : hasResult ? TOOL_COPY.again : TOOL_COPY.runLabel[tool];
   return (
     <View style={styles.panel} testID={`helper-tool-${tool}`}>
       <Text style={styles.hint}>{intro}</Text>

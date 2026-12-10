@@ -34,7 +34,7 @@ Decided in #63, as part of the song helper decision above.
 ### 2026-12-10: Song helper tools
 Decided in #64, as part of the song helper decision above.
 - **Four tools.** Feedback, Rhymes, Line check and Chord ideas. They sit in tabs next to Ask. The Sound tab stays parked.
-- **Models.** Rhymes uses `claude-haiku-5-5` with effort `low`. It sends no fallback, because Haiku has none. Feedback, Line check and Chord ideas use `claude-sonnet-5-5`, as the chat does. Each tool asks for at most 4000 tokens.
+- **Models.** Rhymes uses `claude-haiku-5-5` with effort `low`. It sends no fallback, because Haiku has none. Feedback, Line check and Chord ideas use `claude-sonnet-5-5`, as the chat does. Thinking tokens count toward the limit, so each tool asks for at most 16000 tokens on Sonnet and 8000 on Haiku.
 - **Results are checked and capped.** The app takes the first JSON object in the answer. It cuts lists, words and notes to the prototype limits. It drops chord names that do not look like chords. An answer with no JSON shows the error copy.
 - **Rhymes are cached in memory only.** The cache has one answer for each word. It ignores case. It is lost when the app closes.
 - **Tools never write lyric lines.** They only show results. The songwriter places a chord from Helper ideas in the chord picker.
