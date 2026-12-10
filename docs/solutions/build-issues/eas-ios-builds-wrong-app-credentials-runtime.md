@@ -2,6 +2,7 @@
 title: "EAS iOS builds: the wrong app, the share extension's credentials, and a runtime version that doesn't match"
 module: app
 date: 2026-12-03
+last_updated: 2026-12-10
 problem_type: build_error
 component: tooling
 severity: high
@@ -11,7 +12,7 @@ symptoms:
   - "EAS prebuild on the builder stops with \"app/ios is for org.name.VVPreview, but this build is app.versesandvinyl.preview\""
   - "eas build --platform ios --non-interactive fails on the share extension's provisioning profile"
   - "A build made on the owner's Mac has a runtime version that matches no other build of that profile, so updates never reach it"
-root_cause: a leftover native folder decides the bundle id EAS signs for; the extension's credentials only come from an interactive build; and a fingerprint taken from a machine's own files differs from a clean checkout's
+root_cause: a leftover native folder decides the bundle id EAS signs for; the extension's credentials only come from an interactive build; and a fingerprint taken from a checkout that is not clean differs from a clean checkout's
 resolution_type: guard
 ---
 
@@ -73,6 +74,8 @@ The owner's `main` iOS build (27d0e94b, commit 547148e, `app.versesandvinyl`) ha
 
 The `fingerprint` policy hashes the files on the machine that runs `eas build`: `node_modules` package versions, the app config, `package.json` scripts, any native folder. Something on the Mac differed from a clean checkout. The exact source wasn't pinned down. Likely candidates are a different `npm install` result, a leftover folder in `app/`, or uncommitted changes.
 
+**Update, 2026-12-10:** the Mac itself is not the cause. For PR #74, the owner made a local `preview` build on the Mac from a clean checkout (`git status` clean, `npm ci` at the root, no `app/ios`). Its runtime version, `a8c3c089…`, was the same as `runtimeversion:resolve` in a cloud session, and the build loaded an update published from the cloud session ([solution](test-a-native-change-without-cloud-ios-builds.md)). So the difference in 27d0e94b most likely came from the checkout, not from the machine.
+
 ### Fix
 
 Rebuild from a clean checkout. Once the credentials existed (point 3), a cloud session did it: `EXPO_TOKEN=proxy-injected eas build --profile main --platform ios --non-interactive --no-wait` from `main`. The result, afc74afe, had runtime `006ad0a7…`, matching main.
@@ -82,6 +85,6 @@ To find the difference on the Mac, run `APP_VARIANT=<variant> npx expo-updates r
 ## Watch for
 
 - After any build, check `appIdentifier` and `runtime.version` in `eas build:view <id> --json` against the profile and `runtimeversion:resolve` before telling the owner to install it.
-- Prefer cloud-session builds. A Mac build is for the one interactive credentials step, and even then a cloud rebuild of the same commit may be needed for updates to arrive.
+- Prefer cloud-session builds. Use a Mac build for the one interactive credentials step, or when the EAS plan has no cloud builds left ([solution](test-a-native-change-without-cloud-ios-builds.md)). A Mac build from a clean checkout gets the same runtime version as the cloud. Check it with `runtimeversion:resolve` before you rely on updates.
 - On the Mac: `rm -rf app/ios app/android`, `git status` clean, on `main`, `npm ci` at the root, then build.
 - Any new check in `app.config.ts` runs everywhere the config loads: the CLI, EAS's builder, prebuild, Metro and the tests.

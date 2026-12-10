@@ -74,4 +74,4 @@ PR #74, 2026-12-09 to 2026-12-10:
 - The owner made local build `aef3c356` from the PR head. It had runtime `a8c3c089…`. `eas build:list --build-profile preview` still returned the older cloud build `24580ea9` (runtime `e93143d4…`).
 - The local build log showed the runtime version as `file:fingerprint`, not the hash. This did not matter: the installed app loaded the update.
 - The fix for the iOS print margins (commit `cd1b95a`) was published with `npm run update:preview -- --platform ios` as update group `9f14f4dd-2966-48fb-a8be-b231196c00c3`. On the iPhone, the footer showed `cd1b95a`, and the print preview had the margins.
-- Point 4 of the [EAS iOS builds](eas-ios-builds-wrong-app-credentials-runtime.md) learning says a Mac build once had another runtime version. This time, a Mac build from a clean checkout (`npm ci`, no `app/ios`) had the same runtime version as `runtimeversion:resolve` in the cloud session.
+- A Mac build from a clean checkout (`npm ci`, no `app/ios`) had the same runtime version as `runtimeversion:resolve` in the cloud session. Point 4 of the [EAS iOS builds](eas-ios-builds-wrong-app-credentials-runtime.md) learning now says this.
