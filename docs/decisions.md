@@ -23,6 +23,14 @@ Decided in #61, as part of the song helper decision above.
 - **The "Test" button costs nothing.** It asks Anthropic for a list of one model (`GET /v1/models?limit=1`). It runs no model. The app calls Anthropic only when the helper is on and the songwriter presses Test.
 - **One gate.** `useHelperEnabled()` is true only when the switch is on and a key is saved. Every AI entry point uses it and shows nothing otherwise. Turning the switch off keeps the key and hides every entry point.
 
+### 2026-12-10: Song chat
+Decided in #63, as part of the song helper decision above.
+- **The model.** The chat uses `claude-sonnet-5-5` with effort `medium`. The request asks for the server-side fallback, so a busy model does not stop the chat.
+- **The chat sends the last 6 turns.** That is 3 requests and 3 answers. Older turns stay on the device and are not sent.
+- **The chat stays on the device.** It is saved in `helper-chats/<song id>.json` in the store folder. It is not in a backup, an export or a song file. The app removes the chat when the songwriter deletes the song.
+- **The SDK.** The app uses the official Anthropic SDK (`@anthropic-ai/sdk`) in `app/` only. The domain package does not use it.
+- **Apply is one undo step.** The songwriter keeps or skips each change. Apply puts all kept changes in with one Undo step.
+
 ### 2026-12-10: Google Docs export uses the monospace layout
 Owner, 2026-12-10, after opening both samples in Google Docs: "Monospaced all the way."
 - **Layout: a chord row over each lyric row, in a monospace font, wrapped at 68 columns** (`docsMonospaceHtml` in `domain/src/docsHtml.ts`). The two-row table layout is not used.

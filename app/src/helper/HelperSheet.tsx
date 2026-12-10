@@ -1,24 +1,134 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { Song, songHelper } from '@verses-and-vinyl/domain';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Sheet } from '../ui/Sheet';
+import { deviceFs, storeRoot } from '../store/deviceFs';
+import { Sheet, SheetScrollView } from '../ui/Sheet';
 import { color } from '../ui/theme';
+import { readChat, writeChat } from './chatStorage';
+import { getChatProvider } from './chatProviderFor';
+import { initialChat, sendChat } from './songChat';
+import type { ChatState } from './songChat';
 
-/** The helper's sheet. The song chat (#63) replaces its content. */
-export function HelperSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export interface HelperReviewStart {
+  /** The song the review was made from. */
+  base: Song;
+  review: songHelper.Review;
+  summary: string;
+}
+
+export const HELPER_COPY = {
+  title: 'Helper',
+  placeholder: 'What should the helper do? For example: give me a bridge',
+  emptyHint: 'Start from a one-line idea.',
+  send: 'Send',
+  cancel: 'Cancel',
+  working: 'The helper is working…',
+} as const;
+
+const isEmptySong = (song: Song) => !song.title.trim() && Object.values(song.sections).every((s) => s.lines.every((l) => !l.text.trim()));
+
+/**
+ * The song chat (#63). The songwriter types a request; the helper answers with a summary and, when it changed
+ * anything, a review that opens on the song. The chat keeps its last turns on the device (`chatStorage`).
+ */
+export function HelperSheet({ open, songId, getSong, onClose, onReview }: { open: boolean; songId: string; getSong: () => Song; onClose: () => void; onReview: (start: HelperReviewStart) => void }) {
   const insets = useSafeAreaInsets();
+  const [chat, setChat] = useState<ChatState>(() => initialChat());
+  const [ask, setAsk] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const abort = useRef<AbortController | null>(null);
+
+  // Each opening reads the saved chat for this song, unless a request is still out.
+  useEffect(() => {
+    if (open && !abort.current) setChat(initialChat(readChat(deviceFs, storeRoot, songId)));
+  }, [open, songId]);
+  useEffect(() => () => abort.current?.abort(), []);
+
+  const send = async () => {
+    if (sending || !ask.trim()) return;
+    const controller = new AbortController();
+    abort.current = controller;
+    const base = getSong();
+    setSending(true);
+    setError(null);
+    const next = await sendChat(chat, ask, { provider: getChatProvider(), getSong, signal: controller.signal });
+    abort.current = null;
+    setSending(false);
+    // Cancelled: the answer is dropped.
+    if (controller.signal.aborted) return;
+    if (next.status.kind === 'error') return setError(next.status.message);
+    setAsk('');
+    setChat(next);
+    writeChat(deviceFs, storeRoot, songId, next.turns);
+    if (next.status.kind === 'review' && next.status.review) onReview({ base, review: next.status.review, summary: next.status.summary });
+  };
+  const cancel = () => abort.current?.abort();
+  const cancelAndClose = () => {
+    cancel();
+    onClose();
+  };
+
   return (
-    <Sheet inline visible={open} onClose={onClose} maxHeight={0.6} closeLabel="Close helper" style={styles.sheet}>
-      <View testID="helper-sheet" style={[styles.inner, { paddingBottom: 24 + insets.bottom }]}>
+    <Sheet inline avoidKeyboard visible={open} onClose={cancelAndClose} maxHeight={0.75} closeLabel="Close helper" style={styles.sheet}>
+      <View testID="helper-sheet" style={[styles.inner, { paddingBottom: 16 + insets.bottom }]}>
         <View style={styles.grab} />
         <View style={styles.head}>
           <Text style={styles.title} accessibilityRole="header">
-            Helper
+            {HELPER_COPY.title}
           </Text>
-          <Pressable style={({ pressed }) => [styles.close, pressed && styles.closePressed]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" testID="helper-close" hitSlop={8}>
+          <Pressable style={({ pressed }) => [styles.close, pressed && styles.closePressed]} onPress={cancelAndClose} accessibilityRole="button" accessibilityLabel="Close" testID="helper-close" hitSlop={8}>
             <Text style={styles.closeText}>✕</Text>
           </Pressable>
         </View>
-        <Text style={styles.text}>The song chat comes next.</Text>
+
+        <SheetScrollView contentContainerStyle={styles.turns} keyboardShouldPersistTaps="handled" testID="helper-turns">
+          {chat.turns.length === 0 && isEmptySong(getSong()) ? <Text style={styles.hint}>{HELPER_COPY.emptyHint}</Text> : null}
+          {chat.turns.map((t, i) => (
+            <View key={i} style={[styles.bubble, t.role === 'user' ? styles.mine : styles.theirs]} testID={t.role === 'user' ? 'helper-request' : 'helper-summary'}>
+              <Text style={[styles.bubbleText, t.role === 'user' && styles.mineText]}>{t.text}</Text>
+            </View>
+          ))}
+          {sending ? (
+            <View style={styles.working} testID="helper-working">
+              <ActivityIndicator size="small" color={color.muted} />
+              <Text style={styles.workingText}>{HELPER_COPY.working}</Text>
+            </View>
+          ) : null}
+          {error ? (
+            <Text style={styles.error} testID="helper-error" accessibilityRole="alert">
+              {error}
+            </Text>
+          ) : null}
+        </SheetScrollView>
+
+        <View style={styles.askRow}>
+          <View style={styles.field}>
+            <TextInput
+              testID="helper-ask"
+              style={styles.input}
+              value={ask}
+              onChangeText={setAsk}
+              onSubmitEditing={() => void send()}
+              placeholder={HELPER_COPY.placeholder}
+              placeholderTextColor={color.faint}
+              accessibilityLabel="Ask the helper"
+              autoComplete="off"
+              returnKeyType="send"
+              editable={!sending}
+            />
+          </View>
+          {sending ? (
+            <Pressable style={({ pressed }) => [styles.ghost, pressed && styles.closePressed]} onPress={cancel} accessibilityRole="button" testID="helper-cancel">
+              <Text style={styles.ghostText}>{HELPER_COPY.cancel}</Text>
+            </Pressable>
+          ) : (
+            <Pressable style={({ pressed }) => [styles.send, pressed && styles.sendPressed]} onPress={() => void send()} accessibilityRole="button" testID="helper-send">
+              <Text style={styles.sendText}>{HELPER_COPY.send}</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
     </Sheet>
   );
@@ -33,5 +143,22 @@ const styles = StyleSheet.create({
   close: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   closePressed: { backgroundColor: color.pressed },
   closeText: { fontSize: 18, fontWeight: '700', color: color.ink },
-  text: { marginTop: 8, fontSize: 16, lineHeight: 22, color: color.muted },
+  turns: { gap: 8, paddingVertical: 8 },
+  hint: { fontSize: 16, lineHeight: 22, color: color.muted, paddingVertical: 8 },
+  bubble: { maxWidth: '85%', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 18 },
+  mine: { alignSelf: 'flex-end', backgroundColor: color.pink },
+  theirs: { alignSelf: 'flex-start', backgroundColor: color.card, borderWidth: 2, borderColor: color.border },
+  bubbleText: { fontSize: 15, lineHeight: 21, color: color.ink },
+  mineText: { color: color.onAccent },
+  working: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
+  workingText: { fontSize: 14, color: color.muted },
+  error: { fontSize: 14, lineHeight: 20, color: color.danger, fontWeight: '700' },
+  askRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  field: { flex: 1, minHeight: 48, borderRadius: 14, borderWidth: 2, borderColor: color.border, backgroundColor: color.card, justifyContent: 'center', paddingHorizontal: 12 },
+  input: { fontSize: 16, color: color.ink, paddingVertical: 8 },
+  send: { minHeight: 48, paddingHorizontal: 18, borderRadius: 14, backgroundColor: color.pink, alignItems: 'center', justifyContent: 'center' },
+  sendPressed: { opacity: 0.8 },
+  sendText: { fontSize: 15, fontWeight: '800', color: color.onAccent },
+  ghost: { minHeight: 48, paddingHorizontal: 16, borderRadius: 14, borderWidth: 2, borderColor: color.border, alignItems: 'center', justifyContent: 'center' },
+  ghostText: { fontSize: 15, fontWeight: '800', color: color.ink },
 });
