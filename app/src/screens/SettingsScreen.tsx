@@ -77,6 +77,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
               trackColor={{ false: color.switchOff, true: color.pink }}
               ios_backgroundColor={color.switchOff}
               thumbColor="#FFFFFF"
+              // React Native Web ignores thumbColor and trackColor.true when on; it needs its own props.
+              {...(Platform.OS === 'web' ? { activeThumbColor: '#FFFFFF', activeTrackColor: color.pink } : {})}
               accessibilityLabel="Song helper"
             />
           </View>
