@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Verses &amp; Vinyl: today vs native interactions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Roboto,system-ui,sans-serif}
+button{font-family:inherit;cursor:pointer}
+a{color:#D6246A}a:hover{color:#9A0E46}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pop{from{opacity:0;transform:scale(.25)}to{opacity:1;transform:scale(1)}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes slideA{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
+@keyframes slideB{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
+@keyframes halfA{from{transform:rotate(-180deg)}to{transform:none}}
+@keyframes halfB{from{transform:rotate(-180deg)}to{transform:none}}
+@keyframes dropA{0%{opacity:0;transform:translateY(-60px) scale(.9)}60%{opacity:1;transform:translateY(8px) scale(1.04)}80%{transform:translateY(-4px)}100%{transform:none}}
+@keyframes dropB{0%{opacity:0;transform:translateY(-60px) scale(.9)}60%{opacity:1;transform:translateY(8px) scale(1.04)}80%{transform:translateY(-4px)}100%{transform:none}}
+@keyframes burst{0%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.4)}}
+@keyframes lift{from{transform:scale(1)}to{transform:scale(1.04)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="width:390px;height:844px;position:relative;overflow:hidden;background:#FFF6F9;color:#2A1438">
+
+<div style="position:absolute;top:0;left:0;right:0;height:132px;background:#2A1438;color:#FFFFFF;padding:14px 14px 0;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;z-index:50">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+<div style="font-size:13px;font-weight:700;letter-spacing:.4px;color:#E7D2F0">DEMO · {{demoNum}} of 6</div>
+<div style="display:flex;background:rgba(255,255,255,.12);border-radius:999px;padding:3px">
+<button onClick="{{setToday}}" style="border:0;border-radius:999px;height:32px;padding:0 16px;font-size:14px;font-weight:700;background:{{todayBg}};color:{{todayInk}}">Today</button>
+<button onClick="{{setNative}}" style="border:0;border-radius:999px;height:32px;padding:0 16px;font-size:14px;font-weight:700;background:{{nativeBg}};color:{{nativeInk}}">Native</button>
+</div>
+</div>
+<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px">
+<sc-for list="{{demos}}" as="d" hint-placeholder-count="6">
+<button onClick="{{d.pick}}" style="flex:none;border:0;border-radius:10px;height:30px;padding:0 10px;font-size:13px;font-weight:600;background:{{d.bg}};color:{{d.ink}}">{{d.label}}</button>
+</sc-for>
+</div>
+<div style="font-size:13px;line-height:17px;color:#E7D2F0;min-height:34px">{{caption}}</div>
+</div>
+
+<div style="position:absolute;top:132px;left:0;right:0;bottom:0;overflow:hidden">
+
+<sc-if value="{{showLib}}" hint-placeholder-val="{{ true }}">
+<div style="position:absolute;inset:0;padding:18px 18px 0;box-sizing:border-box;background:#FFF6F9;transform:translateX({{libX}});transition:{{libT}}">
+<div style="display:flex;align-items:center;justify-content:space-between;height:44px">
+<h1 style="margin:0;font-size:32px;font-weight:900;letter-spacing:-.5px">My Songs</h1>
+<button onClick="{{openMenu}}" aria-label="Menu" style="width:44px;height:44px;border:0;border-radius:14px;background:{{menuBtnBg}};display:flex;align-items:center;justify-content:center">
+<svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true"><path d="M1 2h20M1 8h20M1 14h20" stroke="#2A1438" stroke-width="2.5" stroke-linecap="round"></path></svg>
+</button>
+</div>
+<button style="margin-top:16px;width:100%;height:52px;border:0;border-radius:18px;background:#D6246A;color:#FFFFFF;font-size:17px;font-weight:800;box-shadow:0 4px 0 #9A0E46">+ New song</button>
+<div style="margin-top:16px;display:flex;flex-direction:column;gap:12px">
+<sc-for list="{{songs}}" as="s" hint-placeholder-count="3">
+<div onPointerDown="{{s.down}}" onPointerUp="{{s.up}}" onPointerLeave="{{s.up}}" onContextMenu="{{s.noMenu}}" style="height:72px;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:0 8px 0 12px;background:#FFFFFF;border:2px solid #F6E0EA;border-radius:20px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transform:scale({{s.press}});transition:transform .18s ease">
+<button onClick="{{s.open}}" style="flex:1;display:flex;align-items:center;gap:12px;border:0;background:none;padding:0;text-align:left;height:100%;color:#2A1438">
+<span style="width:44px;height:44px;border-radius:12px;background:{{s.bg}};color:#FFFFFF;font-weight:900;font-size:20px;display:flex;align-items:center;justify-content:center;transform:rotate({{s.tilt}})">{{s.letter}}</span>
+<span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:17px;font-weight:800">{{s.title}}</span><span style="font-size:13px;color:#6E5279">Edited {{s.ago}}</span></span>
+</button>
+<sc-if value="{{showX}}" hint-placeholder-val="{{ true }}">
+<button onClick="{{s.del}}" aria-label="Delete {{s.title}}" style="width:44px;height:44px;border:0;background:none;color:#B08FA2;font-size:18px;font-weight:700">✕</button>
+</sc-if>
+</div>
+</sc-for>
+</div>
+<sc-if value="{{showHoldHint}}" hint-placeholder-val="{{ false }}">
+<div style="margin-top:14px;text-align:center;font-size:13px;color:#6E5279">Press and hold a song for more.</div>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{showEd}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;background:#FFF6F9;box-shadow:{{edShadow}};transform:translateX({{edX}}) scale({{edScale}});border-radius:{{edRadius}};overflow:hidden;transition:{{edT}}">
+<div style="filter:brightness({{edDim}});transition:filter .4s ease;height:100%;padding:12px 18px 0;box-sizing:border-box">
+<sc-if value="{{todayHeader}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;align-items:center;justify-content:space-between;height:44px">
+<button onClick="{{goBack}}" style="border:0;background:none;display:flex;align-items:center;gap:10px;color:#6E5279;font-size:14px;font-weight:800;letter-spacing:1.2px;padding:0;height:44px"><svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="#2A1438" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>MY SONGS</button>
+<div style="display:flex;gap:4px">
+<button onClick="{{openHist}}" aria-label="History" style="width:44px;height:44px;border:0;background:none"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#2A1438" stroke-width="2.2"></circle><path d="M12 7v5h4" fill="none" stroke="#2A1438" stroke-width="2.2" stroke-linecap="round"></path></svg></button>
+<button aria-label="Undo" style="width:44px;height:44px;border:0;background:none"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5M4 11h10a5 5 0 0 1 0 10h-2" fill="none" stroke="#2A1438" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+<button aria-label="Redo" style="width:44px;height:44px;border:0;background:none;opacity:.35"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6 5 5-5 5M20 11H10a5 5 0 0 0 0 10h2" fill="none" stroke="#2A1438" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{nativeHeader}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;align-items:center;justify-content:space-between;height:44px">
+<button onClick="{{goBack}}" aria-label="Back to My Songs" style="height:44px;min-width:44px;border:0;border-radius:999px;background:rgba(255,255,255,.72);backdrop-filter:blur(20px) saturate(1.8);-webkit-backdrop-filter:blur(20px) saturate(1.8);box-shadow:0 1px 6px rgba(42,20,56,.12),inset 0 0 0 .5px rgba(255,255,255,.9);display:flex;align-items:center;justify-content:center;padding:0 14px"><svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="#2A1438" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+<div style="display:flex;height:44px;border-radius:999px;background:rgba(255,255,255,.72);backdrop-filter:blur(20px) saturate(1.8);-webkit-backdrop-filter:blur(20px) saturate(1.8);box-shadow:0 1px 6px rgba(42,20,56,.12),inset 0 0 0 .5px rgba(255,255,255,.9);padding:0 4px">
+<button onClick="{{openHist}}" aria-label="History" style="width:44px;height:44px;border:0;background:none"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#2A1438" stroke-width="2"></circle><path d="M12 7v5h4" fill="none" stroke="#2A1438" stroke-width="2" stroke-linecap="round"></path></svg></button>
+<button aria-label="Undo" style="width:44px;height:44px;border:0;background:none"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5M4 11h10a5 5 0 0 1 0 10h-2" fill="none" stroke="#2A1438" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+<button aria-label="Redo" style="width:44px;height:44px;border:0;background:none;opacity:.35"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6 5 5-5 5M20 11H10a5 5 0 0 0 0 10h2" fill="none" stroke="#2A1438" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+</div>
+</div>
+</sc-if>
+<h2 style="margin:10px 0 0;font-size:34px;font-weight:900;letter-spacing:-.6px">Morning Light</h2>
+<button onClick="{{openKey}}" style="margin-top:8px;height:32px;border:2px dashed #EFB6CC;border-radius:999px;background:#F7E4ED;color:#5E3B6E;font-size:14px;font-weight:700;padding:0 14px">Key {{key}} · {{bpm}} BPM</button>
+<sc-if value="{{todaySwitch}}" hint-placeholder-val="{{ true }}">
+<div style="margin-top:14px;position:relative;height:50px;border-radius:999px;background:#F6E3EC;display:flex">
+<div style="position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:{{thumbColor}};transform:translateX({{thumbX}});transition:transform .5s cubic-bezier(.34,1.56,.64,1),background .3s"></div>
+<button onClick="{{pickLyrics}}" style="position:relative;flex:1;border:0;background:none;font-size:17px;font-weight:800;color:{{lyricsInk}}">Lyrics</button>
+<button onClick="{{pickChords}}" style="position:relative;flex:1;border:0;background:none;font-size:17px;font-weight:800;color:{{chordsInk}}">Chords</button>
+</div>
+</sc-if>
+<sc-if value="{{nativeSwitch}}" hint-placeholder-val="{{ false }}">
+<div style="margin-top:14px;position:relative;height:36px;border-radius:999px;background:rgba(118,118,128,.12);display:flex;padding:2px;box-sizing:border-box">
+<div style="position:absolute;top:2px;bottom:2px;left:2px;width:calc(50% - 2px);border-radius:999px;background:#FFFFFF;box-shadow:0 2px 6px rgba(0,0,0,.12);transform:translateX({{thumbX}});transition:transform .28s cubic-bezier(.2,.8,.2,1)"></div>
+<button onClick="{{pickLyrics}}" style="position:relative;flex:1;border:0;background:none;font-size:14px;font-weight:600;color:#2A1438">Lyrics</button>
+<button onClick="{{pickChords}}" style="position:relative;flex:1;border:0;background:none;font-size:14px;font-weight:600;color:#2A1438">Chords</button>
+</div>
+</sc-if>
+<div style="margin-top:16px;background:#FFFFFF;border:2px solid #F6E0EA;border-radius:22px;padding:14px 16px">
+<span style="display:inline-block;background:#ECE5FF;color:#4A2DBF;font-size:12px;font-weight:800;border-radius:8px;padding:3px 8px">VERSE 1</span>
+<sc-for list="{{lines}}" as="l" hint-placeholder-count="3">
+<div style="margin-top:10px;position:relative;padding-top:20px">
+<sc-for list="{{l.chords}}" as="c" hint-placeholder-count="2">
+<span style="position:absolute;top:0;left:{{c.left}};font-size:13px;font-weight:800;color:#D6246A;background:{{chordBg}};border-radius:6px;padding:{{chordPad}}">{{c.name}}</span>
+</sc-for>
+<div style="font-size:18px;line-height:24px">{{l.text}}</div>
+</div>
+</sc-for>
+</div>
+</div>
+<sc-if value="{{edgeOn}}" hint-placeholder-val="{{ false }}">
+<div onPointerDown="{{edgeDown}}" onPointerMove="{{edgeMove}}" onPointerUp="{{edgeUp}}" onPointerCancel="{{edgeUp}}" style="position:absolute;top:0;bottom:0;left:0;width:28px;touch-action:none;background:linear-gradient(90deg,rgba(214,36,106,.10),rgba(214,36,106,0))"></div>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{menuToday}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;z-index:20">
+<button onClick="{{closeMenu}}" aria-label="Close menu" style="position:absolute;inset:0;border:0;background:rgba(42,20,56,.12)"></button>
+<div style="position:absolute;top:68px;right:18px;width:290px;background:#FFFFFF;border:2px solid #F6E0EA;border-radius:20px;padding:6px;box-shadow:0 8px 18px rgba(42,20,56,.12)">
+<button onClick="{{closeMenu}}" style="display:block;width:100%;text-align:left;border:0;background:none;padding:12px 14px;border-radius:14px;color:#2A1438"><span style="display:block;font-size:16px;font-weight:800">Back up my songs</span><span style="display:block;font-size:13px;color:#6E5279;margin-top:3px">One zip of every song, to keep anywhere.</span></button>
+<button onClick="{{closeMenu}}" style="display:block;width:100%;text-align:left;border:0;background:none;padding:12px 14px;border-radius:14px;color:#2A1438"><span style="display:block;font-size:16px;font-weight:800">Bring songs back in</span><span style="display:block;font-size:13px;color:#6E5279;margin-top:3px">From a backup zip or song files.</span></button>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{menuNative}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;z-index:20">
+<button onClick="{{closeMenu}}" aria-label="Close menu" style="position:absolute;inset:0;border:0;background:transparent"></button>
+<div style="position:absolute;top:64px;right:16px;width:262px;border-radius:18px;overflow:hidden;background:rgba(250,244,247,.80);backdrop-filter:blur(28px) saturate(1.8);-webkit-backdrop-filter:blur(28px) saturate(1.8);box-shadow:0 12px 40px rgba(42,20,56,.22);transform-origin:top right;animation:pop .32s cubic-bezier(.3,1.35,.5,1)">
+<button onClick="{{closeMenu}}" style="width:100%;height:48px;border:0;background:none;display:flex;align-items:center;justify-content:space-between;padding:0 16px;font-size:16px;color:#2A1438;border-bottom:.5px solid rgba(42,20,56,.14)">Back up my songs<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="#2A1438" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+<button onClick="{{closeMenu}}" style="width:100%;height:48px;border:0;background:none;display:flex;align-items:center;justify-content:space-between;padding:0 16px;font-size:16px;color:#2A1438">Bring songs back in<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="#2A1438" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ctxOn}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;z-index:20;animation:fadeIn .2s ease">
+<button onClick="{{closeCtx}}" aria-label="Close" style="position:absolute;inset:0;border:0;background:rgba(255,246,249,.45);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)"></button>
+<div style="position:absolute;left:18px;right:18px;top:{{ctxTop}};height:72px;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:0 12px;background:#FFFFFF;border-radius:20px;box-shadow:0 14px 40px rgba(42,20,56,.25);animation:lift .25s cubic-bezier(.3,1.4,.5,1) forwards">
+<span style="width:44px;height:44px;border-radius:12px;background:{{ctxBg}};color:#FFFFFF;font-weight:900;font-size:20px;display:flex;align-items:center;justify-content:center">{{ctxLetter}}</span>
+<span style="font-size:17px;font-weight:800">{{ctxTitle}}</span>
+</div>
+<div style="position:absolute;left:18px;top:{{ctxMenuTop}};width:240px;border-radius:18px;overflow:hidden;background:rgba(250,244,247,.85);backdrop-filter:blur(28px) saturate(1.8);-webkit-backdrop-filter:blur(28px) saturate(1.8);box-shadow:0 12px 40px rgba(42,20,56,.22);transform-origin:top left;animation:pop .3s cubic-bezier(.3,1.35,.5,1)">
+<button onClick="{{closeCtx}}" style="width:100%;height:48px;border:0;background:none;display:flex;align-items:center;justify-content:space-between;padding:0 16px;font-size:16px;color:#2A1438;border-bottom:.5px solid rgba(42,20,56,.14)">Open<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z" fill="none" stroke="#2A1438" stroke-width="1.8" stroke-linejoin="round"></path></svg></button>
+<button onClick="{{ctxDelete}}" style="width:100%;height:48px;border:0;background:none;display:flex;align-items:center;justify-content:space-between;padding:0 16px;font-size:16px;color:#D92D20">Delete<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13" fill="none" stroke="#D92D20" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+</div>
+</div>
+</sc-if>
+
+<button onClick="{{closeSheets}}" aria-label="Close sheet" style="position:absolute;inset:0;z-index:30;border:0;background:rgba(42,20,56,{{scrimA}});opacity:{{scrimOn}};pointer-events:{{scrimPE}};transition:opacity .35s ease"></button>
+
+<sc-if value="{{keyTodayOn}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:0;right:0;bottom:0;z-index:31;background:#FFFFFF;border-radius:28px 28px 0 0;padding:10px 20px 26px;box-shadow:0 -6px 30px rgba(42,20,56,.12);transform:translateY({{keyY}});transition:transform .5s cubic-bezier(.34,1.3,.64,1)">
+<div style="width:44px;height:5px;border-radius:3px;background:#EAD3DE;margin:0 auto 14px"></div>
+<div style="font-size:22px;font-weight:900">Key &amp; tempo</div>
+<div style="margin-top:16px;font-size:12px;font-weight:800;letter-spacing:1px;color:#6E5279">KEY</div>
+<div style="margin-top:8px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px">
+<sc-for list="{{keys}}" as="k" hint-placeholder-count="7">
+<button onClick="{{k.pick}}" style="height:44px;border:2px solid {{k.border}};border-radius:14px;background:{{k.bg}};color:{{k.ink}};font-size:16px;font-weight:800">{{k.name}}</button>
+</sc-for>
+</div>
+<div style="margin-top:16px;font-size:12px;font-weight:800;letter-spacing:1px;color:#6E5279">TEMPO</div>
+<div style="margin-top:8px;height:48px;border:2px solid #F6E0EA;border-radius:14px;display:flex;align-items:center;padding:0 14px;font-size:17px;font-weight:700">{{bpm}}<span style="margin-left:6px;color:#6E5279;font-weight:600">BPM</span></div>
+<button onClick="{{closeSheets}}" style="margin-top:18px;width:100%;height:52px;border:0;border-radius:18px;background:#D6246A;color:#FFFFFF;font-size:17px;font-weight:800;box-shadow:0 4px 0 #9A0E46">Done</button>
+</div>
+</sc-if>
+
+<sc-if value="{{nativeSheetOn}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;z-index:31;left:{{nsSide}};right:{{nsSide}};bottom:{{nsBottom}};height:{{nsH}};border-radius:{{nsRadius}};background:rgba(255,250,252,.80);backdrop-filter:blur(30px) saturate(1.8);-webkit-backdrop-filter:blur(30px) saturate(1.8);box-shadow:0 10px 40px rgba(42,20,56,.20),inset 0 0 0 .5px rgba(255,255,255,.9);transform:translateY({{nsY}});transition:transform .5s cubic-bezier(.2,.9,.25,1),height .45s cubic-bezier(.2,.9,.25,1),left .45s,right .45s,bottom .45s,border-radius .45s;overflow:hidden;display:flex;flex-direction:column">
+<button onClick="{{toggleDetent}}" aria-label="Change sheet height" style="flex:none;height:22px;border:0;background:none;display:flex;align-items:center;justify-content:center"><span style="width:36px;height:5px;border-radius:3px;background:rgba(60,60,67,.3)"></span></button>
+<div style="flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 14px 10px">
+<button onClick="{{closeSheets}}" aria-label="Close" style="width:44px;height:44px;border:0;border-radius:999px;background:rgba(255,255,255,.75);box-shadow:0 1px 4px rgba(42,20,56,.12);display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13" stroke="#2A1438" stroke-width="2" stroke-linecap="round"></path></svg></button>
+<div style="font-size:17px;font-weight:700">{{nsTitle}}</div>
+<button onClick="{{closeSheets}}" aria-label="Done" style="width:44px;height:44px;border:0;border-radius:999px;background:{{nsDoneBg}};display:flex;align-items:center;justify-content:center;opacity:{{nsDoneOn}}"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="m3 9.5 4 4 8-9" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+</div>
+
+<sc-if value="{{nsKey}}" hint-placeholder-val="{{ false }}">
+<div style="padding:0 16px;display:flex;flex-direction:column;gap:12px">
+<div style="background:#FFFFFF;border-radius:20px;padding:12px 14px">
+<div style="font-size:13px;color:#6E5279;margin-bottom:8px">Key</div>
+<div style="display:flex;background:rgba(118,118,128,.12);border-radius:999px;padding:2px">
+<sc-for list="{{keys}}" as="k" hint-placeholder-count="7">
+<button onClick="{{k.pick}}" style="flex:1;height:32px;border:0;border-radius:999px;background:{{k.nBg}};box-shadow:{{k.nShadow}};font-size:14px;font-weight:600;color:#2A1438">{{k.name}}</button>
+</sc-for>
+</div>
+</div>
+<div style="background:#FFFFFF;border-radius:20px;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 10px 0 14px">
+<span style="font-size:16px">Tempo</span>
+<span style="display:flex;align-items:center;gap:12px"><span style="font-size:16px;font-variant-numeric:tabular-nums;color:#6E5279">{{bpm}} BPM</span>
+<span style="display:flex;background:rgba(118,118,128,.12);border-radius:999px;height:36px">
+<button onClick="{{bpmDown}}" aria-label="Slower" style="width:46px;border:0;background:none;font-size:20px;color:#2A1438">−</button>
+<span style="width:1px;margin:8px 0;background:rgba(60,60,67,.25)"></span>
+<button onClick="{{bpmUp}}" aria-label="Faster" style="width:46px;border:0;background:none;font-size:20px;color:#2A1438">+</button>
+</span></span>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{nsHist}}" hint-placeholder-val="{{ false }}">
+<div style="padding:0 16px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;flex:1;padding-bottom:24px">
+<div style="display:flex;gap:8px">
+<input value="{{name}}" onChange="{{onName}}" placeholder="Name this version (optional)" aria-label="Version name" style="flex:1;min-width:0;height:44px;box-sizing:border-box;border:0;border-radius:14px;background:#FFFFFF;padding:0 14px;font-size:16px;color:#2A1438;font-family:inherit">
+<button onClick="{{save}}" style="flex:none;height:44px;border:0;border-radius:999px;background:#D6246A;color:#FFFFFF;font-size:16px;font-weight:700;padding:0 18px">Save</button>
+</div>
+<div style="font-size:13px;color:#6E5279;padding-left:4px">Saved versions · {{versionCount}}</div>
+<div style="background:#FFFFFF;border-radius:20px;overflow:hidden">
+<sc-for list="{{versions}}" as="v" hint-placeholder-count="2">
+<button style="width:100%;height:60px;border:0;background:none;display:flex;align-items:center;gap:12px;padding:0 14px;text-align:left;color:#2A1438;border-top:{{v.rule}};animation:{{v.calmAnim}}">
+<svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" style="flex:none;animation:{{v.halfAnim}}"><circle cx="15" cy="15" r="14" fill="#2A1438"></circle><circle cx="15" cy="15" r="10" fill="none" stroke="rgba(255,255,255,.16)"></circle><circle cx="15" cy="15" r="5.5" fill="{{v.color}}"></circle><circle cx="15" cy="15" r="1.4" fill="#FFF6F9"></circle><path d="M15 3.5a11.5 11.5 0 0 1 9 4.3" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1.2" stroke-linecap="round"></path></svg>
+<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{v.name}}</span><span style="font-size:13px;color:#6E5279">You · {{v.ago}}</span></span>
+<sc-if value="{{v.now}}" hint-placeholder-val="{{ false }}"><span style="font-size:12px;font-weight:700;color:#A3104A;background:#FFDDE9;border-radius:999px;padding:3px 8px">Now</span></sc-if>
+<svg width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6" fill="none" stroke="#B08FA2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+</button>
+</sc-for>
+</div>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{histTodayOn}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:0;right:0;bottom:0;z-index:31;height:92%;background:#241030;color:#FFFFFF;border-radius:28px 28px 0 0;padding:10px 18px 0;box-sizing:border-box;transform:translateY({{histY}});transition:transform .55s cubic-bezier(.34,1.3,.64,1);display:flex;flex-direction:column">
+<div style="width:44px;height:5px;border-radius:3px;background:rgba(255,255,255,.25);margin:0 auto 14px"></div>
+<div style="display:flex;align-items:center;gap:12px">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex:none;animation:spin 2.4s linear infinite"><circle cx="32" cy="32" r="31" fill="#111"></circle><circle cx="32" cy="32" r="24" fill="none" stroke="rgba(255,255,255,.12)"></circle><circle cx="32" cy="32" r="18" fill="none" stroke="rgba(255,255,255,.08)"></circle><circle cx="32" cy="32" r="12" fill="#D6246A"></circle><circle cx="32" cy="32" r="2.5" fill="#241030"></circle><path d="M36 30l6 3" stroke="#FFB8D2" stroke-width="2.5" stroke-linecap="round"></path></svg>
+<div style="flex:1"><div style="font-size:28px;font-weight:900">History</div><div style="font-size:14px;color:#E7D2F0;line-height:19px">Each saved version is a record. Spin one to compare it.</div></div>
+<button onClick="{{closeSheets}}" aria-label="Close" style="width:44px;height:44px;border:0;border-radius:999px;background:rgba(255,255,255,.12);color:#FFFFFF;font-size:17px;font-weight:800;flex:none">✕</button>
+</div>
+<div style="margin-top:16px;background:#33183F;border:1px solid rgba(255,255,255,.10);border-radius:22px;padding:14px;position:relative">
+<div style="font-size:12px;font-weight:900;letter-spacing:2px;color:#FF8DB7">PRESS A NEW RECORD</div>
+<input value="{{name}}" onChange="{{onName}}" placeholder="Name this version (optional)" aria-label="Version name" style="margin-top:10px;width:100%;box-sizing:border-box;height:48px;border:2px solid #3F1E4E;border-radius:14px;background:#1A0B23;color:#FFFFFF;padding:0 14px;font-size:16px;font-family:inherit">
+<button onClick="{{save}}" style="margin-top:10px;width:100%;height:50px;border:0;border-radius:16px;background:#D6246A;color:#FFFFFF;font-size:17px;font-weight:900;box-shadow:0 4px 0 #8E0C40">Save version</button>
+<sc-for list="{{bursts}}" as="b" hint-placeholder-count="0">
+<span style="position:absolute;left:50%;bottom:30px;width:10px;height:10px;border-radius:50%;background:{{b.c}};--dx:{{b.dx}};--dy:{{b.dy}};animation:burst .7s ease-out forwards"></span>
+</sc-for>
+</div>
+<div style="margin-top:16px;display:flex;justify-content:space-between;font-size:12px;font-weight:900;letter-spacing:2px;color:#B596C4"><span>YOUR CRATE</span><span style="letter-spacing:0;font-size:14px;color:#FFFFFF">{{versionCount}} records</span></div>
+<div style="margin-top:10px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;flex:1;padding-bottom:20px">
+<sc-for list="{{versions}}" as="v" hint-placeholder-count="2">
+<div style="height:70px;flex:none;display:flex;align-items:center;gap:12px;padding:0 10px;background:#33183F;border:1px solid rgba(255,255,255,.10);border-radius:20px;animation:{{v.dropAnim}}">
+<span style="position:relative;width:70px;height:50px;flex:none">
+<svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true" style="position:absolute;left:22px;top:2px;animation:{{v.spinAnim}}"><circle cx="23" cy="23" r="22" fill="#111"></circle><circle cx="23" cy="23" r="9" fill="{{v.color}}"></circle><circle cx="23" cy="23" r="2" fill="#241030"></circle></svg>
+<span style="position:absolute;left:0;top:0;width:50px;height:50px;border-radius:10px;background:{{v.color}};color:#FFFFFF;font-weight:900;font-size:22px;display:flex;align-items:center;justify-content:center;box-shadow:2px 2px 8px rgba(0,0,0,.35)">{{v.letter}}</span>
+</span>
+<span style="flex:1;min-width:0"><span style="display:block;font-size:17px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{v.name}}</span><span style="display:block;font-size:14px;color:#B596C4">You · {{v.ago}}</span></span>
+<button aria-label="Compare" style="width:48px;height:48px;flex:none;border:0;border-radius:999px;background:#D6246A;display:flex;align-items:center;justify-content:center"><svg width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><path d="M2 1.5v15L15 9 2 1.5Z" fill="#FFFFFF"></path></svg></button>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{toastOn}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:18px;right:18px;bottom:28px;z-index:40;height:52px;border-radius:18px;background:#2A1438;color:#FFFFFF;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 16px;font-size:15px;animation:slideA .3s ease">
+<span>{{toastText}}</span>
+<button onClick="{{undo}}" style="height:40px;border:0;border-radius:12px;background:none;color:#FFB8D2;font-size:15px;font-weight:800;padding:0 12px">Undo</button>
+</div>
+</sc-if>
+
+<div style="position:absolute;top:10px;left:50%;z-index:45;transform:translateX(-50%) translateY({{hapY}});opacity:{{hapOn}};transition:opacity .25s,transform .25s;background:rgba(42,20,56,.88);color:#FFFFFF;border-radius:999px;height:30px;display:flex;align-items:center;gap:8px;padding:0 12px;font-size:13px;font-weight:600;pointer-events:none;white-space:nowrap">
+<svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h2l2-5 3 10 2-6 1 1h4" fill="none" stroke="#FF8DB7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>Haptic: {{haptic}}
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      mode: 'today', demo: 'nav', open: false, drag: null, menu: false, ctx: null, deleted: null,
+      songs: [
+        { id: 'a', title: 'Morning Light', ago: '2 hours ago', bg: '#6A4BF0', tilt: '-4deg' },
+        { id: 'b', title: 'Paper Boats', ago: 'yesterday', bg: '#D6246A', tilt: '3deg' },
+        { id: 'c', title: 'Porch Light Waltz', ago: '3 days ago', bg: '#F08A24', tilt: '-2deg' }
+      ],
+      pressed: null, lyrics: true, sheet: null, detent: 'medium', key: 'G', bpm: 92, name: '', saves: 0,
+      versions: [
+        { id: 'v2', name: 'Chorus idea with a lift', color: '#F08A24', ago: '1 hour ago' },
+        { id: 'v1', name: 'First draft', color: '#C93FD6', ago: 'yesterday' }
+      ],
+      bursts: [], haptic: ''
+    };
+  }
+  componentWillUnmount() { clearTimeout(this.ht); clearTimeout(this.lp); clearTimeout(this.tt); }
+  buzz(label, pattern) {
+    try { if (navigator.vibrate) navigator.vibrate(pattern || 8); } catch (e) {}
+    clearTimeout(this.ht);
+    this.setState({ haptic: label });
+    this.ht = setTimeout(() => this.setState({ haptic: '' }), 1100);
+  }
+  reset(extra) {
+    clearTimeout(this.lp);
+    this.setState(Object.assign({ open: false, drag: null, menu: false, ctx: null, sheet: null, detent: 'medium', deleted: null, bursts: [], pressed: null }, extra || {}));
+  }
+  removeSong(id) {
+    const i = this.state.songs.findIndex((s) => s.id === id);
+    if (i < 0) return;
+    const song = this.state.songs[i];
+    clearTimeout(this.tt);
+    this.setState({ songs: this.state.songs.filter((s) => s.id !== id), deleted: { song, i }, ctx: null });
+    this.tt = setTimeout(() => this.setState({ deleted: null }), 4500);
+  }
+  renderVals() {
+    const st = this.state;
+    const n = st.mode === 'native';
+    const demo = st.demo;
+    const list = [
+      ['nav', 'Open a song'], ['menu', 'Menu'], ['delete', 'Delete'], ['mode', 'Lyrics / Chords'], ['key', 'Key & tempo'], ['history', 'History']
+    ];
+    const captions = {
+      nav: ['Tap a song. Today the screen swaps at once, and only the ‹ button goes back.', 'Tap a song. It slides in like every iPhone and Android app. Drag from the left edge to go back.'],
+      menu: ['Tap ☰. Today it is our own card on a scrim.', 'Tap ☰. A native menu grows from the button, with glass and icons.'],
+      delete: ['Today each row has a ✕. Tap it, then Undo.', 'Press and hold a song. It lifts, and a native menu shows Open and Delete.'],
+      mode: ['Our big switch, with a bouncy thumb.', 'A native segmented control: smaller, quieter, with a tick.'],
+      key: ['Tap the Key pill. Our sheet springs up with a small bounce.', 'Tap the Key pill. A native sheet with a grabber: tap the grabber for the tall stop.'],
+      history: ['Tap the clock. The record crate: dark theme, spinning records, bounce and burst.', 'Tap the clock. The calm History: app colours, a plain list, one small record turn on Save.']
+    };
+    const idx = list.findIndex((d) => d[0] === demo);
+    const demos = list.map((d) => ({
+      label: d[1], bg: d[0] === demo ? '#FFFFFF' : 'rgba(255,255,255,.12)', ink: d[0] === demo ? '#2A1438' : '#FFFFFF',
+      pick: () => this.reset({ demo: d[0], open: d[0] !== 'nav' && d[0] !== 'menu' && d[0] !== 'delete' })
+    }));
+    const navDemo = demo === 'nav';
+    const showLib = navDemo || demo === 'menu' || demo === 'delete';
+    const showEd = !showLib || (navDemo && (st.open || n));
+    const dragging = st.drag !== null;
+    const dragPx = dragging ? st.drag : 0;
+    const ease = 'transform .45s cubic-bezier(.2,.8,.2,1)';
+    let libX = '0px', edX = '0px';
+    if (navDemo && n) {
+      libX = st.open ? (-117 + dragPx * 0.3) + 'px' : '0px';
+      edX = st.open ? dragPx + 'px' : '100%';
+    }
+    const sheet = st.sheet;
+    const tall = st.detent === 'large';
+    const nativeSheet = n && (sheet === 'key' || sheet === 'history');
+    const songs = st.songs.map((s, i) => ({
+      title: s.title, ago: s.ago, bg: s.bg, tilt: s.tilt, letter: s.title[0],
+      press: st.pressed === s.id ? 0.97 : 1,
+      open: () => {
+        if (this.longFired) { this.longFired = false; return; }
+        if (demo === 'nav') this.setState({ open: true });
+      },
+      del: () => this.removeSong(s.id),
+      down: () => {
+        if (!(n && demo === 'delete')) return;
+        this.longFired = false;
+        this.setState({ pressed: s.id });
+        clearTimeout(this.lp);
+        this.lp = setTimeout(() => { this.longFired = true; this.setState({ ctx: { id: s.id, i }, pressed: null }); this.buzz('long press', 12); }, 450);
+      },
+      up: () => { clearTimeout(this.lp); if (this.state.pressed) this.setState({ pressed: null }); },
+      noMenu: (e) => e.preventDefault()
+    }));
+    const ctxSong = st.ctx ? st.songs.find((s) => s.id === st.ctx.id) : null;
+    const ctxTop = st.ctx ? 148 + st.ctx.i * 84 : 0;
+    const lines = [
+      { text: 'Coffee on the window, light across the floor', chords: [{ name: 'G', left: '0px' }, { name: 'Em', left: '150px' }] },
+      { text: 'You hum a little lower than the day before', chords: [{ name: 'C', left: '30px' }, { name: 'D', left: '210px' }] },
+      { text: 'And I write it down', chords: [{ name: 'G', left: '96px' }] }
+    ];
+    const keys = ['C', 'D', 'E', 'F', 'G', 'A', 'B'].map((k) => ({
+      name: k,
+      bg: st.key === k ? '#D6246A' : '#FFF0F5', ink: st.key === k ? '#FFFFFF' : '#2A1438', border: st.key === k ? '#D6246A' : '#F6E0EA',
+      nBg: st.key === k ? '#FFFFFF' : 'transparent', nShadow: st.key === k ? '0 2px 6px rgba(0,0,0,.12)' : 'none',
+      pick: () => { if (n) this.buzz('selection tick'); this.setState({ key: k }); }
+    }));
+    const calmName = st.saves % 2 ? 'slideA' : 'slideB';
+    const dropName = st.saves % 2 ? 'dropA' : 'dropB';
+    const halfName = st.saves % 2 ? 'halfA' : 'halfB';
+    const versions = st.versions.map((v, i) => ({
+      name: v.name, color: v.color, ago: v.ago, letter: v.name[0].toUpperCase(), now: i === 0,
+      rule: i === 0 ? '0' : '.5px solid rgba(42,20,56,.12)',
+      calmAnim: i === 0 && st.saves ? calmName + ' .38s cubic-bezier(.2,.8,.2,1)' : 'none',
+      halfAnim: i === 0 && st.saves ? halfName + ' .6s cubic-bezier(.2,.8,.2,1)' : 'none',
+      dropAnim: i === 0 && st.saves ? dropName + ' .7s ease-out' : 'none',
+      spinAnim: i === 0 ? 'spin 2.4s linear infinite' : 'none'
+    }));
+    const sheetOpen = sheet !== null;
+    return {
+      demoNum: idx + 1,
+      todayBg: n ? 'transparent' : '#FFFFFF', todayInk: n ? '#FFFFFF' : '#2A1438',
+      nativeBg: n ? '#FFFFFF' : 'transparent', nativeInk: n ? '#2A1438' : '#FFFFFF',
+      setToday: () => this.reset({ mode: 'today', open: !showLib }),
+      setNative: () => this.reset({ mode: 'native', open: !showLib }),
+      demos, caption: captions[demo][n ? 1 : 0],
+      showLib, libX, libT: dragging ? 'none' : ease,
+      menuBtnBg: st.menu ? '#FBE3EC' : 'transparent',
+      openMenu: () => { if (demo === 'menu') this.setState({ menu: true }); },
+      closeMenu: () => this.setState({ menu: false }),
+      menuToday: st.menu && !n, menuNative: st.menu && n,
+      songs, showX: !(n && demo === 'delete'), showHoldHint: n && demo === 'delete',
+      ctxOn: !!ctxSong, ctxTop: ctxTop + 'px', ctxMenuTop: (ctxTop + 84) + 'px',
+      ctxTitle: ctxSong ? ctxSong.title : '', ctxLetter: ctxSong ? ctxSong.title[0] : '', ctxBg: ctxSong ? ctxSong.bg : '#000',
+      closeCtx: () => this.setState({ ctx: null }),
+      ctxDelete: () => { if (st.ctx) this.removeSong(st.ctx.id); },
+      toastOn: !!st.deleted, toastText: st.deleted ? 'Deleted “' + st.deleted.song.title + '”' : '',
+      undo: () => {
+        const d = this.state.deleted; if (!d) return;
+        const songsNow = this.state.songs.slice(); songsNow.splice(d.i, 0, d.song);
+        clearTimeout(this.tt); this.setState({ songs: songsNow, deleted: null });
+      },
+      showEd, edX, edT: dragging ? 'none' : ease + ',border-radius .45s',
+      edShadow: navDemo && n ? '-10px 0 30px rgba(42,20,56,.18)' : 'none',
+      edScale: nativeSheet && tall ? 0.94 : 1, edRadius: nativeSheet && tall ? '24px' : '0px',
+      edDim: nativeSheet && tall ? 0.85 : 1,
+      todayHeader: !n, nativeHeader: n,
+      goBack: () => { if (demo === 'nav') this.setState({ open: false }); },
+      edgeOn: navDemo && n && st.open,
+      edgeDown: (e) => { this.sx = e.clientX; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {} this.setState({ drag: 0 }); },
+      edgeMove: (e) => { if (this.sx == null) return; this.setState({ drag: Math.max(0, e.clientX - this.sx) }); },
+      edgeUp: () => { if (this.sx == null) return; this.sx = null; const far = (this.state.drag || 0) > 110; this.setState({ drag: null, open: far ? false : this.state.open }); },
+      key: st.key, bpm: st.bpm,
+      openKey: () => { if (demo === 'key') this.setState({ sheet: 'key', detent: 'medium' }); },
+      openHist: () => { if (demo === 'history') this.setState({ sheet: 'history', detent: 'medium' }); },
+      todaySwitch: !n, nativeSwitch: n,
+      thumbX: st.lyrics ? '0%' : '100%', thumbColor: st.lyrics ? '#6A4BF0' : '#D6246A',
+      lyricsInk: st.lyrics ? '#FFFFFF' : '#5E3B6E', chordsInk: st.lyrics ? '#5E3B6E' : '#FFFFFF',
+      pickLyrics: () => { if (n && !st.lyrics) this.buzz('selection tick'); this.setState({ lyrics: true }); },
+      pickChords: () => { if (n && st.lyrics) this.buzz('selection tick'); this.setState({ lyrics: false }); },
+      chordBg: st.lyrics ? 'transparent' : '#FFE6EF', chordPad: st.lyrics ? '0' : '1px 6px',
+      lines, keys,
+      scrimA: n ? '0.10' : (sheet === 'history' ? '0.5' : '0.16'), scrimOn: sheetOpen && !(n && !tall) ? 1 : (sheetOpen ? 0.5 : 0), scrimPE: sheetOpen ? 'auto' : 'none',
+      closeSheets: () => this.setState({ sheet: null }),
+      keyTodayOn: !n && demo === 'key', keyY: sheet === 'key' ? '0%' : '110%',
+      nativeSheetOn: n && (demo === 'key' || demo === 'history'),
+      nsY: nativeSheet ? '0px' : '760px',
+      nsSide: tall ? '0px' : '8px', nsBottom: tall ? '0px' : '8px',
+      nsH: tall ? '680px' : (sheet === 'history' ? '430px' : '330px'),
+      nsRadius: tall ? '30px 30px 0 0' : '34px',
+      nsTitle: sheet === 'history' ? 'History' : 'Key & tempo',
+      nsDoneBg: '#D6246A', nsDoneOn: sheet === 'history' ? 0 : 1,
+      toggleDetent: () => this.setState({ detent: tall ? 'medium' : 'large' }),
+      nsKey: sheet === 'key', nsHist: sheet === 'history',
+      bpmDown: () => { this.buzz('selection tick'); this.setState({ bpm: Math.max(40, st.bpm - 1) }); },
+      bpmUp: () => { this.buzz('selection tick'); this.setState({ bpm: Math.min(240, st.bpm + 1) }); },
+      histTodayOn: !n && demo === 'history', histY: sheet === 'history' ? '0%' : '110%',
+      name: st.name, onName: (e) => this.setState({ name: e.target.value }),
+      save: () => {
+        const palette = ['#3E7BFA', '#1FA37A', '#E2483D', '#F08A24', '#C93FD6'];
+        const v = { id: 'v' + Date.now(), name: st.name.trim() || 'Saved version', color: palette[st.saves % palette.length], ago: 'just now' };
+        const bursts = n ? [] : [0, 1, 2, 3, 4, 5, 6, 7].map((k) => ({ c: ['#FF8DB7', '#FFB8D2', '#D6246A', '#FFFFFF'][k % 4], dx: Math.round(Math.cos(k * 0.8) * 90) + 'px', dy: Math.round(-40 - Math.abs(Math.sin(k * 1.3)) * 70) + 'px' }));
+        this.buzz('success', [12, 50, 12]);
+        this.setState({ versions: [v].concat(st.versions), name: '', saves: st.saves + 1, bursts });
+      },
+      versions, versionCount: st.versions.length, bursts: st.bursts,
+      haptic: st.haptic || ' ', hapOn: st.haptic ? 1 : 0, hapY: st.haptic ? '0px' : '-8px'
+    };
+  }
+}
+</script>
+</body>
+</html>
