@@ -36,6 +36,8 @@ interface Props {
   /** "In this song" (`usedChords`). */
   used: readonly string[];
   songKey: string | undefined;
+  /** The chords the helper made for this line ("Helper ideas"), or none. */
+  ideas?: readonly string[];
   /** The tapped letter's box in window coordinates, with the room above it where the chord lands. */
   anchor: Rect | null;
   /** `from`: where the finger pressed, in window coordinates, so the chord can fly from there to its letter. */
@@ -65,7 +67,7 @@ export function LetterContext({ context, dark }: { context: Context; dark?: bool
  * The root, the ending and Build your own start closed again for each letter
  * (prototype `tapChar` resets `root` and `qual`).
  */
-export function ChordPicker({ open, anchor, used, songKey, onPlace, onClose }: Props) {
+export function ChordPicker({ open, anchor, used, songKey, ideas = [], onPlace, onClose }: Props) {
   const [root, setRoot] = useState<string | null>(null);
   const [quality, setQuality] = useState('');
   const [building, setBuilding] = useState(false);
@@ -88,12 +90,12 @@ export function ChordPicker({ open, anchor, used, songKey, onPlace, onClose }: P
   }, [building, page]);
   const trackStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -page.get() * pageWidth.get() }] }));
   const built = root ? root + quality : '';
-  const chip = (symbol: string, hot?: boolean) => (
+  const chip = (symbol: string, hot?: boolean, idea?: boolean) => (
     <Pressable
       key={symbol}
-      style={({ pressed }) => [styles.chip, hot && styles.chipHot, !hot && styles.gridChip, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.chip, hot && styles.chipHot, idea && styles.chipIdea, !hot && !idea && styles.gridChip, pressed && styles.pressed]}
       onPress={(e) => onPlace(symbol, pressPoint(e))}
-      testID="chord-chip"
+      testID={idea ? 'helper-idea' : 'chord-chip'}
       accessibilityRole="button"
       accessibilityLabel={symbol}
     >
@@ -130,6 +132,14 @@ export function ChordPicker({ open, anchor, used, songKey, onPlace, onClose }: P
           <View style={styles.pages} onLayout={(e) => pageWidth.set(e.nativeEvent.layout.width)}>
             <Animated.View style={[styles.track, trackStyle]}>
               <View style={[styles.page, styles.pageGap]} pointerEvents={building ? 'none' : 'auto'} importantForAccessibility={building ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={building}>
+                {ideas.length ? (
+                  <View testID="helper-ideas">
+                    <Text style={styles.label}>Helper ideas</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.row}>
+                      {ideas.map((s) => chip(s, false, true))}
+                    </ScrollView>
+                  </View>
+                ) : null}
                 {used.length ? (
                   <View>
                     <Text style={styles.label}>In this song</Text>
@@ -196,6 +206,7 @@ const styles = StyleSheet.create({
   // Six to a row: (100% - 5 gaps) / 6.
   gridChip: { flexBasis: '15%', flexGrow: 1, minWidth: 44 },
   chipHot: { backgroundColor: color.pink, minWidth: 52, paddingHorizontal: 12, shadowColor: color.pinkDeep, shadowOpacity: 1, shadowRadius: 0, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  chipIdea: { minWidth: 52, paddingHorizontal: 12, backgroundColor: color.highlight },
   chipText: { fontSize: 15, fontWeight: '800', color: color.ink },
   chipTextHot: { color: '#fff' },
   pressed: { transform: [{ scale: 0.94 }], opacity: 0.85 },

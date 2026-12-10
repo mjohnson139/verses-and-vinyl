@@ -7,9 +7,15 @@ export interface ChatMessage {
   content: string;
 }
 
+/** `fast` is for small look-ups (rhymes); `default` is the main model. Each provider maps these to its own models. */
+export type ModelTier = 'fast' | 'default';
+
 export interface ChatRequest {
   system: string;
   messages: ChatMessage[];
+  tier?: ModelTier;
+  /** Most the reply may use. The provider has its own default for the chat. */
+  maxTokens?: number;
   signal?: AbortSignal;
 }
 

@@ -10,7 +10,7 @@ const apiError = (Cls: new (...a: never[]) => Error, status: number, msg = 'x') 
 async function providerFor(outcome: AnthropicReply | Error) {
   const keys = createMemoryKeyStore();
   await keys.set('anthropic', 'sk-test-key');
-  const calls: Record<string, unknown>[] = [];
+  const calls: Anthropic.Beta.Messages.MessageCreateParamsNonStreaming[] = [];
   const provider = anthropicProvider(keys, () => ({
     beta: {
       messages: {
@@ -88,5 +88,26 @@ describe('anthropicProvider with the real SDK client', () => {
     expect(body).toMatchObject({ model: 'claude-sonnet-5-5', output_config: { effort: 'medium' }, fallbacks: 'default', system: 'sys', messages: [{ role: 'user', content: 'hi' }] });
     expect(body.max_tokens).toBeGreaterThan(0);
     for (const k of ['temperature', 'top_p', 'top_k', 'thinking']) expect(body).not.toHaveProperty(k);
+  });
+
+  it('maps each tier to its model, with the real client and an injected fetch', async () => {
+    const keys = createMemoryKeyStore();
+    await keys.set('anthropic', 'sk-test-key');
+    type Body = Anthropic.Beta.Messages.MessageCreateParamsNonStreaming;
+    const sent: { body: Body; headers: Headers }[] = [];
+    const fakeFetch = async (_url: unknown, init?: { body?: unknown; headers?: unknown }) => {
+      sent.push({ body: JSON.parse(String(init?.body)) as Body, headers: new Headers(init?.headers as HeadersInit) });
+      return new Response(JSON.stringify({ id: 'm', type: 'message', role: 'assistant', model: 'x', stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const provider = anthropicProvider(keys, (apiKey) => new Anthropic({ apiKey, baseURL: ANTHROPIC_BASE_URL, fetch: fakeFetch as never, maxRetries: 0 }) as never);
+    const messages = [{ role: 'user' as const, content: 'hi' }];
+    expect(await provider.send({ system: 's', messages, tier: 'fast', maxTokens: 8000 })).toEqual({ ok: true, text: 'ok' });
+    await provider.send({ system: 's', messages });
+    const [fast, normal] = sent as [(typeof sent)[number], (typeof sent)[number]];
+    expect(fast.body).toMatchObject({ model: 'claude-haiku-5-5', max_tokens: 8000, output_config: { effort: 'low' } });
+    for (const k of ['fallbacks', 'betas']) expect(fast.body).not.toHaveProperty(k);
+    expect(fast.headers.get('anthropic-beta') ?? '').not.toContain('server-side-fallback-2026-07-01');
+    expect(normal.body).toMatchObject({ model: 'claude-sonnet-5-5', max_tokens: 16000, output_config: { effort: 'medium' }, fallbacks: 'default' });
+    expect(normal.headers.get('anthropic-beta')).toContain('server-side-fallback-2026-07-01');
   });
 });

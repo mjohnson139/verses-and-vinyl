@@ -1548,3 +1548,102 @@ test('the song chat says so when there is no connection', async ({ page }) => {
   await expect(page.getByTestId('helper-review-bar')).toHaveCount(0);
   await expect(page.getByTestId('helper-ask')).toHaveValue('a song about the drive home');
 });
+
+// Helper tools (#64). The same test model; each reply is scripted. Tools never change the song.
+test.describe('helper tools', () => {
+  const LINE = 'Streetlights hum like a radio song';
+  async function openTools(page: Page, replies: Reply[]) {
+    await openChatOnNewSong(page, replies);
+    await page.getByTestId('helper-close').click();
+    await page.getByTestId('lyric-line').first().fill(LINE);
+    await page.getByTestId('helper-button').click();
+  }
+  const requests = (page: Page) => page.evaluate(() => (globalThis as unknown as { __VV_E2E_REQUESTS__: { tier?: string; messages: { content: string }[] }[] }).__VV_E2E_REQUESTS__);
+
+  test('Feedback shows strengths, questions and a tip', async ({ page }) => {
+    await openTools(page, [JSON.stringify({ strengths: ['"Streetlights hum" paints a picture.'], questions: ['Where does the night go next?'], tip: 'Try a longer last line.' })]);
+    await page.getByTestId('helper-tab-feedback').click();
+    await page.getByTestId('helper-run-feedback').click();
+    await expect(page.getByTestId('helper-strengths')).toContainText('paints a picture');
+    await expect(page.getByTestId('helper-questions')).toContainText('Where does the night go next?');
+    await expect(page.getByTestId('helper-tip')).toContainText('Try a longer last line.');
+    expect((await requests(page))[0]!.tier).toBe('default');
+    await expect(page.getByTestId('lyric-line').first()).toHaveValue(LINE);
+  });
+
+  test('Rhymes uses the fast model, and a repeat word comes from the cache', async ({ page }) => {
+    await openTools(page, [JSON.stringify({ perfect: ['dome', 'foam'], near: ['phone'], related: ['house'] })]);
+    await page.getByTestId('helper-tab-rhymes').click();
+    // The field starts from the last word of the last tapped line; type our own.
+    await page.getByTestId('helper-rhyme-input').fill('Home');
+    await page.getByTestId('helper-run-rhymes').click();
+    await expect(page.getByTestId('helper-result-rhymes')).toContainText('Rhymes with “home”');
+    await expect(page.getByTestId('helper-rhyme-word')).toHaveText(['dome', 'foam', 'phone', 'house']);
+    expect((await requests(page))[0]!.tier).toBe('fast');
+    await page.getByTestId('helper-rhyme-input').fill('home');
+    await page.getByTestId('helper-run-rhymes').click();
+    await expect(page.getByTestId('helper-result-rhymes')).toContainText('dome');
+    expect(await requests(page)).toHaveLength(1);
+    await expect(page.getByTestId('lyric-line').first()).toHaveValue(LINE);
+  });
+
+  test('Line check shows the syllables and a note', async ({ page }) => {
+    await openTools(page, [JSON.stringify({ sections: [{ lines: [{ syllables: 8, note: 'Longer than the line before it.' }] }] })]);
+    await page.getByTestId('helper-tab-lines').click();
+    await page.getByTestId('helper-run-lines').click();
+    await expect(page.getByTestId('helper-line-row')).toHaveCount(1);
+    await expect(page.getByTestId('helper-line-row')).toContainText(LINE);
+    await expect(page.getByTestId('helper-line-row')).toContainText('8');
+    await expect(page.getByTestId('helper-line-row')).toContainText('Longer than the line before it.');
+    await expect(page.getByTestId('lyric-line').first()).toHaveValue(LINE);
+  });
+
+  test('Chord ideas show in the chord picker as Helper ideas, and a tap places one', async ({ page }) => {
+    await openTools(page, [JSON.stringify({ key: 'G major', ideas: [{ chords: ['G', 'Em', 'C'], feel: 'warm and safe' }, { chords: ['bad chord!', 'D'], feel: 'open' }] })]);
+    await page.getByTestId('helper-tab-chords').click();
+    await expect(page.getByTestId('helper-line-chosen')).toHaveText(LINE);
+    await page.getByTestId('helper-run-chords').click();
+    await expect(page.getByTestId('helper-result-chords')).toContainText('Sounds like G major');
+    await expect(page.getByTestId('helper-result-chords')).toContainText('warm and safe');
+    await page.getByTestId('helper-close').click();
+
+    await page.getByTestId('mode-chords').click();
+    const line = page.getByTestId('chord-line').first();
+    await expect(line).toBeVisible();
+    const at = await line.evaluate((el) => {
+      const text = el.firstChild as Text;
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.setEnd(text, 1);
+      const r = range.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2 };
+    });
+    await line.click({ position: at });
+    await expect(page.getByTestId('helper-ideas')).toContainText('Helper ideas');
+    await expect(page.getByTestId('helper-idea')).toHaveText(['G', 'Em', 'C', 'D']);
+    await page.getByTestId('helper-idea').filter({ hasText: /^Em$/ }).click();
+    await expect(page.getByTestId('chord-picker')).toHaveCount(0);
+    await expect(page.getByTestId('chord-pill')).toHaveText('Em');
+    await page.getByTestId('undo').click();
+    await expect(page.getByTestId('chord-pill')).toHaveCount(0);
+    await page.getByTestId('mode-lyrics').click();
+    await expect(page.getByTestId('lyric-line').first()).toHaveValue(LINE);
+  });
+
+  test('a bad tool reply shows the error copy', async ({ page }) => {
+    await openTools(page, ['I could not do that.']);
+    await page.getByTestId('helper-tab-feedback').click();
+    await page.getByTestId('helper-run-feedback').click();
+    await expect(page.getByTestId('helper-error')).toHaveText("That didn't work. Try again, or word it a little differently.");
+    await expect(page.getByTestId('helper-result-feedback')).toHaveCount(0);
+  });
+
+  test('a tool says what is missing before it asks the model', async ({ page }) => {
+    await openChatOnNewSong(page, ['{}']);
+    await page.getByTestId('helper-tab-feedback').click();
+    await page.getByTestId('helper-run-feedback').click();
+    await expect(page.getByTestId('helper-error')).toHaveText('Write a few lines first');
+    expect(await requests(page)).toHaveLength(0);
+  });
+});

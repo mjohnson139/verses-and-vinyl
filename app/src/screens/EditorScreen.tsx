@@ -23,6 +23,7 @@ import { ReviewView } from '../helper/ReviewView';
 import { applyReview } from '../helper/reviewPlay';
 import { useHelperReview } from '../helper/useHelperReview';
 import { useHelperEnabled } from '../helper/useHelper';
+import type { ChordIdeasForLine } from '../helper/useHelperTools';
 import type { Point } from '../editor/ChordPicker';
 import { CompareView } from '../editor/CompareView';
 import { HistoryButton } from '../editor/HistoryButton';
@@ -116,6 +117,11 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
   // The helper's entry point: nothing renders unless the switch is on and a key is saved.
   const helperOn = useHelperEnabled();
   const [helperOpen, setHelperOpen] = useState(false);
+  // The line the songwriter last touched, and the chords the helper made for a line (#64).
+  const [lastLineId, setLastLineId] = useState<string | null>(null);
+  const [chordIdeas, setChordIdeas] = useState<ChordIdeasForLine | null>(null);
+  // Switching the helper off drops its ideas (React's adjust-state-while-rendering pattern).
+  if (!helperOn && chordIdeas) setChordIdeas(null);
   // An open helper review (#63): the song is read-only until it is applied or discarded.
   const [helperReview, setHelperReview] = useState<HelperReviewStart | null>(null);
   const columnStyle = { maxWidth: column };
@@ -293,6 +299,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
   };
   const tapOffset = (occId: string, sectionId: string, lineId: string, offset: number, pageY?: number) => {
     const focus = tapLetter(latest.current, { sectionId, lineId }, offset);
+    setLastLineId(lineId);
     setPickerOcc(occId);
     setPicker('picker' in focus ? focus.picker : null);
     setSelected('selected' in focus ? focus.selected : null);
@@ -650,7 +657,10 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
                               handleRef={(h) => (h ? handles.current.set(key, h) : handles.current.delete(key))}
                               onChangeText={(text) => apply(typeText(latest.current, section.id, line.id, text), occ.id)}
                               onEnter={(at) => apply(enter(latest.current, section.id, line.id, at), occ.id)}
-                              onFocus={focusLyric}
+                              onFocus={() => {
+                                focusLyric();
+                                setLastLineId(line.id);
+                              }}
                               onBackspace={(selection) => {
                                 const edited = backspace(latest.current, section.id, line.id, selection);
                                 if (!edited) return false;
@@ -717,6 +727,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
           open={picker && pickerLine ? { key: `${picker.sectionId}:${picker.lineId}:${picker.offset}:${picker.replace ?? ''}`, swapping: picker.replace !== undefined, context: letterContext(pickerLine.text, picker.offset) } : null}
           anchor={pickerAnchor?.box ?? null}
           used={usedChords(song)}
+          ideas={helperOn && picker && chordIdeas?.lineId === picker.lineId && chordIdeas.text === pickerLine?.text ? chordIdeas.symbols : undefined}
           songKey={song.key}
           onPlace={place}
           onClose={closePicker}
@@ -729,7 +740,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
         <HistorySheet open={historyOpen} song={song} versions={saved} now={now()} onSave={(name) => void saveVersion(name)} onCompare={openCompare} onClose={() => setHistoryOpen(false)} />
         {toast && covered ? <Toast text={toast.text} onUndo={toastUndo} top={TOAST_OVER_SHEET} /> : null}
         {exporting ? <ExportSheet song={song} onClose={() => setExporting(false)} /> : null}
-        {helperOn ? <HelperSheet open={helperOpen} songId={song.id} getSong={() => latest.current} onClose={() => setHelperOpen(false)} onReview={startHelperReview} /> : null}
+        {helperOn ? <HelperSheet open={helperOpen} songId={song.id} getSong={() => latest.current} lastLineId={lastLineId} onChordIdeas={setChordIdeas} onClose={() => setHelperOpen(false)} onReview={startHelperReview} /> : null}
       </View>
     </LayoutAnimationConfig>
   );
