@@ -5,6 +5,7 @@
  * `sound`/`instrumental` fields are not compared and stay as they are.
  */
 import { newId } from './ids';
+import { mergeSection } from './lineDiff';
 import type { ChordAnchor, ID, IdFactory, LyricLine, Section, SectionKind, Song, SongSnapshot } from './types';
 
 export type MetaField = 'title' | 'key' | 'bpm';
@@ -57,14 +58,6 @@ export interface Review {
   merged: Record<ID, MergedLine[]>;
 }
 
-// Same as the private helper in versions.ts (prototype `lineSig`).
-const lineSig = (l: { text: string; chords: ChordAnchor[] }) =>
-  `${l.text}§${l.chords
-    .slice()
-    .sort((a, b) => a.offset - b.offset)
-    .map((c) => `${c.offset}:${c.symbol}`)
-    .join(',')}`;
-
 const copyAnchors = (chords: ChordAnchor[]): ChordAnchor[] => chords.map((c) => ({ ...c }));
 
 /** Prototype `propFromSong`. */
@@ -93,37 +86,6 @@ export function proposalFromSnapshot(base: Song, snapshot: SongSnapshot): Propos
     }),
     arrangement: snapshot.arrangement.map((o) => o.sectionId).filter((id) => snapshot.sections[id]),
   };
-}
-
-/** Prototype `mergeRaw`: a deleted line goes after its nearest surviving earlier neighbour. */
-type RawItem = { kind: 'same' | 'edit' | 'add' | 'del'; from?: LyricLine; to?: ProposalLine };
-
-function mergeSection(bs: Section, ps: ProposalSection): RawItem[] {
-  const byId: Record<ID, LyricLine> = {};
-  const items: RawItem[] = [];
-  const seen = new Set<ID>();
-  for (const l of bs.lines) byId[l.id] = l;
-  for (const pl of ps.lines) {
-    const bl = pl.id ? byId[pl.id] : undefined;
-    if (bl && !seen.has(bl.id)) {
-      seen.add(bl.id);
-      items.push(lineSig(bl) === lineSig(pl) ? { kind: 'same', from: bl } : { kind: 'edit', from: bl, to: pl });
-    } else items.push({ kind: 'add', to: pl });
-  }
-  bs.lines.forEach((bl, j) => {
-    if (seen.has(bl.id)) return;
-    let at = 0;
-    for (let k = j - 1; k >= 0; k--) {
-      const prev = (bs.lines[k] as LyricLine).id;
-      const idx = items.findIndex((it) => it.from && it.from.id === prev);
-      if (idx >= 0) {
-        at = idx + 1;
-        break;
-      }
-    }
-    items.splice(at, 0, { kind: 'del', from: bl });
-  });
-  return items;
 }
 
 const metaOf = (src: { title: string; key?: string; bpm?: number | null }, f: MetaField): MetaValue => {
