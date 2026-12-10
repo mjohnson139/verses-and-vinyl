@@ -9,7 +9,7 @@ Version 0.3 builds the first release around Nava's priorities: write songs, keep
 
 Decisions this version locks in:
 
-- **No AI in version 1.** Songs are written by people. The prototype's AI helper, sound prompts and artist profiles are parked. *Update, 2026-12-10: the AI helper returns as an optional feature, off by default (`docs/decisions.md`, 2026-12-10). Sound prompts and artist profiles stay parked.*
+- **No AI in version 1 (superseded).** Songs are written by people. The prototype's AI helper, sound prompts and artist profiles are parked. *Update, 2026-12-10: the AI helper returns as an optional feature, off by default (`docs/decisions.md`, 2026-12-10). Sound prompts and artist profiles stay parked.*
 - **Protected automatically.** Every change saves on the device first and backs up to the user's own iCloud Drive or Google Drive within seconds, with nothing to press.
 - **Several devices, one at a time (version 1).** The same library opens and edits on phone and tablet; each device pulls the latest copy when it opens. Editing one song on two devices at the same moment is version 2.
 - **Print and Google Docs.** Print a chord sheet, or export a song straight into a Google Doc.
@@ -42,7 +42,7 @@ The songwriter owns the song and the data.
 1. **Creative ownership first.** Nothing changes a song without the songwriter seeing it and choosing to keep it.
 2. **Private by design.** Songs stay on the device and back up automatically to the user's own cloud account. We store nothing about users or their songs.
 3. **No central server.** Backup, sync and sharing work without a backend we operate.
-4. **No AI in version 1.** The songwriter writes every word. If AI ever returns, it is opt-in and invisible when off. *Update, 2026-12-10: it returns that way, with the songwriter's own Anthropic key (`docs/decisions.md`, 2026-12-10).*
+4. **No AI in version 1 (superseded).** The songwriter writes every word. If AI ever returns, it is opt-in and invisible when off. *Update, 2026-12-10: it returns that way, with the songwriter's own Anthropic key (`docs/decisions.md`, 2026-12-10).*
 5. **Structure is explicit.** Sections, repeats and chords are data, not formatted text.
 6. **One continuous song.** The editor has no page breaks; printing and export resolve the arrangement.
 7. **Phone-first, tablet-great.** Every action works one-handed on a phone and comfortably with a pencil or keyboard on a tablet.
@@ -65,7 +65,7 @@ Version 1 is song writing, automatic cloud protection, multi-device access, prin
 | Export | Google Docs; plain lyrics and ChordPro through the share sheet | ChordPro import, PDF |
 | Themes | Creative | Studio |
 | Sound page and artist profiles | Not in version 1 | Possible later; parked from the prototype |
-| AI features | None by default; an optional song helper, off by default, with the songwriter's own Anthropic key (epic #59) | OpenAI as a second provider (#66); on-device models |
+| AI features | None by default; an optional song helper, off by default, with the songwriter's own Anthropic key (epic #59) | A second provider (#66, not decided); on-device models |
 
 ## Data model
 
@@ -225,4 +225,4 @@ The biggest unknowns are how reliable automatic backup feels in daily use and ho
 
 ## About the prototype
 
-`prototype/index.html` is a single-file web app built in claude.ai. It is the behaviour reference for the editor: chord anchoring, wrapping, pasting, linked sections, arrange, history, and export formats. It also contains parked features (AI helper, sound page, artist profiles) that are **not** in version 1. Its storage and AI calls use claude.ai's artifact runtime (`window.claude`), which does not exist outside claude.ai; opened as a local file it runs in memory only and shows "Not saving here". Port its logic, not its plumbing.
+`prototype/index.html` is a single-file web app built in claude.ai. It is the behaviour reference for the editor: chord anchoring, wrapping, pasting, linked sections, arrange, history, and export formats. It also contains the AI helper, which is ported under epic #59 (`docs/decisions.md`, 2026-12-10), and parked features (sound page, artist profiles) that are **not** in version 1. Its storage and AI calls use claude.ai's artifact runtime (`window.claude`), which does not exist outside claude.ai; opened as a local file it runs in memory only and shows "Not saving here". Port its logic, not its plumbing.

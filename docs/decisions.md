@@ -12,7 +12,7 @@ Owner, 2026-12-05: "I know I said that was deprioritized, because Nava didn't wa
 - **We run no server.**
 - **Rejected:** a server with the owner's key. That is a server of ours.
 - **Not now:** on-device models (Apple Foundation Models, Gemini Nano). They are private and free, but they are too weak for full songs and many devices do not have them. They can come later as a second option.
-- **Later:** OpenAI as a second provider (#66).
+- **Not decided:** OpenAI as a second provider (#66). It adds a second host, so it needs an owner decision and a hard-line change first.
 - **Still before launch:** the review of store rules for young users.
 - Epic: #59. This replaces 2026-11-29 "No AI in version 1".
 
