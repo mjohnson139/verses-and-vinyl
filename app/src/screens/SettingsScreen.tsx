@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { KEY_TEST_MESSAGES, testAnthropicKey } from '../helper/anthropic';
 import { helperState, useHelper } from '../helper/useHelper';
 import { TextField } from '../ui/TextField';
@@ -24,7 +24,11 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const save = async () => {
     try {
       const saved = await helperState.saveKey(draft);
-      if (saved) setDraft('');
+      if (saved) {
+        setDraft('');
+        // On iOS a tap on Save leaves the field focused; closing the keyboard shows the masked key at once.
+        Keyboard.dismiss();
+      }
       setNote(saved ? 'Key saved' : 'This does not look like an Anthropic key.');
     } catch {
       setNote('Could not save the key.');
