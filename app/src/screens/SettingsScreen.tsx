@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { KEY_TEST_MESSAGES, testAnthropicKey } from '../helper/anthropic';
 import { helperState, useHelper } from '../helper/useHelper';
+import { TextField } from '../ui/TextField';
 import { COLUMN, color } from '../ui/theme';
 
 const SENDS_LINE = 'When it is on, the app sends a song and your key to Anthropic only when you ask the helper.';
@@ -73,7 +74,11 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                 testRun.current++;
                 setNote(helperState.setEnabled(on) ? null : 'Could not save this setting.');
               }}
-              trackColor={{ false: color.grab, true: color.pink }}
+              trackColor={{ false: color.switchOff, true: color.pink }}
+              ios_backgroundColor={color.switchOff}
+              thumbColor="#FFFFFF"
+              // React Native Web ignores thumbColor and trackColor.true when on; it needs its own props.
+              {...(Platform.OS === 'web' ? { activeThumbColor: '#FFFFFF', activeTrackColor: color.pink } : {})}
               accessibilityLabel="Song helper"
             />
           </View>
@@ -83,13 +88,11 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             <View style={styles.keyBlock}>
               <Text style={styles.lbl}>Anthropic key</Text>
               {keyTail ? <Text style={styles.small} testID="helper-key-tail">{`Saved key ends in ${keyTail}`}</Text> : null}
-              <TextInput
+              <TextField
                 testID="helper-key"
-                style={styles.input}
                 value={draft}
                 onChangeText={setDraft}
                 placeholder={keyTail ? 'Paste a new key' : 'Paste your key'}
-                placeholderTextColor={color.faint}
                 secureTextEntry
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -156,7 +159,6 @@ const styles = StyleSheet.create({
   small: { fontSize: 14, lineHeight: 20, color: color.muted },
   keyBlock: { gap: 10, marginTop: 8 },
   lbl: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: color.muted },
-  input: { minHeight: 48, borderWidth: 2, borderColor: color.border, borderRadius: 14, paddingHorizontal: 14, fontSize: 16, color: color.ink, backgroundColor: color.page },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   button: { minHeight: 44, paddingHorizontal: 16, borderRadius: 14, borderWidth: 2, borderColor: color.border, alignItems: 'center', justifyContent: 'center', backgroundColor: color.card },
   buttonPrimary: { backgroundColor: color.pink, borderColor: color.pink },
