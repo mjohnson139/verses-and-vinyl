@@ -12,7 +12,7 @@ tags: [google-docs, export, chords, monospace, table, drive-upload, docs-api, dr
 
 How does a song look in a Google Doc so that each chord stays over the right letter? We must check long lines, and we must check Google Docs mobile as well as desktop. Concept v0.3 lists two layouts: monospace chord lines, or a two-row table per line. It also lists two upload methods: Drive upload with conversion, or the Docs API.
 
-**Answer: pending the owner's check.** Nothing in this spike called Google. The owner uploads the sample files by hand. See "Decision: pending the owner's check" below.
+**Answer: the monospace layout (variant A).** The owner opened both samples in Google Docs and chose it on 2026-12-10: "Monospaced all the way." Decision: `docs/decisions.md`, 2026-12-10.
 
 ## What is in the repo
 
@@ -95,9 +95,9 @@ Use a computer first, then a phone.
 8. Take a screenshot of each Doc on the computer and on each phone. Put them in the PR.
 9. Tell us which variant you prefer, and what is wrong with the other one.
 
-## Decision: pending the owner's check
+## Decision
 
-Not written in `docs/decisions.md`. Recommended default:
+The owner chose variant A on 2026-12-10 (`docs/decisions.md`). The recommendation was:
 
 1. **Layout: variant A, monospace at 68 columns**, unless the phone check shows the rows wrap apart. Reasons: we control the line breaks, a chord is always over its letter in a fixed-width font, and it looks like the print page. Variant B has a risk with long lines that we cannot control, and it has many cells to convert.
 2. **Upload method: Drive upload with conversion of HTML.** Reasons: the code is small, it needs one request, and it works with `drive.file`. Use the Docs API only if the owner finds the converter breaks variant A (for example it drops `&nbsp;` or the font).
