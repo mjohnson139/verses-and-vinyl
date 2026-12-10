@@ -14,8 +14,8 @@ export const color = {
   undo: '#FFB8D2',
   // An icon button while pressed (prototype .ib:hover).
   pressed: '#FBE3EC',
-  // The gear button in the library header while pressed.
-  gearPressed: '#FBE3EC',
+  // The song helper switch's off track: grey-pink, 3:1 against the white card.
+  switchOff: '#A08697',
   danger: '#B0124F',
   emptyBorder: '#EFB6CC',
   verseBg: '#ECE5FF',

@@ -1,9 +1,9 @@
 import { KEYS, bpmTag, keyTag, setKey, typeBpm } from '@verses-and-vinyl/domain';
 import type { Song } from '@verses-and-vinyl/domain';
 import { useState } from 'react';
-import type { TextStyle } from 'react-native';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Sheet, SheetScrollView } from '../ui/Sheet';
+import { TextField } from '../ui/TextField';
 import { color } from '../ui/theme';
 import { stepKey } from './history';
 
@@ -76,7 +76,7 @@ export function SongDetails({ song, onChange }: Props) {
             Details
           </Text>
           <Text style={styles.label}>Tempo</Text>
-          <TextInput
+          <TextField
             testID="bpm-input"
             style={styles.input}
             value={draft}
@@ -87,7 +87,6 @@ export function SongDetails({ song, onChange }: Props) {
             onBlur={() => setDraft(stored)}
             keyboardType="number-pad"
             placeholder="bpm"
-            placeholderTextColor={color.faint}
             maxLength={3}
             accessibilityLabel="Tempo"
           />
@@ -128,7 +127,6 @@ function Chip({ label, testID, checked, onPress }: { label: string; testID: stri
   );
 }
 
-const noOutline = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as TextStyle;
 
 const styles = StyleSheet.create({
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
@@ -147,17 +145,7 @@ const styles = StyleSheet.create({
   sheetInner: { padding: 18, paddingBottom: 28 },
   heading: { fontSize: 22, fontWeight: '800', color: color.ink, marginBottom: 12 },
   label: { fontSize: 13, fontWeight: '700', color: color.muted, marginTop: 8, marginBottom: 6 },
-  input: {
-    ...noOutline,
-    minHeight: 44,
-    paddingHorizontal: 12,
-    fontSize: 16,
-    color: color.ink,
-    backgroundColor: color.card,
-    borderWidth: 2,
-    borderColor: color.border,
-    borderRadius: 14,
-  },
+  input: { paddingHorizontal: 12 },
   groups: { gap: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {

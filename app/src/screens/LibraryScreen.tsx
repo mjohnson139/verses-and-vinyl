@@ -95,16 +95,6 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
         </Text>
         <View style={styles.headButtons}>
           <Pressable
-            style={({ pressed }) => [styles.menuButton, pressed && styles.gearButtonOn]}
-            onPress={onOpenSettings}
-            testID="settings-button"
-            accessibilityRole="button"
-            accessibilityLabel="Settings"
-            hitSlop={6}
-          >
-            <GearIcon color={color.ink} />
-          </Pressable>
-          <Pressable
             style={({ pressed }) => [styles.menuButton, (pressed || menuOpen) && styles.menuButtonOn]}
             onPress={() => setMenuOpen(true)}
             testID="menu"
@@ -220,6 +210,22 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
                 <Text style={styles.itemTitle}>Bring songs back in</Text>
                 <Text style={styles.itemSmall}>From a backup zip or song files.</Text>
               </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.item, styles.itemRow, pressed && styles.itemPressed]}
+                onPress={() => {
+                  setMenuOpen(false);
+                  onOpenSettings();
+                }}
+                testID="settings-button"
+                accessibilityRole="menuitem"
+                accessibilityLabel="Settings"
+              >
+                <GearIcon color={color.ink} size={22} />
+                <View style={styles.itemText}>
+                  <Text style={styles.itemTitle}>Settings</Text>
+                  <Text style={styles.itemSmall}>The song helper and your key.</Text>
+                </View>
+              </Pressable>
             </View>
           </View>
         </View>
@@ -235,7 +241,6 @@ const styles = StyleSheet.create({
   headButtons: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   menuButton: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 4 },
   menuButtonOn: { backgroundColor: '#FBE3EC' },
-  gearButtonOn: { backgroundColor: color.gearPressed },
   bar: { width: 20, height: 2.5, borderRadius: 2, backgroundColor: color.ink },
   scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(42, 20, 56, 0.12)' },
   menuColumn: { width: '100%', maxWidth: COLUMN, alignSelf: 'center', alignItems: 'flex-end', paddingTop: 76, paddingHorizontal: 18 },
@@ -254,6 +259,8 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   item: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, gap: 3 },
+  itemRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  itemText: { flex: 1, gap: 3 },
   itemPressed: { backgroundColor: color.chip },
   itemOff: { opacity: 0.45 },
   itemTitle: { fontSize: 16, fontWeight: '800', color: color.ink },

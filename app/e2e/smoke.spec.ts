@@ -1369,6 +1369,7 @@ test('the helper button shows only while the helper is on and has a key', async 
   await openEditor();
   await expect(page.getByTestId('helper-button')).toHaveCount(0);
   await closeEditor();
+  await page.getByTestId('menu').click();
   await page.getByTestId('settings-button').click();
   await expect(page.getByTestId('helper-switch').getByRole('switch')).not.toBeChecked();
   await expect(page.getByTestId('helper-key')).toHaveCount(0);
@@ -1389,6 +1390,7 @@ test('the helper button shows only while the helper is on and has a key', async 
   await closeEditor();
 
   // Off again: the button is gone.
+  await page.getByTestId('menu').click();
   await page.getByTestId('settings-button').click();
   await page.getByTestId('helper-switch').getByRole('switch').click({ force: true });
   await expect(page.getByTestId('helper-switch').getByRole('switch')).not.toBeChecked();
@@ -1399,6 +1401,7 @@ test('the helper button shows only while the helper is on and has a key', async 
 
 test('the helper button needs a saved key, and goes when the key is removed', async ({ page }) => {
   const sw = page.getByTestId('helper-switch').getByRole('switch');
+  await page.getByTestId('menu').click();
   await page.getByTestId('settings-button').click();
   await sw.click({ force: true });
   await expect(sw).toBeChecked();
@@ -1410,6 +1413,7 @@ test('the helper button needs a saved key, and goes when the key is removed', as
   await page.getByTestId('back').click();
 
   // A short key is refused.
+  await page.getByTestId('menu').click();
   await page.getByTestId('settings-button').click();
   await page.getByTestId('helper-key').fill('sk-short');
   await page.getByTestId('helper-key-save').click();
@@ -1423,6 +1427,7 @@ test('the helper button needs a saved key, and goes when the key is removed', as
   await page.getByTestId('back').click();
 
   // Remove the key with the switch still on: the button is gone.
+  await page.getByTestId('menu').click();
   await page.getByTestId('settings-button').click();
   await page.getByTestId('helper-key-remove').click();
   await expect(sw).toBeChecked();
@@ -1462,6 +1467,7 @@ async function openChatOnNewSong(page: Page, replies: Reply[], options: { reduce
   }, replies);
   await page.goto('/');
   await expect(page.getByTestId('library')).toBeVisible();
+  await page.getByTestId('menu').click();
   await page.getByTestId('settings-button').click();
   await page.getByTestId('helper-switch').getByRole('switch').click({ force: true });
   await page.getByTestId('helper-key').fill('sk-ant-fake-key-0000001234');

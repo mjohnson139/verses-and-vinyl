@@ -138,30 +138,58 @@ export function CheckIcon({ color, size = 18 }: IconProps & { size?: number }) {
 
 const styles = StyleSheet.create({ fill: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 } });
 
-/** A gear: a ring with eight teeth. */
+/** A gear, drawn as the usual settings glyph: a ring with eight rounded teeth round it and a small ring in the centre. */
 export function GearIcon({ color, size = 22 }: IconProps & { size?: number }) {
   const u = size / 24;
-  const tooth = { position: 'absolute', left: 10.5 * u, top: 1 * u, width: 3 * u, height: 22 * u, borderRadius: 1.5 * u, backgroundColor: color } as const;
+  const stroke = 2.4 * u;
+  const tooth = { position: 'absolute', left: 10.4 * u, top: 1 * u, width: 3.2 * u, height: 5 * u, borderRadius: 1.4 * u, backgroundColor: color } as const;
+  const ring = (radius: number) => ({ position: 'absolute', left: (12 - radius) * u, top: (12 - radius) * u, width: 2 * radius * u, height: 2 * radius * u, borderRadius: radius * u, borderWidth: stroke, borderColor: color }) as const;
   return (
     <View style={{ width: size, height: size }}>
-      {[0, 45, 90, 135].map((deg) => (
-        <View key={deg} style={[tooth, { transform: [{ rotate: `${deg}deg` }] }]} />
+      {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+        <View key={deg} style={[styles.fill, { transform: [{ rotate: `${deg}deg` }] }]}>
+          <View style={tooth} />
+        </View>
       ))}
-      <View style={{ position: 'absolute', left: 4.5 * u, top: 4.5 * u, width: 15 * u, height: 15 * u, borderRadius: 7.5 * u, borderWidth: 3 * u, borderColor: color, backgroundColor: 'transparent' }} />
+      <View style={ring(7.5)} />
+      <View style={ring(2.8)} />
     </View>
   );
 }
 
-/** A four-point spark: two thin diamonds crossing, drawn from squares turned 45°. */
-export function SparkIcon({ color, size = 20 }: IconProps & { size?: number }) {
+/**
+ * Magic stars (prototype `I.spark`, a four-point star with curved sides): one big star with a small one top right and a
+ * tiny one bottom left. The app has no SVG library, so each star is stacked rows, each as wide as the star is there.
+ */
+export function SparkIcon({ color, size = 22 }: IconProps & { size?: number }) {
   const u = size / 24;
-  const arm = (w: number, h: number) => ({ position: 'absolute', left: 12 * u - w / 2, top: 12 * u - h / 2, width: w, height: h, borderRadius: Math.min(w, h) / 2, backgroundColor: color }) as const;
   return (
     <View style={{ width: size, height: size }}>
-      <View style={arm(3 * u, 22 * u)} />
-      <View style={arm(22 * u, 3 * u)} />
-      <View style={[arm(3 * u, 12 * u), { transform: [{ rotate: '45deg' }] }]} />
-      <View style={[arm(3 * u, 12 * u), { transform: [{ rotate: '-45deg' }] }]} />
+      <Star color={color} u={u} cx={10} cy={14} r={9.5} />
+      <Star color={color} u={u} cx={19} cy={5} r={4.5} />
+      <Star color={color} u={u} cx={3.5} cy={20.5} r={3} />
     </View>
+  );
+}
+
+const CURVE = 0.55;
+
+/** A four-point star with curved sides: |x/r|^0.55 + |y/r|^0.55 = 1, cut into 1px-high rows. */
+function Star({ color, u, cx, cy, r }: { color: string; u: number; cx: number; cy: number; r: number }) {
+  const rows = Math.max(3, Math.round(2 * r * u));
+  const rowHeight = (2 * r * u) / rows;
+  return (
+    <>
+      {Array.from({ length: rows }, (_, i) => {
+        const y = (i + 0.5) / rows * 2 - 1;
+        const half = (1 - Math.abs(y) ** CURVE) ** (1 / CURVE) * r * u;
+        return (
+          <View
+            key={i}
+            style={{ position: 'absolute', left: cx * u - half, top: (cy - r) * u + i * rowHeight, width: 2 * half, height: rowHeight + 0.4, backgroundColor: color }}
+          />
+        );
+      })}
+    </>
   );
 }

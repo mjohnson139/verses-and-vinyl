@@ -1,12 +1,12 @@
 import type { Song, Version } from '@verses-and-vinyl/domain';
 import { useEffect, useState } from 'react';
-import type { TextStyle } from 'react-native';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeInDown, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../ui/haptics';
 import { history, historyEasing } from '../ui/motion';
 import { Sheet, SheetScrollView } from '../ui/Sheet';
+import { TextField } from '../ui/TextField';
 import { color } from '../ui/theme';
 import { Vinyl } from '../ui/Vinyl';
 import { HISTORY_COPY, labelColor, savedCount, versionRow } from './historySheet';
@@ -64,23 +64,18 @@ export function HistorySheet({ open, song, versions, now, onSave, onCompare, onC
         </View>
 
         <View style={styles.saveRow}>
-          {/* The field sits in its own box: on iOS a TextInput that was itself a flex child of the row drew its
-              placeholder too low and cut it off (owner, 2026-12-09, on the cd3c9ae preview build). */}
-          <View style={styles.field}>
-            <TextInput
-              testID="version-name"
-              style={styles.input}
-              value={name}
-              onChangeText={setName}
-              onSubmitEditing={save}
-              placeholder={HISTORY_COPY.placeholder}
-              placeholderTextColor={color.faint}
-              accessibilityLabel="Version name"
-              autoComplete="off"
-              returnKeyType="done"
-              maxLength={200}
-            />
-          </View>
+          <TextField
+            boxStyle={styles.field}
+            testID="version-name"
+            value={name}
+            onChangeText={setName}
+            onSubmitEditing={save}
+            placeholder={HISTORY_COPY.placeholder}
+            accessibilityLabel="Version name"
+            autoComplete="off"
+            returnKeyType="done"
+            maxLength={200}
+          />
           <Pressable onPress={save} style={({ pressed }) => [styles.save, pressed && styles.savePressed]} accessibilityRole="button" accessibilityLabel="Save version" testID="version-save">
             <Text style={styles.saveText}>{HISTORY_COPY.save}</Text>
           </Pressable>
@@ -147,8 +142,6 @@ function Row({ row, first, fresh, onCompare }: { row: VersionRow; first: boolean
   );
 }
 
-const noOutline = (web ? { outlineStyle: 'none' } : {}) as TextStyle;
-
 const styles = StyleSheet.create({
   // The same sheet as Key & tempo (SongDetails.tsx).
   sheet: {
@@ -168,21 +161,6 @@ const styles = StyleSheet.create({
   closeText: { fontSize: 18, fontWeight: '700', color: color.ink },
   saveRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
   field: { flex: 1, minWidth: 0 },
-  input: {
-    ...noOutline,
-    // A fixed height with no vertical padding keeps the placeholder whole on iOS (owner, 2026-12-06: it was cut off).
-    // No flex and no textAlignVertical on iOS: the placeholder sat too low there (owner, 2026-12-09).
-    height: 44,
-    paddingVertical: 0,
-    paddingHorizontal: 14,
-    ...(Platform.OS === 'android' ? { textAlignVertical: 'center' as const } : {}),
-    fontSize: 16,
-    color: color.ink,
-    backgroundColor: color.card,
-    borderRadius: 14,
-    borderWidth: 2,
-    borderColor: color.border,
-  },
   save: { height: 44, paddingHorizontal: 18, borderRadius: 999, backgroundColor: color.pink, alignItems: 'center', justifyContent: 'center' },
   savePressed: { backgroundColor: color.pinkDeep },
   saveText: { fontSize: 16, fontWeight: '700', color: color.onAccent },
