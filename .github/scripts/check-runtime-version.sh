@@ -9,9 +9,16 @@
 set -euo pipefail
 
 variant="${1:?usage: check-runtime-version.sh <main|preview>}"
+# The platforms to check, separated by spaces. The workflow sets "ios" for now
+# (owner, 2026-12-10: Android is not tested). Unset checks both.
+platforms="${CHECK_PLATFORMS:-ios android}"
 failed=0
 
-for platform in ios android; do
+for platform in $platforms; do
+  if [[ "$platform" != ios && "$platform" != android ]]; then
+    echo "::error title=Unknown platform::CHECK_PLATFORMS has '$platform'. Use ios, android or both."
+    exit 1
+  fi
   here=$(APP_VARIANT="$variant" npx expo-updates runtimeversion:resolve --platform "$platform" | tail -n 1 | jq -r '.runtimeVersion')
   built=$(eas build:list --build-profile "$variant" --platform "$platform" --status finished --limit 1 --json --non-interactive \
     | jq -r '.[0].runtime.version // empty')
