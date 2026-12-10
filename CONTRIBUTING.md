@@ -35,7 +35,7 @@ Add Expo packages with `npx expo install` from `app/`, so the versions match the
 
 This is a hard line. Pull requests that add any of the following are closed:
 
-- AI features of any kind
+- AI outside the opt-in song helper (epic #59), or any AI that is on by default
 - a server, or anything that needs one
 - analytics, crash reporters or ad SDKs
 - cookies, device IDs or fingerprinting
