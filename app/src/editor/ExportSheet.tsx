@@ -165,14 +165,19 @@ export function ExportSheet({
               </Text>
               <Text style={styles.subtitle}>{exportSubtitle(format)}</Text>
             </View>
+            {/* The plain ✕ of History and the Song helper (owner, 2026-12-11). */}
             <Pressable
-              style={styles.close}
+              style={({ pressed }) => [
+                styles.close,
+                pressed && styles.closePressed,
+              ]}
               onPress={onClose}
               testID="export-close"
               accessibilityRole="button"
               accessibilityLabel="Close"
+              hitSlop={8}
             >
-              <Text style={styles.closeText}>×</Text>
+              <Text style={styles.closeText}>✕</Text>
             </Pressable>
           </View>
           <View style={styles.segments} accessibilityRole="tablist">
@@ -341,16 +346,9 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: color.card,
-    borderWidth: 2,
-    borderColor: color.border,
   },
-  closeText: {
-    fontSize: 24,
-    lineHeight: 28,
-    fontWeight: "700",
-    color: color.ink,
-  },
+  closePressed: { backgroundColor: color.pressed },
+  closeText: { fontSize: 18, fontWeight: "700", color: color.ink },
   segments: {
     flexDirection: "row",
     gap: 4,
