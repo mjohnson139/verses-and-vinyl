@@ -47,6 +47,8 @@ const COLLAPSE = 56;
 const SMALL_TITLE = 0.55;
 /** The gap between the version line and a toast. */
 const TOAST_GAP = 12;
+/** The menu card's top edge, under the menu button of the large title row. */
+const MENU_TOP = 76;
 
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
 export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice }: Props) {
@@ -78,6 +80,12 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
     [],
   );
   const [menuOpen, setMenuOpen] = useState(false);
+  // The menu opens just under the menu button, which sits higher once the title is small.
+  const [menuTop, setMenuTop] = useState(MENU_TOP);
+  const openMenu = () => {
+    setMenuTop(!reduced && scrollY.value >= COLLAPSE ? MENU_TOP - 18 : MENU_TOP);
+    setMenuOpen(true);
+  };
   // What a menu action is doing ("Backing up…") or found, shown in a toast.
   const [busy, setBusy] = useState<string | null>(null);
   const [menuNote, setMenuNote] = useState<string | null>(null);
@@ -122,7 +130,7 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
         <View style={styles.headButtons}>
           <Pressable
             style={({ pressed }) => [styles.menuButton, (pressed || menuOpen) && styles.menuButtonOn]}
-            onPress={() => setMenuOpen(true)}
+            onPress={openMenu}
             testID="menu"
             accessibilityRole="button"
             accessibilityLabel="Menu"
@@ -219,7 +227,7 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
       {menuOpen ? (
         <View style={StyleSheet.absoluteFill} testID="menu-sheet">
           <Pressable style={styles.scrim} onPress={() => setMenuOpen(false)} accessibilityRole="button" accessibilityLabel="Close menu" />
-          <View style={styles.menuColumn} pointerEvents="box-none">
+          <View style={[styles.menuColumn, { paddingTop: menuTop }]} pointerEvents="box-none">
             <View style={styles.menu} accessibilityRole="menu">
               <Pressable
                 style={({ pressed }) => [styles.item, pressed && styles.itemPressed, !entries.length && styles.itemOff]}
@@ -276,7 +284,7 @@ const styles = StyleSheet.create({
   menuButtonOn: { backgroundColor: '#FBE3EC' },
   bar: { width: 20, height: 2.5, borderRadius: 2, backgroundColor: color.ink },
   scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(42, 20, 56, 0.12)' },
-  menuColumn: { width: '100%', maxWidth: COLUMN, alignSelf: 'center', alignItems: 'flex-end', paddingTop: 76, paddingHorizontal: 18 },
+  menuColumn: { width: '100%', maxWidth: COLUMN, alignSelf: 'center', alignItems: 'flex-end', paddingHorizontal: 18 },
   menu: {
     width: 290,
     maxWidth: '100%',
