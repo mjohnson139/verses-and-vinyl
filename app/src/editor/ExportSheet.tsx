@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import type { TextStyle } from "react-native";
 import {
   AccessibilityInfo,
-  Modal,
   Platform,
   Pressable,
   Share,
@@ -16,8 +15,9 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CheckIcon, CopyIcon } from "../ui/icons";
+import { Sheet } from "../ui/Sheet";
 import { Toast } from "../ui/Toast";
-import { COLUMN, color } from "../ui/theme";
+import { color } from "../ui/theme";
 import { copyText } from "./clipboard";
 import {
   COPY_FAILED,
@@ -68,13 +68,21 @@ export function ExportButton({ onPress }: { onPress: () => void }) {
 
 /** The Export sheet (prototype `exportHTML`, `openExport`, `copyExport`): a preview of the text, Share and Copy. */
 export function ExportSheet({
+  open,
   song,
   onClose,
 }: {
+  open: boolean;
   song: Song;
   onClose: () => void;
 }) {
   const [format, setFormat] = useState<ExportFormat>("lyrics");
+  // Each open starts on Lyrics, as when the sheet was mounted fresh for each open.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setFormat("lyrics");
+  }
   const [toast, setToast] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [copied, setCopied] = useState(false);
@@ -132,26 +140,24 @@ export function ExportSheet({
     }
   };
 
+  // The shared bottom sheet (owner, 2026-12-10): a grab handle, drag down to close, and no tint behind it.
   return (
-    <Modal
-      visible
-      transparent
-      animationType={Platform.OS === "web" ? "none" : "slide"}
-      onRequestClose={onClose}
-    >
-      <View style={styles.overlay}>
-        <Pressable
-          style={styles.scrim}
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close export"
-        />
+    <>
+      <Sheet
+        inline
+        visible={open}
+        onClose={onClose}
+        maxHeight={0.92}
+        closeLabel="Close export"
+        scrimTestID="export-backdrop"
+        style={styles.sheet}
+      >
         <View
-          style={[styles.sheet, { paddingBottom: 18 + insets.bottom }]}
+          style={[styles.inner, { paddingBottom: 18 + insets.bottom }]}
           testID="export-sheet"
           accessibilityLabel="Export song"
-          accessibilityViewIsModal
         >
+          <View style={styles.grab} />
           <View style={styles.header}>
             <View style={styles.headerText}>
               <Text style={styles.title} accessibilityRole="header">
@@ -252,9 +258,9 @@ export function ExportSheet({
             <Text style={styles.printText}>Print chord sheet</Text>
           </Pressable>
         </View>
-        {toast ? <Toast text={toast} bottom={insets.bottom + 28} /> : null}
-      </View>
-    </Modal>
+      </Sheet>
+      {toast ? <Toast text={toast} bottom={insets.bottom + 28} /> : null}
+    </>
   );
 }
 
@@ -303,23 +309,22 @@ const styles = StyleSheet.create({
     borderColor: color.ink,
     transform: [{ rotate: "45deg" }],
   },
-  overlay: { flex: 1, justifyContent: "flex-end" },
-  scrim: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(42, 20, 56, 0.45)",
-  },
   sheet: {
-    width: "100%",
-    maxWidth: COLUMN,
-    alignSelf: "center",
     backgroundColor: color.page,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderWidth: 2,
     borderBottomWidth: 0,
     borderColor: color.border,
-    paddingHorizontal: 18,
-    paddingTop: 18,
+  },
+  inner: { paddingHorizontal: 18, paddingTop: 10 },
+  grab: {
+    width: 44,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: color.grab,
+    alignSelf: "center",
+    marginBottom: 8,
   },
   header: {
     flexDirection: "row",
