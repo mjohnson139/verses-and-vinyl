@@ -1,6 +1,8 @@
 import type { Song, songHelper } from '@verses-and-vinyl/domain';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { ComponentRef } from 'react';
+import Animated from 'react-native-reanimated';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { deviceFs, storeRoot } from '../store/deviceFs';
 import { Sheet, SheetScrollView } from '../ui/Sheet';
@@ -44,6 +46,7 @@ export function HelperSheet({ open, songId, getSong, lastLineId, onClose, onRevi
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
+  const turnsRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const [tab, setTab] = useState<HelperTab>('ask');
   const tools = useHelperTools({ open, getSong, lastLineId, onChordIdeas });
 
@@ -100,12 +103,13 @@ export function HelperSheet({ open, songId, getSong, lastLineId, onClose, onRevi
         </View>
 
         {tab !== 'ask' ? (
-          <SheetScrollView contentContainerStyle={styles.turns} keyboardShouldPersistTaps="handled" testID="helper-tool-scroll">
+          <SheetScrollView style={styles.shrink} contentContainerStyle={styles.turns} keyboardShouldPersistTaps="handled" testID="helper-tool-scroll">
             <HelperToolPanel tool={tab} tools={tools} />
           </SheetScrollView>
         ) : (
           <>
-        <SheetScrollView contentContainerStyle={styles.turns} keyboardShouldPersistTaps="handled" testID="helper-turns">
+        {/* The turns scroll and shrink; the Ask box below them always stays in the sheet (owner, 2026-12-10). */}
+        <SheetScrollView ref={turnsRef} style={styles.shrink} contentContainerStyle={styles.turns} keyboardShouldPersistTaps="handled" onContentSizeChange={() => turnsRef.current?.scrollToEnd({ animated: false })} testID="helper-turns">
           {chat.turns.length === 0 && isEmptySong(getSong()) ? <Text style={styles.hint}>{HELPER_COPY.emptyHint}</Text> : null}
           {chat.turns.map((t, i) => (
             <View key={i} style={[styles.bubble, t.role === 'user' ? styles.mine : styles.theirs]} testID={t.role === 'user' ? 'helper-request' : 'helper-summary'}>
@@ -125,28 +129,28 @@ export function HelperSheet({ open, songId, getSong, lastLineId, onClose, onRevi
           ) : null}
         </SheetScrollView>
 
-        <View style={styles.askRow}>
-          <View style={styles.field}>
-            <TextInput
-              testID="helper-ask"
-              style={styles.input}
-              value={ask}
-              onChangeText={setAsk}
-              onSubmitEditing={() => void send()}
-              placeholder={HELPER_COPY.placeholder}
-              placeholderTextColor={color.faint}
-              accessibilityLabel="Ask the helper"
-              autoComplete="off"
-              returnKeyType="send"
-              editable={!sending}
-            />
-          </View>
+        {/* A big box, as in the prototype: a request is often a sentence or two (owner, 2026-12-10). */}
+        <View style={styles.askBlock}>
+          <TextInput
+            testID="helper-ask"
+            style={styles.input}
+            value={ask}
+            onChangeText={setAsk}
+            placeholder={HELPER_COPY.placeholder}
+            placeholderTextColor={color.faint}
+            accessibilityLabel="Ask the helper"
+            autoComplete="off"
+            multiline
+            scrollEnabled
+            textAlignVertical="top"
+            editable={!sending}
+          />
           {sending ? (
             <Pressable style={({ pressed }) => [styles.ghost, pressed && styles.closePressed]} onPress={cancel} accessibilityRole="button" testID="helper-cancel">
               <Text style={styles.ghostText}>{HELPER_COPY.cancel}</Text>
             </Pressable>
           ) : (
-            <Pressable style={({ pressed }) => [styles.send, pressed && styles.sendPressed]} onPress={() => void send()} accessibilityRole="button" testID="helper-send">
+            <Pressable style={({ pressed }) => [styles.send, pressed && styles.sendPressed, !ask.trim() && styles.sendOff]} onPress={() => void send()} disabled={!ask.trim()} accessibilityRole="button" accessibilityState={{ disabled: !ask.trim() }} testID="helper-send">
               <Text style={styles.sendText}>{HELPER_COPY.send}</Text>
             </Pressable>
           )}
@@ -160,7 +164,9 @@ export function HelperSheet({ open, songId, getSong, lastLineId, onClose, onRevi
 
 const styles = StyleSheet.create({
   sheet: { backgroundColor: color.page, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 2, borderBottomWidth: 0, borderColor: color.border },
-  inner: { paddingTop: 8, paddingHorizontal: 16 },
+  // The sheet has a max height; the inner view and the turns must shrink to it, or the Ask box falls off the bottom.
+  inner: { paddingTop: 8, paddingHorizontal: 16, flexShrink: 1, minHeight: 0 },
+  shrink: { flexShrink: 1, minHeight: 0 },
   grab: { width: 44, height: 5, borderRadius: 3, backgroundColor: color.grab, alignSelf: 'center', marginBottom: 8 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   title: { flex: 1, fontSize: 22, lineHeight: 28, fontWeight: '800', color: color.ink },
@@ -182,9 +188,24 @@ const styles = StyleSheet.create({
   working: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   workingText: { fontSize: 14, color: color.muted },
   error: { fontSize: 14, lineHeight: 20, color: color.danger, fontWeight: '700' },
-  askRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
-  field: { flex: 1, minHeight: 48, borderRadius: 14, borderWidth: 2, borderColor: color.border, backgroundColor: color.card, justifyContent: 'center', paddingHorizontal: 12 },
-  input: { fontSize: 16, color: color.ink, paddingVertical: 8 },
+  askBlock: { gap: 8, marginTop: 8 },
+  // The prototype's box: at least 96 high, 16 on 1.45 lines. It grows with the text to 160, then scrolls.
+  input: {
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}),
+    minHeight: 96,
+    maxHeight: 160,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: color.border,
+    backgroundColor: color.card,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 10,
+    fontSize: 16,
+    lineHeight: 23,
+    color: color.ink,
+  },
+  sendOff: { opacity: 0.45 },
   send: { minHeight: 48, paddingHorizontal: 18, borderRadius: 14, backgroundColor: color.pink, alignItems: 'center', justifyContent: 'center' },
   sendPressed: { opacity: 0.8 },
   sendText: { fontSize: 15, fontWeight: '800', color: color.onAccent },

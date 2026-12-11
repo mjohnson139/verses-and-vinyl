@@ -76,3 +76,32 @@ describe('the name field keeps its placeholder whole on iOS', () => {
     expect(input.replace(/\.\.\.\(Platform\.OS === 'android'[^\n]*/, '')).not.toMatch(/textAlignVertical/);
   });
 });
+
+// Owner, 2026-12-10, on the 0b577ee iOS preview build: the Settings key field still drew its hint low and cut it off.
+// Root cause: React Native 0.88 reuses native text input views, and a one-line input keeps the line height of the
+// last input that used the view (react-native issue #59132). `lineBreakModeIOS` gives the hint its own paragraph style.
+describe('every one-line text input keeps its hint centred on iOS', () => {
+  const files = (dir: string): string[] =>
+    fs.readdirSync(path.join(src, dir), { withFileTypes: true }).flatMap((e) => {
+      const rel = path.join(dir, e.name);
+      if (e.isDirectory()) return e.name === '__tests__' ? [] : files(rel);
+      return /\.tsx$/.test(e.name) ? [rel] : [];
+    });
+  // The song title sets its own lineHeight, which also gives it a paragraph style.
+  const ownLineHeight = new Set(['song-title']);
+  it('is multiline, sets lineBreakModeIOS, or sets its own lineHeight', () => {
+    const bad: string[] = [];
+    for (const file of files('.')) {
+      for (const m of read(file).matchAll(/<TextInput\b([\s\S]*?)\/>/g)) {
+        const block = m[1];
+        const id = /testID="([^"]+)"/.exec(block)?.[1] ?? '';
+        if (/\bmultiline\b/.test(block) || /lineBreakModeIOS=/.test(block) || ownLineHeight.has(id)) continue;
+        bad.push(`${file} ${id}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+  it('is on the shared text field', () => {
+    expect(read('ui/TextField.tsx')).toMatch(/lineBreakModeIOS="tail"/);
+  });
+});
