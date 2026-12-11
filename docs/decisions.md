@@ -39,6 +39,12 @@ Decided in #64, as part of the song helper decision above.
 - **Rhymes are cached in memory only.** The cache has one answer for each word. It ignores case. It is lost when the app closes.
 - **Tools never write lyric lines.** They only show results. The songwriter places a chord from Helper ideas in the chord picker.
 
+### 2026-12-11: Over-the-air updates publish on their own, one PR on preview at a time
+Owner, 2026-12-11: "really need to figure out how to get these over-the-air updates out there automatically."
+- **The runtime check finds uploaded builds.** `.github/scripts/check-runtime-version.sh` takes the newest finished build of the variant's app id, from a cloud build of that profile or a build sent with `eas upload` (whose `fingerprint.hash` is its runtime version). Before this, it read only cloud builds, so every publish failed after the owner moved to local Mac builds.
+- **A preview lock replaces "the last PR pushed wins".** The PR with the `on-preview` label holds the preview channel. A push to another PR waits (`waiting-for-preview`) and publishes when the holder is merged or closed, or when someone removes its `on-preview` label. A label was chosen over "latest push wins" because a push to any PR could replace the build under test; it was chosen over a label the owner adds by hand because that is a step by hand.
+- **Nobody publishes by hand,** and nobody pastes publish prompts on the owner's Mac. Publishing by hand to `preview` (2026-12-09 entry) stays only for when GitHub Actions is down.
+
 ### 2026-12-10: Google Docs export uses the monospace layout
 Owner, 2026-12-10, after opening both samples in Google Docs: "Monospaced all the way."
 - **Layout: a chord row over each lyric row, in a monospace font, wrapped at 68 columns** (`docsMonospaceHtml` in `domain/src/docsHtml.ts`). The two-row table layout is not used.

@@ -42,19 +42,11 @@ eas upload -p ios --build-path ./vv-preview.ipa --fingerprint <runtimeVersion>
 
 `eas upload` gives an install link that works on the devices registered for ad hoc builds.
 
-**2. Do not expect the CI check to pass.** `eas upload` records an iOS build with no build profile, no runtime version, no channel and no commit. `.github/scripts/check-runtime-version.sh` asks `eas build:list --build-profile preview --status finished` for the latest build's `runtime.version`, so the uploaded build is invisible to it. The `publish` job still fails, and CI publishes no update for the PR.
+**2. The CI check finds the uploaded build** (since 2026-12-11). `eas upload` records an iOS build with no build profile, no runtime version, no channel and no commit, but with `fingerprint.hash`, which is the runtime version given with `--fingerprint`. `.github/scripts/check-runtime-version.sh` takes the newest finished build of the variant's app id (`app.versesandvinyl.preview` or `app.versesandvinyl`), cloud or uploaded, so the workflow publishes JavaScript fixes to the local build with no step by hand. Before 2026-12-11 the check read only `--build-profile preview`, so the uploaded build was invisible and every publish failed.
 
-**3. Publish JavaScript fixes to `preview` by hand.** The local build loads over-the-air updates when its runtime version matches. A session can publish (`.github/dev-process.md`, "Sessions can publish to `preview` by hand"):
+**3. Publish by hand only if GitHub Actions is down.** Check that the commit's runtime version equals the local build's (`APP_VARIANT=preview npx expo-updates runtimeversion:resolve --platform ios`), then `EXPO_TOKEN=proxy-injected npm run update:preview -- --platform ios --message "PR #<n>: <title> (<sha>)"` from `app/`.
 
-```
-cd app
-APP_VARIANT=preview npx expo-updates runtimeversion:resolve --platform ios   # must equal the local build's
-EXPO_TOKEN=proxy-injected npm run update:preview -- --platform ios --message "PR #<n>: <title> (<sha>)"
-```
-
-`--platform ios` keeps the update off Android, where no build has this runtime version.
-
-**4. The PR can merge only after a cloud build.** Before the merge, make a cloud `preview` build for each platform. After the merge, make a cloud `main` build. Do this when the limit resets or after a plan upgrade. Until then, the `publish` jobs for that PR and for `main` stay red.
+**4. After the merge, make a `main` build too.** A local `main` build sent with `eas upload` counts the same as a cloud one.
 
 ## Why This Matters
 

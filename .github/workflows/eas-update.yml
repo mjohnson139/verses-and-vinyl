@@ -1,9 +1,13 @@
 name: EAS Update
 
-# Two internal test apps update themselves from here (docs/decisions.md, 2026-12-02):
+# Two internal test apps update themselves from here, with no step by hand
+# (docs/decisions.md, 2026-12-02 and 2026-12-11):
 # - a merge to main publishes to the `main` channel ("Verses & Vinyl");
 # - a push to an open PR from this repository publishes to the `preview`
-#   channel ("V&V Preview"); the last PR pushed wins.
+#   channel ("V&V Preview"), but only one PR holds that channel at a time
+#   (the `on-preview` label; .github/scripts/preview-lock-lib.mjs). A push to
+#   another PR waits (`waiting-for-preview`) and publishes on its own when the
+#   holder is merged or closed, or when its `on-preview` label is removed.
 # The store build has updates off and never reads either channel.
 
 on:
@@ -11,6 +15,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # closed and unlabeled hand the preview channel to the next waiting PR.
+    types: [opened, synchronize, reopened, closed, unlabeled]
     # Only app changes publish a preview. A PR that changes only docs, issue
     # forms or process files must not replace the app the owner is testing
     # (one thing on the preview channel at a time; #69).
@@ -20,6 +26,8 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/eas-update.yml'
+      - '.github/scripts/check-runtime-version.sh'
+      - '.github/scripts/preview-lock*.mjs'
       # Tests do not ship in the app: a PR that changes only tests keeps the preview the owner is testing.
       - '!app/e2e/**'
       - '!**/__tests__/**'
@@ -29,17 +37,65 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  # Decides what to publish, and where: the merge commit to `main`, a PR's head
+  # to `preview`, or nothing (another PR holds the preview channel).
+  decide:
     # Fork and Dependabot PRs get no EXPO_TOKEN and must never publish.
     if: >-
       github.event_name == 'push' ||
-      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+      (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    # One preview decision at a time, so two PRs can't both take the channel.
+    concurrency:
+      group: ${{ github.event_name == 'push' && format('eas-decide-{0}', github.sha) || 'eas-preview-lock' }}
+      cancel-in-progress: false
+    outputs:
+      publish: ${{ steps.main.outputs.publish || steps.lock.outputs.publish }}
+      sha: ${{ steps.main.outputs.sha || steps.lock.outputs.sha }}
+      message: ${{ steps.main.outputs.message || steps.lock.outputs.message }}
+    steps:
+      - name: Main merge
+        id: main
+        if: github.event_name == 'push'
+        env:
+          # Through env, never inlined: commit messages are untrusted text.
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          {
+            echo publish=true
+            echo "sha=$GITHUB_SHA"
+            echo "message=$(head -n 1 <<<"$COMMIT_MESSAGE")"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request'
+        with:
+          # A closed PR may have no merge ref left, so read the lock script from main then.
+          ref: ${{ github.event.action == 'closed' && github.event.pull_request.base.ref || '' }}
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@v5
+        if: github.event_name == 'pull_request'
+        with:
+          node-version: 22
+      - name: Preview lock
+        id: lock
+        if: github.event_name == 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/preview-lock.mjs
+
+  verify:
+    needs: decide
+    if: needs.decide.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
         with:
-          # The PR's own commit, not GitHub's merge commit, so the footer names a commit the owner can find.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # The commit to publish (a PR's own head, not GitHub's merge commit), so the footer names a commit the owner can find.
+          ref: ${{ needs.decide.outputs.sha }}
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -49,7 +105,7 @@ jobs:
       - run: npm run verify
 
   publish:
-    needs: verify
+    needs: [decide, verify]
     runs-on: ubuntu-24.04
     env:
       VARIANT: ${{ github.event_name == 'push' && 'main' || 'preview' }}
@@ -60,7 +116,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ needs.decide.outputs.sha }}
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -83,21 +139,13 @@ jobs:
         working-directory: app
         env:
           # Through env, never inlined: commit messages and PR titles are untrusted text.
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          MESSAGE: ${{ needs.decide.outputs.message }}
         run: |
-          if [[ "$VARIANT" == main ]]; then
-            message="$(head -n 1 <<<"$COMMIT_MESSAGE")"
-          else
-            message="PR #$PR_NUMBER: $PR_TITLE (${SHA:0:7})"
-          fi
-          npm run --silent "update:$VARIANT" -- --message "$message" --json > update.json
+          npm run --silent "update:$VARIANT" -- --message "$MESSAGE" --json > update.json
           # Each platform has its own runtime version, so each gets its own update group.
           {
             echo "### Published to \`$VARIANT\`"
-            echo "$message"
+            echo "$MESSAGE"
             echo
             jq -r '.[] | "- \(.platform): runtime \(.runtimeVersion), https://expo.dev/accounts/mjohnson139/projects/verses-and-vinyl/updates/\(.group)"' update.json
           } >> "$GITHUB_STEP_SUMMARY"
