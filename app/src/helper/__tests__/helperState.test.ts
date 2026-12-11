@@ -74,6 +74,36 @@ describe('helper state', () => {
     for (const text of files.values()) expect(text).not.toContain('secret');
   });
 
+  it('removes a key left in the key store when there is no settings file (the app was deleted and installed again)', async () => {
+    const { keys, open } = setup();
+    await keys.set('anthropic', KEY);
+    const state = open();
+    await flush();
+    expect(state.getSnapshot().keyTail).toBeNull();
+    expect(await keys.get('anthropic')).toBeNull();
+  });
+
+  it('keeps a key saved before the first read ends', async () => {
+    const { keys, open } = setup();
+    await keys.set('anthropic', 'sk-ant-old-key-000000000000AAAA');
+    const state = open();
+    await state.saveKey(KEY);
+    await flush();
+    expect(state.getSnapshot().keyTail).toBe('1234');
+    expect(await keys.get('anthropic')).toBe(KEY);
+  });
+
+  it('does not say a key is removed when the key store still has it', async () => {
+    const { keys, open } = setup();
+    const state = open();
+    await state.saveKey(KEY);
+    const stuck = { ...keys, remove: async () => undefined };
+    const broken = createHelperState({ fs: createFakeFs().fs, root: ROOT, keys: stuck });
+    await flush();
+    await expect(broken.removeKey()).rejects.toThrow();
+    expect(await keys.get('anthropic')).toBe(KEY);
+  });
+
   it('tells listeners when something changes', async () => {
     const state = setup().open();
     await flush();

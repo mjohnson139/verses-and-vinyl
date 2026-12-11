@@ -1,6 +1,6 @@
 import type { Fs } from '../store/fs';
 import type { KeyStore } from './keyStore';
-import { readSettings, writeSettings } from './settings';
+import { SETTINGS_FILE, readSettings, writeSettings } from './settings';
 import type { Provider } from './settings';
 
 export interface HelperSnapshot {
@@ -36,9 +36,21 @@ export function createHelperState(deps: { fs: Fs; root: string; keys: KeyStore; 
     listeners.forEach((l) => l());
   };
 
-  keys
-    .get(provider)
-    .then((key) => update({ keyTail: key ? keyTailOf(key) : null }))
+  // On iOS a keychain item stays after the app is deleted, but the store folder does not. With no settings file,
+  // the app is new on this device (or was deleted and installed again): a key that is still there is removed, so a
+  // key the songwriter thought was gone never comes back. A key can be saved only with the switch on, which writes it.
+  let fresh = false;
+  try {
+    fresh = fs.readText(`${root}/${SETTINGS_FILE}`) === null;
+  } catch {
+    fresh = false;
+  }
+  // A save or remove that ends first wins over this first read.
+  let changed = false;
+  (fresh ? keys.remove(provider).then(() => null) : keys.get(provider))
+    .then((key) => {
+      if (!changed) update({ keyTail: key ? keyTailOf(key) : null });
+    })
     .catch(() => undefined);
 
   return {
@@ -60,12 +72,16 @@ export function createHelperState(deps: { fs: Fs; root: string; keys: KeyStore; 
     async saveKey(key) {
       const clean = key.trim();
       if (clean.length < MIN_KEY_LENGTH) return false;
+      changed = true;
       await keys.set(provider, clean);
       update({ keyTail: keyTailOf(clean) });
       return true;
     },
     async removeKey() {
+      changed = true;
       await keys.remove(provider);
+      // Check that the key store no longer has it. The screen says "Key removed" only when this passes.
+      if ((await keys.get(provider)) !== null) throw new Error('The key is still in the key store.');
       update({ keyTail: null });
     },
     getKey: () => keys.get(provider),

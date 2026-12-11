@@ -123,6 +123,8 @@ export function HelperToolPanel({ tool, tools }: { tool: ToolName; tools: Tools 
             onSubmitEditing={() => void tools.run('rhymes')}
             placeholder="Type a word"
             placeholderTextColor={color.faint}
+            // A reused native view can keep another input's line height and draw the hint low (see ui/TextField.tsx).
+            lineBreakModeIOS="tail"
             accessibilityLabel="Word to rhyme"
             autoComplete="off"
             autoCapitalize="none"
