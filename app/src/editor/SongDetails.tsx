@@ -69,7 +69,7 @@ export function SongDetails({ song, onChange }: Props) {
           </Pressable>
         ) : null}
       </View>
-      <Sheet visible={open} onClose={close} avoidKeyboard closeLabel="Close details" scrimTestID="details-backdrop" scrimOpacity={0.45} style={styles.sheet}>
+      <Sheet visible={open} onClose={close} avoidKeyboard closeLabel="Close details" scrimTestID="details-backdrop" style={styles.sheet}>
         {/* Scrolls when a short phone, landscape or the keyboard leaves too little room. */}
         <SheetScrollView contentContainerStyle={styles.sheetInner} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" testID="details-sheet">
           <Text style={styles.heading} accessibilityRole="header">

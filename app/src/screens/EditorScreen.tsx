@@ -739,7 +739,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
         {/* After the sheet, so it stays above it, inside the page's bounds: its Undo can be tapped on Android too. */}
         <HistorySheet open={historyOpen} song={song} versions={saved} now={now()} onSave={(name) => void saveVersion(name)} onCompare={openCompare} onClose={() => setHistoryOpen(false)} />
         {toast && covered ? <Toast text={toast.text} onUndo={toastUndo} top={TOAST_OVER_SHEET} /> : null}
-        {exporting ? <ExportSheet song={song} onClose={() => setExporting(false)} /> : null}
+        <ExportSheet open={exporting} song={song} onClose={() => setExporting(false)} />
         {helperOn ? <HelperSheet open={helperOpen} songId={song.id} getSong={() => latest.current} lastLineId={lastLineId} onChordIdeas={setChordIdeas} onClose={() => setHelperOpen(false)} onReview={startHelperReview} /> : null}
       </View>
     </LayoutAnimationConfig>

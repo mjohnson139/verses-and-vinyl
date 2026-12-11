@@ -9,7 +9,7 @@ import Animated, { ReduceMotion, useAnimatedScrollHandler, useAnimatedStyle, use
 import type { SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { spring, timing } from './motion';
-import { sheetDragOffset, sheetReveal, shouldCloseSheet } from './sheetDrag';
+import { sheetDragOffset, shouldCloseSheet } from './sheetDrag';
 import { COLUMN } from './theme';
 
 /** Room kept above a sheet that shrinks for the keyboard (pt). */
@@ -38,18 +38,17 @@ interface SheetProps {
   /** The scrim button's accessibility label. */
   closeLabel: string;
   scrimTestID?: string;
-  scrimOpacity?: number;
   /** The sheet's own look (colour, corners, border). */
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }
 
 /**
- * Our own bottom sheet: springs up over a scrim that fades, and closes by
- * dragging down, tapping the scrim or Android back. It stays mounted while it
+ * Our own bottom sheet: springs up with a soft shadow and no tint over the
+ * screen, and closes by dragging down, tapping outside it or Android back. It stays mounted while it
  * closes, so the parent keeps passing the last content for the exit.
  */
-export function Sheet({ visible, onClose, maxHeight = 0.9, avoidKeyboard, inline, closeLabel, scrimTestID, scrimOpacity = 0.16, style, children }: SheetProps) {
+export function Sheet({ visible, onClose, maxHeight = 0.9, avoidKeyboard, inline, closeLabel, scrimTestID, style, children }: SheetProps) {
   const { height: windowHeight } = useWindowDimensions();
   const reduced = useReducedMotion();
   const keyboard = useReanimatedKeyboardAnimation();
@@ -116,12 +115,6 @@ export function Sheet({ visible, onClose, maxHeight = 0.9, avoidKeyboard, inline
     return () => sub.remove();
   }, [inline, visible, onClose]);
 
-  // How much of the sheet is showing, 0..1: the scrim's opacity.
-  const reveal = () => {
-    'worklet';
-    return reduced ? fade.get() : sheetReveal(y.get(), sheetHeight.get());
-  };
-
   const pan = useMemo(() => {
     return Gesture.Pan()
       .activeOffsetY([-8, 8])
@@ -165,15 +158,16 @@ export function Sheet({ visible, onClose, maxHeight = 0.9, avoidKeyboard, inline
       transform: [{ translateY: y.get() }],
     };
   });
-  const scrimStyle = useAnimatedStyle(() => ({ opacity: reveal() }));
 
   const scroll = useMemo(() => ({ native, scrollY }), [native, scrollY]);
 
   const body = (
     <>
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(42, 20, 56, ${scrimOpacity})` }, scrimStyle]} pointerEvents={visible ? 'auto' : 'none'}>
+      {/* No tint over the screen (owner, 2026-12-10: the tint looked odd as it slid in and out). A clear
+          layer still takes a tap outside the sheet, and the sheet's own shadow sets it apart. */}
+      <View style={StyleSheet.absoluteFill} pointerEvents={visible ? 'auto' : 'none'}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={closeLabel} testID={scrimTestID} />
-      </Animated.View>
+      </View>
       <Animated.View style={[styles.overlay, rootStyle]} pointerEvents="box-none">
         <GestureDetector gesture={pan}>
           <Animated.View
@@ -229,6 +223,8 @@ const styles = StyleSheet.create({
     maxWidth: COLUMN,
     alignSelf: 'center',
     overflow: 'hidden',
+    // An outset shadow is drawn outside the box, so overflow: 'hidden' does not clip it.
+    boxShadow: '0 -6px 24px rgba(42, 20, 56, 0.14)',
   },
   scroll: { flexGrow: 0 },
 });
