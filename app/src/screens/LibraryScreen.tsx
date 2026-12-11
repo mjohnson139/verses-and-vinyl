@@ -1,7 +1,9 @@
 import { displayTitle } from '@verses-and-vinyl/domain';
 import type { ID } from '@verses-and-vinyl/domain';
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { readBuildInfo } from '../build/buildInfo';
 import { buildLabel } from '../build/buildLabel';
 import type { SaveStatus } from '../library/autosave';
@@ -34,12 +36,36 @@ interface Props {
   openId?: ID | null;
   /** The gear in the header: opens Settings. */
   onOpenSettings: () => void;
+  /** A toast from the app (a deleted song with Undo, a share note). Drawn here, above the fixed version line. */
+  notice?: { text: string; onUndo?: () => void } | null;
 }
 
 const NOTE_MS = 3000;
+/** How far the list scrolls before the large title is fully small (about the subtitle's height). */
+const COLLAPSE = 56;
+/** The small title is 22 px: 40 px times this scale. */
+const SMALL_TITLE = 0.55;
+/** The gap between the version line and a toast. */
+const TOAST_GAP = 12;
 
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
-export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings }: Props) {
+export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice }: Props) {
+  const insets = useSafeAreaInsets();
+  // The title row and the version line stay on screen; only the songs scroll between them.
+  // The large title gets small as the list scrolls, like a native large title. With Reduce Motion on, it stays large.
+  const reduced = useReducedMotion();
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
+  const headStyle = useAnimatedStyle(() => ({
+    paddingTop: reduced ? 26 : interpolate(scrollY.value, [0, COLLAPSE], [26, 8], Extrapolation.CLAMP),
+    borderBottomColor: scrollY.value > 2 ? color.border : 'transparent',
+  }));
+  const titleStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: reduced ? 1 : interpolate(scrollY.value, [0, COLLAPSE], [1, SMALL_TITLE], Extrapolation.CLAMP) }],
+  }));
+  const [footHeight, setFootHeight] = useState(0);
   // For a moment after the long-press, the footer says what the check found.
   const [note, setNote] = useState<string | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -87,12 +113,12 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
     setNote(said);
     noteTimer.current = setTimeout(() => setNote(null), NOTE_MS);
   };
-  const header = (
-    <View>
-      <View style={styles.titleRow}>
-        <Text style={styles.h1} accessibilityRole="header">
+  const titleBar = (
+    <Animated.View style={[styles.head, headStyle]} testID="library-head">
+      <View style={[styles.titleRow, styles.headColumn]}>
+        <Animated.Text style={[styles.h1, titleStyle]} accessibilityRole="header">
           My Songs
-        </Text>
+        </Animated.Text>
         <View style={styles.headButtons}>
           <Pressable
             style={({ pressed }) => [styles.menuButton, (pressed || menuOpen) && styles.menuButtonOn]}
@@ -108,6 +134,10 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
           </Pressable>
         </View>
       </View>
+    </Animated.View>
+  );
+  const header = (
+    <View>
       <Text style={styles.sub}>{librarySubtitle(entries.length, status)}</Text>
       <Pressable style={styles.new} onPress={onNew} testID="new-song" accessibilityRole="button">
         <View style={styles.plus}>
@@ -123,31 +153,17 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
   );
   return (
     <View style={styles.page}>
-      <FlatList
+      {titleBar}
+      <Animated.FlatList
         testID="library"
         style={styles.page}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         contentContainerStyle={styles.column}
         data={entries}
         keyExtractor={(e) => e.id}
         ListHeaderComponent={header}
         ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
-        ListFooterComponent={
-          <View style={styles.foot}>
-            <Text style={styles.build} testID="build-label" onLongPress={checkUpdate} accessibilityHint="Long-press to check for an update">
-              {note ?? BUILD_LABEL}
-            </Text>
-            {/* Left alone, the new version installs the next time the app starts. */}
-            {updateReady ? (
-              <View style={styles.ready} testID="update-ready">
-                <Text style={styles.build}>New version ready · </Text>
-                {/* A finger-sized target around small text. */}
-                <Pressable onPress={onInstallUpdate} hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} accessibilityRole="button" testID="install-update">
-                  {({ pressed }) => <Text style={[styles.build, styles.install, pressed && styles.installPressed]}>Install</Text>}
-                </Pressable>
-              </View>
-            ) : null}
-          </View>
-        }
         ListEmptyComponent={
           loaded ? (
             <View style={styles.empty}>
@@ -185,6 +201,21 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
           );
         }}
       />
+      <View style={[styles.foot, { paddingBottom: insets.bottom + 10 }]} onLayout={(e) => setFootHeight(e.nativeEvent.layout.height)} testID="library-foot">
+        <Text style={styles.build} testID="build-label" onLongPress={checkUpdate} accessibilityHint="Long-press to check for an update">
+          {note ?? BUILD_LABEL}
+        </Text>
+        {/* Left alone, the new version installs the next time the app starts. */}
+        {updateReady ? (
+          <View style={styles.ready} testID="update-ready">
+            <Text style={styles.build}>New version ready · </Text>
+            {/* A finger-sized target around small text. */}
+            <Pressable onPress={onInstallUpdate} hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} accessibilityRole="button" testID="install-update">
+              {({ pressed }) => <Text style={[styles.build, styles.install, pressed && styles.installPressed]}>Install</Text>}
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
       {menuOpen ? (
         <View style={StyleSheet.absoluteFill} testID="menu-sheet">
           <Pressable style={styles.scrim} onPress={() => setMenuOpen(false)} accessibilityRole="button" accessibilityLabel="Close menu" />
@@ -230,13 +261,15 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
           </View>
         </View>
       ) : null}
-      {busy || menuNote ? <Toast text={busy ?? menuNote ?? ''} /> : null}
+      {busy || menuNote ? <Toast text={busy ?? menuNote ?? ''} bottom={footHeight + TOAST_GAP} /> : notice ? <Toast text={notice.text} onUndo={notice.onUndo} bottom={footHeight + TOAST_GAP} /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.page },
+  head: { paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth, backgroundColor: color.page },
+  headColumn: { width: '100%', maxWidth: COLUMN, alignSelf: 'center', paddingHorizontal: 18 },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   headButtons: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   menuButton: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 4 },
@@ -265,9 +298,10 @@ const styles = StyleSheet.create({
   itemOff: { opacity: 0.45 },
   itemTitle: { fontSize: 16, fontWeight: '800', color: color.ink },
   itemSmall: { fontSize: 13, lineHeight: 18, color: color.muted },
-  column: { width: '100%', maxWidth: COLUMN, alignSelf: 'center', paddingTop: 26, paddingHorizontal: 18, paddingBottom: 120 },
-  h1: { fontSize: 40, lineHeight: 44, fontWeight: '800', letterSpacing: -0.8, color: color.ink },
-  sub: { marginTop: 8, marginBottom: 22, fontSize: 15, color: color.muted },
+  column: { width: '100%', maxWidth: COLUMN, alignSelf: 'center', paddingTop: 2, paddingHorizontal: 18, paddingBottom: 28 },
+  // Shrinks from its left edge, so the small title lines up with the songs.
+  h1: { transformOrigin: 'left center', fontSize: 40, lineHeight: 44, fontWeight: '800', letterSpacing: -0.8, color: color.ink },
+  sub: { marginTop: 6, marginBottom: 22, fontSize: 15, color: color.muted },
   new: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -309,7 +343,7 @@ const styles = StyleSheet.create({
   t3: { fontSize: 12, color: '#7A5A88' },
   del: { width: 52, borderLeftWidth: 2, borderLeftColor: color.border, alignItems: 'center', justifyContent: 'center' },
   delText: { color: color.danger, fontSize: 18, fontWeight: '700' },
-  foot: { marginTop: 28, marginBottom: 24, gap: 6 },
+  foot: { paddingTop: 10, gap: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border, backgroundColor: color.page },
   build: { fontSize: 11, color: color.faint, textAlign: 'center' },
   install: { color: color.pink, fontWeight: '800' },
   ready: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },

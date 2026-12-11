@@ -26,7 +26,6 @@ import { SettingsScreen } from './src/screens/SettingsScreen';
 import { store } from './src/store';
 import { deviceFs, storeRoot } from './src/store/deviceFs';
 import type { SongEntry } from './src/store';
-import { Toast } from './src/ui/Toast';
 import { LIST_WIDTH, columnFor, layoutFor } from './src/ui/layout';
 import { color } from './src/ui/theme';
 
@@ -334,8 +333,7 @@ export default function App() {
               <View style={styles.panes}>
                 {split || !open ? (
                   <View style={split ? styles.listPane : styles.root} {...hidden}>
-                    <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} />
-                    {deleted ? <Toast text={deleted.text} onUndo={onUndo} /> : shareNote ? <Toast text={shareNote} /> : null}
+                    <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={deleted ? { text: deleted.text, onUndo } : shareNote ? { text: shareNote } : null} />
                   </View>
                 ) : null}
                 {open ? (

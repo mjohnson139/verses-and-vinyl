@@ -1682,3 +1682,65 @@ test.describe('helper tools', () => {
     expect(await requests(page)).toHaveLength(0);
   });
 });
+
+test.describe('My Songs keeps its title row and version line on screen (#129)', () => {
+  const song = (n: number) => ({
+    name: `song-${n}.json`,
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({
+        id: `pin-${n}`,
+        title: `Pinned song ${n}`,
+        sections: { s1: { id: 's1', kind: 'verse', name: 'Verse 1', lines: [{ id: 'l1', text: `Line ${n}`, chords: [] }] } },
+        arrangement: [{ id: 'o1', sectionId: 's1' }],
+        key: '',
+        bpm: null,
+        updatedAt: 1796472060000 - n * 60_000,
+        schemaVersion: 1,
+      }),
+    ),
+  });
+
+  const inView = async (page: Page, el: Locator) => {
+    const box = (await el.boundingBox())!;
+    const view = page.viewportSize()!;
+    expect(box.y, 'top edge on screen').toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height, 'bottom edge on screen').toBeLessThanOrEqual(view.height + 0.5);
+  };
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1180, height: 820 },
+  ]) {
+    test(`at ${viewport.width}x${viewport.height}, scrolled to the end`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.getByTestId('menu').click();
+      const choosing = page.waitForEvent('filechooser');
+      await page.getByTestId('restore').click();
+      await (await choosing).setFiles(Array.from({ length: 30 }, (_, i) => song(i + 1)));
+      await expect(page.getByTestId('song-row')).not.toHaveCount(0);
+
+      await expect(page.getByTestId('song-row')).toHaveCount(30);
+      await page.getByTestId('song-row').first().hover();
+      await page.mouse.wheel(0, 20_000);
+      const last = page.getByTestId('song-row').getByText('Pinned song 30');
+      await expect(last).toBeInViewport({ ratio: 1 });
+
+      const title = page.getByRole('heading', { name: 'My Songs' });
+      await inView(page, title);
+      await inView(page, page.getByTestId('menu'));
+      await inView(page, page.getByTestId('build-label'));
+
+      // The last song is not under the title row or the version line.
+      const row = (await page.getByTestId('song-row').filter({ hasText: 'Pinned song 30' }).boundingBox())!;
+      const head = (await page.getByTestId('library-head').boundingBox())!;
+      const foot = (await page.getByTestId('library-foot').boundingBox())!;
+      expect(row.y).toBeGreaterThanOrEqual(head.y + head.height - 0.5);
+      expect(row.y + row.height).toBeLessThanOrEqual(foot.y + 0.5);
+
+      // The menu still opens from the small title row.
+      await page.getByTestId('menu').click();
+      await expect(page.getByTestId('menu-sheet')).toBeVisible();
+    });
+  }
+});
