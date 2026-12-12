@@ -65,6 +65,14 @@ const files = Object.fromEntries([
   ['/vv/index.json', JSON.stringify(songs.map((s) => ({ id: s.id, title: s.title, updatedAt: s.updatedAt })))],
 ]);
 
+// Two albums for the album screens. The other shots have none, so the library keeps its baseline.
+const albumFiles = Object.fromEntries(
+  [
+    { id: 'a1', name: 'Road songs', color: 'violet', trackIds: ['s2', 's1'] },
+    { id: 'a2', name: 'Late night', color: 'gold', trackIds: ['s3'] },
+  ].map((a) => [`/vv/albums/${a.id}.json`, JSON.stringify({ ...a, updatedAt: NOW, schemaVersion: 1 })]),
+);
+
 // Each machine has its own system fonts, so text would differ by thousands of pixels between a
 // cloud session and CI. Every shot uses one font file from the repo instead (fonts/README.md).
 const FONT = readFileSync(join(__dirname, 'fonts', 'LiberationSans-Regular.ttf')).toString('base64');
@@ -77,7 +85,7 @@ const masks = (page: Page) => [page.getByTestId('build-label')];
 // Spinning records in the sheets would move the shot, so the browser asks for reduced motion.
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
-async function open(page: Page, width: number, height: number) {
+async function open(page: Page, width: number, height: number, extra: Record<string, string> = {}) {
   await page.setViewportSize({ width, height });
   await page.clock.setFixedTime(NOW);
   await page.addInitScript(() => {
@@ -98,7 +106,7 @@ async function open(page: Page, width: number, height: number) {
     if (!localStorage.getItem('verses-and-vinyl:files')) {
       localStorage.setItem('verses-and-vinyl:files', JSON.stringify(seed));
     }
-  }, files);
+  }, { ...files, ...extra });
   await page.addInitScript((css) => {
     const add = () => {
       const style = document.createElement('style');
@@ -217,6 +225,37 @@ for (const { name, width, height } of sizes) {
       await page.getByTestId('chord-pill').nth(1).click();
       await expect(page.getByTestId('chord-edit')).toBeVisible();
       await shot(page, `sheet-chord-edit-${name}`);
+    });
+
+    test.describe('with albums', () => {
+      test.beforeEach(async ({ page }) => {
+        // A second open() would add a second seed; reload with the albums in the same store instead.
+        await page.evaluate((extra) => {
+          const store = JSON.parse(localStorage.getItem('verses-and-vinyl:files') ?? '{}');
+          localStorage.setItem('verses-and-vinyl:files', JSON.stringify({ ...store, ...extra }));
+        }, albumFiles);
+        await page.reload();
+        await expect(page.getByTestId('album-cover')).toHaveCount(2);
+      });
+
+      test('library with albums', async ({ page }) => {
+        await shot(page, `library-albums-${name}`);
+      });
+
+      test('album screen', async ({ page }) => {
+        await page.getByLabel('Open album Road songs').click();
+        await expect(page.getByTestId('track-row')).toHaveCount(2);
+        await shot(page, `album-${name}`);
+      });
+
+      test('Add to album sheet', async ({ page }) => {
+        // Singles leaves out songs on an album; the editor test song is on one.
+        await page.getByTestId('view-all').click();
+        await openEditor(page);
+        await page.getByTestId('add-to-album').click();
+        await expect(page.getByTestId('album-option')).toHaveCount(2);
+        await shot(page, `sheet-add-to-album-${name}`);
+      });
     });
   });
 }

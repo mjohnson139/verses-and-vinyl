@@ -396,3 +396,36 @@ for (const { name, width, height } of arrangeSizes) {
     await page.screenshot({ path: `${dir}/delete-toast-${name}.png` });
   });
 }
+
+// Albums (epic #136): My Songs with an album, the album screen and Add to album, for the PR.
+for (const { name, width, height } of sizes) {
+  test(`album screenshots at ${name} width`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    for (const [title, line] of [
+      ['Morning Light', 'First line'],
+      ['Harbour Song', 'Salt on the water'],
+    ] as const) {
+      await page.getByTestId('new-song').click();
+      await page.getByTestId('song-title').fill(title);
+      await page.getByTestId('lyric-line').first().fill(line);
+      if (title === 'Morning Light') {
+        await page.getByTestId('add-to-album').click();
+        await page.getByTestId('new-album').click();
+        await page.getByTestId('new-album-name').fill('Road songs');
+        await page.getByTestId('new-album-add').click();
+        await expect(page.getByTestId('album-option')).toHaveAttribute('aria-checked', 'true');
+        await page.screenshot({ path: `e2e/screenshots/add-to-album-${name}.png` });
+        await page.getByTestId('add-to-album-done').click();
+        await expect(page.getByTestId('add-to-album-sheet')).toHaveCount(0);
+      }
+      await page.getByTestId('back').click();
+      await expect(page.getByTestId('library')).toBeVisible();
+    }
+    await expect(page.getByTestId('album-cover')).toHaveCount(1);
+    await page.screenshot({ path: `e2e/screenshots/library-albums-${name}.png`, fullPage: true });
+    await page.getByLabel('Open album Road songs').click();
+    await expect(page.getByTestId('track-row')).toHaveCount(1);
+    await page.screenshot({ path: `e2e/screenshots/album-${name}.png`, fullPage: true });
+  });
+}

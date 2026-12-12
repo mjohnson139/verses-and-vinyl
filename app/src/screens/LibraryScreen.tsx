@@ -1,13 +1,14 @@
-import { displayTitle } from '@verses-and-vinyl/domain';
-import type { ID } from '@verses-and-vinyl/domain';
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { albumTracks, displayTitle, sortAlbums, songsInView } from '@verses-and-vinyl/domain';
+import type { Album, ID, SongView } from '@verses-and-vinyl/domain';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { readBuildInfo } from '../build/buildInfo';
 import { buildLabel } from '../build/buildLabel';
 import type { SaveStatus } from '../library/autosave';
-import { coverLetter, coverStyle, librarySubtitle, rowMeta } from '../library/library';
+import { AlbumCover } from '../library/AlbumCover';
+import { coverLetter, coverStyle, librarySubtitle, rowMeta, trackCountLabel } from '../library/library';
 import type { SongEntry } from '../store';
 import { HistoryButtons } from '../editor/HistoryButtons';
 import { DotGrid } from '../ui/DotGrid';
@@ -19,6 +20,14 @@ const BUILD_LABEL = buildLabel(readBuildInfo());
 
 interface Props {
   entries: SongEntry[];
+  albums: Album[];
+  /** The chip that is on: All songs, Recent or New. */
+  view: SongView;
+  onView: (view: SongView) => void;
+  /** A tap on an album cover. */
+  onOpenAlbum: (id: ID) => void;
+  /** A long-press on a song row: opens Add to album. */
+  onAddToAlbum: (id: ID) => void;
   loaded: boolean;
   status: SaveStatus;
   now: number;
@@ -47,6 +56,12 @@ interface Props {
 const NOTE_MS = 3000;
 /** Below this title-row width, the large title is smaller and has no spark. */
 const NARROW_HEAD = 400;
+const VIEWS: { view: SongView; chip: string; label: string; empty: string }[] = [
+  { view: 'singles', chip: 'Singles', label: 'Singles', empty: 'Every song is on an album. Tap All to see them all.' },
+  { view: 'recent', chip: 'Recent', label: 'Recent', empty: 'No songs edited in the last 14 days.' },
+  { view: 'new', chip: 'New', label: 'New', empty: 'No new songs in the last 14 days.' },
+  { view: 'all', chip: 'All', label: 'All songs', empty: '' },
+];
 /** How far the list scrolls before the large title is fully small (about the subtitle's height). */
 const COLLAPSE = 56;
 /** The small title is 22 px: 40 px times this scale. */
@@ -57,7 +72,7 @@ const TOAST_GAP = 12;
 const MENU_TOP = 76;
 
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
-export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice, history }: Props) {
+export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onAddToAlbum, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice, history }: Props) {
   const insets = useSafeAreaInsets();
   // The title row and the version line stay on screen; only the songs scroll between them.
   // The large title gets small as the list scrolls, like a native large title. With Reduce Motion on, it stays large.
@@ -130,6 +145,10 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
   // The list pane on a tablet is narrow: the title gets smaller and the spark goes, so Undo, Redo and the menu fit.
   const [headWidth, setHeadWidth] = useState(COLUMN);
   const compact = headWidth < NARROW_HEAD;
+  // The list and the album row are worked out when their inputs change, not for each row.
+  const shown = useMemo(() => songsInView(view, entries, now, albums), [view, entries, now, albums]);
+  const covers = useMemo(() => sortAlbums(albums).map((album) => ({ album, count: albumTracks(album, entries).length })), [albums, entries]);
+  const viewInfo = VIEWS.find((v) => v.view === view) ?? VIEWS[0]!;
   const titleBar = (
     <Animated.View style={[styles.head, headStyle]} testID="library-head">
       <View style={[styles.titleRow, styles.headColumn]} onLayout={(e) => setHeadWidth(e.nativeEvent.layout.width)}>
@@ -165,6 +184,21 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
   const header = (
     <View>
       <Text style={styles.sub}>{librarySubtitle(entries.length, status)}</Text>
+      <View style={styles.chips}>
+        {VIEWS.map((v) => (
+          <Pressable
+            key={v.view}
+            style={[styles.chip, v.view === view && styles.chipOn]}
+            onPress={() => onView(v.view)}
+            testID={`view-${v.view}`}
+            accessibilityRole="button"
+            accessibilityState={{ selected: v.view === view }}
+            aria-selected={v.view === view}
+          >
+            <Text style={[styles.chipText, v.view === view && styles.chipTextOn]}>{v.chip}</Text>
+          </Pressable>
+        ))}
+      </View>
       <Pressable style={styles.new} onPress={onNew} testID="new-song" accessibilityRole="button">
         <View style={styles.plus}>
           <PlusIcon color={color.pink} size={26} />
@@ -174,7 +208,20 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
           <Text style={styles.newSmall}>Blank page. Your words.</Text>
         </View>
       </Pressable>
-      {entries.length ? <Text style={styles.lbl}>Recent</Text> : null}
+      {covers.length ? (
+        <View testID="albums-row">
+          <Text style={styles.lbl}>Albums</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.covers} contentContainerStyle={styles.coversInner}>
+            {covers.map(({ album, count }) => (
+              <Pressable key={album.id} onPress={() => onOpenAlbum(album.id)} testID="album-cover" accessibilityRole="button" accessibilityLabel={`Open album ${album.name}`} accessibilityHint={trackCountLabel(count)}>
+                <AlbumCover albumColor={album.color} name={album.name} size={96} showName />
+                <Text style={styles.coverCount}>{trackCountLabel(count)}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+      {entries.length ? <Text style={styles.lbl}>{viewInfo.label}</Text> : null}
     </View>
   );
   return (
@@ -187,24 +234,28 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
         onScroll={onScroll}
         scrollEventThrottle={16}
         contentContainerStyle={styles.column}
-        data={entries}
+        data={shown}
         keyExtractor={(e) => e.id}
         ListHeaderComponent={header}
         ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
         ListEmptyComponent={
-          loaded ? (
+          !loaded ? undefined : entries.length ? (
+            <View style={styles.empty} testID="view-empty">
+              <Text style={styles.emptyText}>{viewInfo.empty}</Text>
+            </View>
+          ) : (
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>No songs yet</Text>
               <Text style={styles.emptyText}>Tap New song and write your first line.</Text>
             </View>
-          ) : undefined
+          )
         }
         renderItem={({ item }) => {
           const title = displayTitle(item);
           const cover = coverStyle(item.id);
           return (
             <View style={[styles.card, item.id === openId && styles.cardOn]} testID="song-row">
-              <Pressable style={styles.open} aria-selected={item.id === openId} onPress={() => onOpen(item.id)} accessibilityRole="button" accessibilityLabel={`Open ${title}`}>
+              <Pressable style={styles.open} aria-selected={item.id === openId} onPress={() => onOpen(item.id)} onLongPress={() => onAddToAlbum(item.id)} accessibilityRole="button" accessibilityLabel={`Open ${title}`} accessibilityHint="Long-press to add to an album">
                 <View style={[styles.cover, { backgroundColor: cover.bg, transform: [{ rotate: `${cover.tilt}deg` }] }]}>
                   <Text style={[styles.coverText, { color: cover.fg }]}>{coverLetter(item)}</Text>
                 </View>
@@ -340,7 +391,15 @@ const styles = StyleSheet.create({
   titleSpark: { transform: [{ rotate: '12deg' }], marginTop: 2 },
   h1Compact: { fontSize: 30, lineHeight: 36, letterSpacing: -0.5 },
   h1: { fontSize: 40, lineHeight: 44, fontWeight: '800', letterSpacing: -0.8, color: color.ink },
-  sub: { marginTop: 6, marginBottom: 22, fontSize: 15, color: color.muted },
+  sub: { marginTop: 6, marginBottom: 14, fontSize: 15, color: color.muted },
+  chips: { flexDirection: 'row', gap: 8, marginBottom: 20 },
+  chip: { minHeight: 36, paddingHorizontal: 16, borderRadius: 999, borderWidth: 2, borderColor: color.border, backgroundColor: color.card, alignItems: 'center', justifyContent: 'center' },
+  chipOn: { backgroundColor: color.pink, borderColor: color.pink },
+  chipText: { fontSize: 14, fontWeight: '800', color: color.ink },
+  chipTextOn: { color: color.onAccent },
+  covers: { marginHorizontal: -18, marginBottom: 26 },
+  coversInner: { paddingHorizontal: 18, paddingTop: 4, gap: 14 },
+  coverCount: { marginTop: 6, fontSize: 12, color: color.meta },
   new: {
     flexDirection: 'row',
     alignItems: 'center',

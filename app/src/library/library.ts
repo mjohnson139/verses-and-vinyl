@@ -4,8 +4,8 @@
  * heading. Ported from the prototype's `goLibrary`, `deleteSong`,
  * `undoDelete`, `ago` and `libSub`.
  */
-import { displayTitle, isBlankSong, summaryText } from '@verses-and-vinyl/domain';
-import type { ID, Song } from '@verses-and-vinyl/domain';
+import { ALBUM_COLORS, displayTitle, isBlankSong, moveTrack, summaryText } from '@verses-and-vinyl/domain';
+import type { Album, AlbumColor, ID, Song } from '@verses-and-vinyl/domain';
 import { songEntry } from '../store/core';
 import type { SongEntry } from '../store';
 import type { SaveStatus } from './autosave';
@@ -14,7 +14,9 @@ const newestFirst = (a: SongEntry, b: SongEntry) => b.updatedAt - a.updatedAt ||
 
 /** The song's row as the library shows it, newest edit first. */
 export function upsertEntry(list: SongEntry[], song: Song): SongEntry[] {
-  return [...list.filter((e) => e.id !== song.id), songEntry(song)].sort(newestFirst);
+  // The row keeps the time the song was made, which the song file does not hold.
+  const made = list.find((e) => e.id === song.id)?.createdAt;
+  return [...list.filter((e) => e.id !== song.id), songEntry(song, made)].sort(newestFirst);
 }
 
 export function removeEntry(list: SongEntry[], id: ID): SongEntry[] {
@@ -82,4 +84,26 @@ export function coverStyle(id: ID): { bg: string; fg: string; tilt: number } {
   const h = Array.from(id).reduce((a, c) => a + c.charCodeAt(0), 0);
   const [bg, fg] = COVERS[h % COVERS.length]!;
   return { bg, fg, tilt: h % 2 ? 3 : -3 };
+}
+
+/** An album's cover colours: the same four as the song covers, by the album's colour name. */
+export function albumCover(albumColor: AlbumColor): { bg: string; fg: string } {
+  const [bg, fg] = COVERS[ALBUM_COLORS.indexOf(albumColor)] ?? COVERS[0]!;
+  return { bg, fg };
+}
+
+/** "1 track", "3 tracks". */
+export function trackCountLabel(count: number): string {
+  return count === 1 ? '1 track' : `${count} tracks`;
+}
+
+/**
+ * Moves a song one place up or down among the tracks that show. A deleted song's id can sit between two
+ * shown tracks; the song moves past it, so each press changes what the songwriter sees.
+ */
+export function stepTrack(album: Album, shownIds: readonly ID[], songId: ID, dir: -1 | 1): Album {
+  const at = shownIds.indexOf(songId);
+  const neighbour = shownIds[at + dir];
+  if (at < 0 || neighbour === undefined) return album;
+  return moveTrack(album, album.trackIds.indexOf(songId), album.trackIds.indexOf(neighbour));
 }
