@@ -121,21 +121,50 @@ export function sortAlbums<A extends Pick<Album, 'id' | 'name'>>(albums: readonl
   return [...albums].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+/** An id that is safe as a file name: letters, digits, '_' and '-', 1 to 64 characters. Ids from `newId` always pass. */
+export function isSafeAlbumId(id: unknown): id is ID {
+  return typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id);
+}
+
 /** True for an album file from a newer app. The store keeps such a file as it is and never writes over it. */
 export function isNewerAlbum(raw: unknown): boolean {
   const v = raw as { schemaVersion?: unknown } | null;
   return !!v && typeof v === 'object' && typeof v.schemaVersion === 'number' && v.schemaVersion > ALBUM_SCHEMA_VERSION;
 }
 
+/** What a deleted album leaves in its file, so a later sync does not bring it back (as a song tombstone). */
+export interface AlbumTombstone {
+  id: ID;
+  deleted: true;
+  updatedAt: number;
+  schemaVersion: number;
+}
+
+export function makeAlbumTombstone(id: ID, now: number): AlbumTombstone {
+  return { id, deleted: true, updatedAt: now, schemaVersion: ALBUM_SCHEMA_VERSION };
+}
+
+export function isAlbumTombstone(raw: unknown): boolean {
+  const v = raw as { deleted?: unknown; id?: unknown } | null;
+  return !!v && typeof v === 'object' && v.deleted === true && typeof v.id === 'string';
+}
+
+/** True for a plain object with a `trackIds` list and no `sections`: an album file, not a song file. */
+export function isAlbumFile(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const v = raw as Record<string, unknown>;
+  return Array.isArray(v.trackIds) && !('sections' in v);
+}
+
 /**
  * An album from a file, healed: a bad name becomes "Untitled album", a bad colour
  * "pink", bad or repeated track ids are dropped, a bad time 0. Null when there is
- * no usable id, or the file is from a newer app: tell the two apart with `isNewerAlbum`.
+ * no safe id (`isSafeAlbumId`), for a tombstone, the file is a tombstone, or the file is from a newer app: tell the two apart with `isNewerAlbum`.
  */
 export function readAlbum(raw: unknown): Album | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const v = raw as Record<string, unknown>;
-  if (typeof v.id !== 'string' || !v.id) return null;
+  if (!isSafeAlbumId(v.id) || isAlbumTombstone(v)) return null;
   if (typeof v.schemaVersion === 'number' && v.schemaVersion > ALBUM_SCHEMA_VERSION) return null;
   const tracks = Array.isArray(v.trackIds) ? v.trackIds.filter((t): t is string => typeof t === 'string' && t.length > 0) : [];
   return {

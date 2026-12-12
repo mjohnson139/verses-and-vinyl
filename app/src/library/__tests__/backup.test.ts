@@ -1,7 +1,7 @@
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { UNSAVED_CHANGES, BACKUP_FAILED, BACKUP_MIME, NOTHING_TO_BACK_UP, backUpSongs, backupFiles, backupName, songFileName, zipBackup } from '../backup';
-import type { ExportedSong } from '../../store';
+import { UNSAVED_CHANGES, BACKUP_FAILED, BACKUP_MIME, NOTHING_TO_BACK_UP, albumBackupFiles, backUpSongs, backupFiles, backupName, songFileName, zipBackup } from '../backup';
+import type { ExportedAlbum, ExportedSong } from '../../store';
 
 const song = (id: string, title: string, updatedAt = Date.UTC(2026, 10, 1)): ExportedSong => ({
   id,
@@ -120,5 +120,43 @@ describe('backUpSongs', () => {
   it('turns a failure into a line of copy', async () => {
     expect(await backUpSongs({ saveAll: async () => true, exportSongs: async () => Promise.reject(new Error('disk')), share: async () => {}, now })).toBe(BACKUP_FAILED);
     expect(await backUpSongs({ saveAll: async () => true, exportSongs: async () => [song('a', 'x')], share: async () => Promise.reject(new Error('no sheet')), now })).toBe(BACKUP_FAILED);
+  });
+});
+
+describe('albums in a backup', () => {
+  const album = (id: string, name: string): ExportedAlbum => ({ id, name, updatedAt: Date.UTC(2026, 10, 1), text: JSON.stringify({ id, name, trackIds: [] }) });
+  const now = () => new Date(2026, 11, 2, 9).getTime();
+
+  it('names album files in an Albums folder, with " (2)" among albums only', () => {
+    const files = albumBackupFiles([album('a', 'Road'), album('b', 'road'), album('c', '')], 'My Songs 2026-12-02');
+    expect(files.map((f) => f.path)).toEqual([
+      'My Songs 2026-12-02/Albums/Road.json',
+      'My Songs 2026-12-02/Albums/road (2).json',
+      'My Songs 2026-12-02/Albums/Untitled song.json',
+    ]);
+    expect(backupFiles([song('s', 'Road')], 'F')[0]!.path).toBe('F/Road.json');
+  });
+
+  it('puts albums in the zip next to the songs', async () => {
+    let bytes: Uint8Array = new Uint8Array();
+    await backUpSongs({
+      saveAll: async () => true,
+      exportSongs: async () => [song('a', 'Morning Light')],
+      exportAlbums: async () => [album('x', 'Road')],
+      share: async (_n, b) => void (bytes = b),
+      now,
+    });
+    expect(Object.keys(unzipSync(bytes)).sort()).toEqual(['My Songs 2026-12-02/Albums/Road.json', 'My Songs 2026-12-02/Morning Light.json']);
+  });
+
+  it('still says there is nothing to back up when there are no songs, albums or not', async () => {
+    const said = await backUpSongs({
+      saveAll: async () => true,
+      exportSongs: async () => [],
+      exportAlbums: async () => [album('x', 'Road')],
+      share: async () => {},
+      now,
+    });
+    expect(said).toBe(NOTHING_TO_BACK_UP);
   });
 });

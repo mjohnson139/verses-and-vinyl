@@ -8,7 +8,7 @@
 import { displayTitle } from '@verses-and-vinyl/domain';
 import { strToU8, zipSync } from 'fflate';
 import type { Zippable } from 'fflate';
-import type { ExportedSong } from '../store';
+import type { ExportedAlbum, ExportedSong } from '../store';
 
 export interface BackupFile {
   /** Path inside the zip: `<folder>/<song>.json`. */
@@ -49,16 +49,29 @@ export function songFileName(title: string): string {
 // macOS and Windows match names ignoring case, and macOS ignores how accents are encoded.
 const nameKey = (name: string) => name.normalize('NFC').toLowerCase();
 
-/** One file per song, named by title; a second song with the same name (any case) gets " (2)", then " (3)". */
-export function backupFiles(songs: ExportedSong[], folder: string): BackupFile[] {
+/** Files named by `title`, in `dir`; a second one with the same name (any case) gets " (2)", then " (3)". */
+function namedFiles(items: { title: string; text: string; updatedAt: number }[], dir: string): BackupFile[] {
   const taken = new Set<string>();
-  return songs.map((song) => {
-    const base = songFileName(song.title);
+  return items.map((item) => {
+    const base = songFileName(item.title);
     let name = base;
     for (let n = 2; taken.has(nameKey(name)); n++) name = `${base} (${n})`;
     taken.add(nameKey(name));
-    return { path: `${folder}/${name}.json`, text: song.text, modifiedAt: song.updatedAt };
+    return { path: `${dir}/${name}.json`, text: item.text, modifiedAt: item.updatedAt };
   });
+}
+
+/** One file per song, named by title; a second song with the same name (any case) gets " (2)", then " (3)". */
+export function backupFiles(songs: ExportedSong[], folder: string): BackupFile[] {
+  return namedFiles(songs, folder);
+}
+
+/** One file per album in `<folder>/Albums/`, named by album name with the same " (2)" rule (names are kept apart from songs'). */
+export function albumBackupFiles(albums: ExportedAlbum[], folder: string): BackupFile[] {
+  return namedFiles(
+    albums.map((a) => ({ title: a.name, text: a.text, updatedAt: a.updatedAt })),
+    `${folder}/Albums`,
+  );
 }
 
 // A zip can only date a file between 1980 and 2099.
@@ -81,6 +94,8 @@ export interface BackupDeps {
   /** Saves anything still pending; false if a change could not be saved, so the zip would miss it. */
   saveAll: () => Promise<boolean>;
   exportSongs: () => Promise<ExportedSong[]>;
+  /** Every album as file text; when missing, no albums go in the zip. */
+  exportAlbums?: () => Promise<ExportedAlbum[]>;
   /** Hands the file to the share sheet (devices) or the browser's download (web). Resolves when the sheet closes. */
   share: (fileName: string, bytes: Uint8Array, mimeType: string) => Promise<void>;
   now: () => number;
@@ -101,7 +116,9 @@ export async function backUpSongs(deps: BackupDeps): Promise<BackupResult> {
     if (!songs.length) return NOTHING_TO_BACK_UP;
     const now = deps.now();
     const name = backupName(new Date(now));
-    await deps.share(`${name}.zip`, zipBackup(backupFiles(songs, name), now), BACKUP_MIME);
+    const albums = deps.exportAlbums ? await deps.exportAlbums() : [];
+    const files = [...backupFiles(songs, name), ...albumBackupFiles(albums, name)];
+    await deps.share(`${name}.zip`, zipBackup(files, now), BACKUP_MIME);
     return null;
   } catch {
     return BACKUP_FAILED;

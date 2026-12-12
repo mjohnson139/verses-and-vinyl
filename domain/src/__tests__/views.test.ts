@@ -18,8 +18,8 @@ describe('views', () => {
   it('Recent: edited in the last 14 days, newest first', () => {
     expect(ids(recentSongs(entries, NOW))).toEqual(['ahead', 'today', 'legacy', 'week', 'edge']);
   });
-  it('New: made in the last 14 days, newest first; an old row with no createdAt uses its edit time', () => {
-    expect(ids(newSongs(entries, NOW))).toEqual(['ahead', 'legacy', 'week', 'edge']);
+  it('New: made in the last 14 days, newest first; an old row with no createdAt is left out', () => {
+    expect(ids(newSongs(entries, NOW))).toEqual(['ahead', 'week', 'edge']);
   });
   it('breaks a tie by id, so the order is stable', () => {
     expect(ids(allSongs([e('b', 1), e('a', 1)]))).toEqual(['a', 'b']);
