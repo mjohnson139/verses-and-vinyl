@@ -249,6 +249,8 @@ for (const { name, width, height } of sizes) {
       });
 
       test('Add to album sheet', async ({ page }) => {
+        // Singles leaves out songs on an album; the editor test song is on one.
+        await page.getByTestId('view-all').click();
         await openEditor(page);
         await page.getByTestId('add-to-album').click();
         await expect(page.getByTestId('album-option')).toHaveCount(2);
