@@ -117,12 +117,47 @@ function describe(name: string, i: Fields, state: AppState): string {
 /** A row for one valid action. `state` is the state the action will run on (it names the songs and albums). */
 export function makeRow(id: string, name: string, input: unknown, state: AppState, madeIds: ID[] = []): ProposalRow {
   const destructive = actionByName(name)?.destructive === true;
-  return { id, name, input, summary: describeAction(name, input, state), destructive, keep: !destructive, madeIds };
+  return { id, name, input, summary: describeAction(name, input, state), destructive, keep: !destructive && !removesWords(name, input, state), madeIds };
+}
+
+/** Changes that take away the songwriter's words start as Skip (docs/decisions.md, 2026-12-12). */
+function removesWords(name: string, input: unknown, state: AppState): boolean {
+  if (name === 'removeChord') return true;
+  if (name !== 'setLineText') return false;
+  const i = (typeof input === 'object' && input !== null ? input : {}) as Fields;
+  const line = songOf(state, i.songId)?.sections[str(i.sectionId)]?.lines.find((l) => l.id === i.lineId);
+  return !!line && line.text !== '';
+}
+
+export interface Changed {
+  songs: string[];
+  albums: string[];
+}
+
+/** The ids of songs and albums that differ between two states: a different updatedAt, or added or gone. */
+export function stateChanged(base: AppState, current: AppState): Changed {
+  const diff = (a: { id: string; updatedAt: number }[], b: { id: string; updatedAt: number }[]) => {
+    const before = new Map(a.map((x) => [x.id, x.updatedAt]));
+    const after = new Map(b.map((x) => [x.id, x.updatedAt]));
+    const ids = new Set([...before.keys(), ...after.keys()]);
+    return [...ids].filter((id) => before.get(id) !== after.get(id));
+  };
+  return { songs: diff(base.songs, current.songs), albums: diff(base.albums, current.albums) };
+}
+
+function stringsIn(v: unknown, out: Set<string> = new Set(), depth = 0): Set<string> {
+  if (typeof v === 'string') out.add(v);
+  else if (depth < 4 && typeof v === 'object' && v !== null) for (const x of Object.values(v)) stringsIn(x, out, depth + 1);
+  return out;
 }
 
 export interface ApplyResult {
   state: AppState;
   applied: string[];
+  /** Each applied row described against the state it met. `differs` is true when that is not the drafted summary. */
+  appliedRows: { id: string; summary: string; differs: boolean }[];
+  /** Songs and albums that the kept rows name and that changed since `base`. */
+  changedSince: Changed;
   failed: { id: string; reason: string }[];
 }
 
@@ -131,22 +166,37 @@ export interface ApplyResult {
  * names an album that a skipped row would have made) is skipped and reported. Skip all gives back the same state.
  * One result, so the caller records one undo step.
  */
-export function applyProposal(state: AppState, rows: readonly ProposalRow[], ctx: ActionCtx): ApplyResult {
+export function applyProposal(state: AppState, rows: readonly ProposalRow[], ctx: ActionCtx, base?: AppState): ApplyResult {
   let current = state;
   const applied: string[] = [];
+  const appliedRows: ApplyResult['appliedRows'] = [];
   const failed: { id: string; reason: string }[] = [];
+  const named = new Set<string>();
   for (const row of rows) {
     if (!row.keep) continue;
+    stringsIn(row.input, named);
     const replay = [...row.madeIds];
     // The draft made these ids; make them again so later rows that name them still work.
-    const makeId = () => replay.shift() ?? ctx.makeId();
+    // An id that the real state already has is not reused.
+    const exists = (id: string) => current.songs.some((s) => s.id === id) || current.albums.some((a) => a.id === id);
+    const makeId = () => {
+      while (replay.length) {
+        const id = replay.shift()!;
+        if (!exists(id)) return id;
+      }
+      return ctx.makeId();
+    };
+    const summary = describeAction(row.name, row.input, current);
     const out = runCatalogAction(current, row.name, row.input, { now: ctx.now, makeId });
     if (out.ok) {
       current = out.state;
       applied.push(row.id);
+      appliedRows.push({ id: row.id, summary, differs: summary !== row.summary });
     } else {
       failed.push({ id: row.id, reason: out.reason });
     }
   }
-  return { state: current, applied, failed };
+  const changed = base ? stateChanged(base, state) : { songs: [], albums: [] };
+  const changedSince = { songs: changed.songs.filter((id) => named.has(id)), albums: changed.albums.filter((id) => named.has(id)) };
+  return { state: current, applied, appliedRows, changedSince, failed };
 }

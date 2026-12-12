@@ -43,6 +43,7 @@
  ],
  "readOnly": [
   "actionByName",
+  "stateChanged",
   "addVersion",
   "albumTracks",
   "albumsWithSong",

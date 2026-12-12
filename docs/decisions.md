@@ -241,6 +241,9 @@ The differential tests (#75) found three places where the domain and the prototy
 ### 2026-12-12: The deleteSong action takes the song off every album
 The action catalog (#145) has one `deleteSong` action. It deletes the song and takes its id off every album that has it. Before this, a deleted song's id stayed on its albums until the track was removed, and the album screen hid it. The action is cleaner: an album never points at a song that is gone. Undo of a delete must bring back the song and its places on albums. So `runAction` (#146) records the songs and the albums as one undo step, and it writes the tombstones for the deleted song. Chords and line splits from an action go only where a tap can put them (`tapStops` in `domain/src/anchors.ts`), the same as in the editor.
 
+### 2026-12-12: The helper's changes that remove words start as Skip
+The helper's review list (#147) starts some rows as Skip, not Keep. These are deletes, a change to a line that already has words (`setLineText`), and removing a chord. The songwriter owns every word. A change that takes words away must be a choice, not a default. The songwriter can still turn each row on before they tap Apply. Adding lines, chords, titles and other changes start as Keep. Owner may override on #3.
+
 ## In force by default (open on #3)
 
 Each has a default the work proceeds on. Answer on #3 and the answer moves up into "Decided".

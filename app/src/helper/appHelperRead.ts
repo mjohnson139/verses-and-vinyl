@@ -2,7 +2,7 @@
  * The app helper's read tools (epic #137, #147): listSongs, listAlbums, readSong, searchSongs.
  * They read the draft state and change nothing. Each returns text for the model, or a reason.
  */
-import { checkSchema, displayTitle, songSummary, songsInView, toChordPro, type AppState, type JsonSchema, type Song, type SongView } from '@verses-and-vinyl/domain';
+import { checkSchema, cutText, displayTitle, songSummary, songsInView, toChordPro, type AppState, type JsonSchema, type Song, type SongView } from '@verses-and-vinyl/domain';
 import type { ToolDef } from './chatProvider';
 
 const LIST_MAX = 200;
@@ -40,7 +40,7 @@ const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 const json = (v: unknown) => JSON.stringify(v);
 
 function cut(text: string): string {
-  return text.length > REPLY_MAX ? `${text.slice(0, REPLY_MAX)}\n(Cut: too long. Ask for less.)` : text;
+  return text.length > REPLY_MAX ? `${cutText(text, REPLY_MAX)}\n(Cut: too long. Ask for less.)` : text;
 }
 
 export function runReadTool(name: string, raw: unknown, state: AppState, ctx: ReadCtx): ReadResult {
@@ -61,7 +61,7 @@ function listSongs(state: AppState, ctx: ReadCtx, view: SongView): string {
   const byId = new Map(state.songs.map((s) => [s.id, s]));
   const rows = ids.slice(0, LIST_MAX).map((id) => {
     const s = byId.get(id)!;
-    return { id, title: displayTitle(s), key: s.key || '', bpm: s.bpm ?? null, firstLine: songSummary(s).firstLine, updated: day(s.updatedAt) };
+    return { id, title: displayTitle(s), key: s.key || '', bpm: s.bpm ?? null, firstLine: songSummary(s).firstLine, updated: Number.isFinite(s.updatedAt) ? day(s.updatedAt) : '' };
   });
   const more = ids.length > rows.length ? `\n(${ids.length - rows.length} more songs not shown.)` : '';
   const note = view === 'new' && !ctx.createdAt ? '\n(The app has no made-on dates here, so "new" is empty.)' : '';
@@ -87,10 +87,11 @@ function readSong(state: AppState, id: string): ReadResult {
       id: sec.id,
       kind: sec.kind,
       name: sec.name,
-      lines: sec.lines.map((l) => ({ id: l.id, text: oneLine(l.text).slice(0, 60), chords: l.chords.map((c) => ({ id: c.id, symbol: c.symbol, offset: c.offset })) })),
+      lines: sec.lines.map((l) => ({ id: l.id, text: cutText(oneLine(l.text), 30), chords: l.chords.map((c) => ({ id: c.id, symbol: c.symbol, offset: c.offset })) })),
     })),
   };
-  return { ok: true, text: cut(`${toChordPro(song)}\n\nIds:\n${json(structure)}`) };
+  // Ids first, so a cut keeps them. The short line text only tells the lines apart.
+  return { ok: true, text: cut(`Ids (lines in the order of the song below):\n${json(structure)}\n\n${toChordPro(song)}`) };
 }
 
 function searchSongs(state: AppState, text: string): string {

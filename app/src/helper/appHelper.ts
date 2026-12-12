@@ -5,7 +5,7 @@
  * state or the store: the review (#148) applies the kept rows.
  */
 import {
-  actionByName, catalogTools, displayTitle, makeRow, songSummary, summaryText,
+  actionByName, catalogTools, cutText, displayTitle, makeRow, songSummary, summaryText,
   type AppState, type IdFactory, type ProposalRow,
 } from '@verses-and-vinyl/domain';
 import { APP_HELPER_SYSTEM } from './appHelperPrompt';
@@ -33,9 +33,11 @@ export interface AskArgs {
 }
 
 export type AskResult =
-  | { ok: true; text: string; rows: ProposalRow[]; dropped: { name: string; reason: string }[]; draft: AppState }
+  | { ok: true; text: string; rows: ProposalRow[]; dropped: { name: string; reason: string }[]; draft: AppState; base: AppState }
   | { ok: false; code: ProviderErrorCode | 'aborted' };
 
+export const TITLE_MAX = 80;
+export const ASK_MAX = 2000;
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 /** The first message: the ask, and the library as titles with ids and one-line summaries. Not whole songs. */
@@ -43,13 +45,13 @@ export function buildAskMessage(ask: string, state: AppState): string {
   const songs = state.songs.slice(0, SUMMARY_SONGS_MAX).map((s) => {
     const sum = songSummary(s);
     const first = sum.firstLine ? ` | "${oneLine(sum.firstLine)}"` : '';
-    return `- ${s.id} | ${oneLine(displayTitle(s))} | ${summaryText(sum)}${first}`;
+    return `- ${s.id} | ${cutText(oneLine(displayTitle(s)), TITLE_MAX)} | ${summaryText(sum)}${first}`;
   });
   const moreSongs = state.songs.length - songs.length;
-  const albums = state.albums.slice(0, SUMMARY_ALBUMS_MAX).map((a) => `- ${a.id} | ${oneLine(a.name)} | ${a.trackIds.length} ${a.trackIds.length === 1 ? 'song' : 'songs'}`);
+  const albums = state.albums.slice(0, SUMMARY_ALBUMS_MAX).map((a) => `- ${a.id} | ${cutText(oneLine(a.name), TITLE_MAX)} | ${a.trackIds.length} ${a.trackIds.length === 1 ? 'song' : 'songs'}`);
   const moreAlbums = state.albums.length - albums.length;
   return [
-    `The songwriter asks: ${ask}`,
+    `The songwriter asks: ${cutText(ask, ASK_MAX)}`,
     '',
     `Songs (${state.songs.length}):`,
     ...(songs.length ? songs : ['(none)']),
@@ -93,6 +95,14 @@ function newIds(before: AppState, after: AppState): string[] {
 
 /** Runs one ask. Never changes `state`; never throws. */
 export async function askHelper(args: AskArgs): Promise<AskResult> {
+  try {
+    return await runAsk(args);
+  } catch {
+    return { ok: false, code: 'failed' };
+  }
+}
+
+async function runAsk(args: AskArgs): Promise<AskResult> {
   const { ask, state, provider, now, makeId, signal, maxTurns = MAX_TURNS } = args;
   const tools = [...READ_TOOLS, ...catalogTools()];
   const turns: ToolTurn[] = [{ role: 'user', text: buildAskMessage(ask, state) }];
@@ -143,9 +153,9 @@ export async function askHelper(args: AskArgs): Promise<AskResult> {
     if (reply.stop === 'too_long') return { ok: false, code: 'too_long' };
     text = reply.text;
     turns.push({ role: 'assistant', text: reply.text, toolCalls: reply.toolCalls, raw: reply.raw });
-    if (reply.toolCalls.length === 0) return { ok: true, text, rows, dropped, draft };
+    if (reply.toolCalls.length === 0) return { ok: true, text, rows, dropped, draft, base: state };
     // Every answer for this turn goes back in one message.
     turns.push({ role: 'tool', results: reply.toolCalls.map(answer) });
   }
-  return { ok: true, text: [text, OUT_OF_TURNS_NOTE].filter(Boolean).join(' '), rows, dropped, draft };
+  return { ok: true, text: [text, OUT_OF_TURNS_NOTE].filter(Boolean).join(' '), rows, dropped, draft, base: state };
 }

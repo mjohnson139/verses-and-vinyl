@@ -68,6 +68,17 @@ describe('anthropicProvider.sendTools', () => {
     expect(await (await providerFor({ stop_reason: 'max_tokens', content: half })).provider.sendTools(req())).toMatchObject({ ok: true, stop: 'too_long', toolCalls: [] });
   });
 
+  it('maps a full context window to too_long, and an unknown or paused stop with no calls to failed', async () => {
+    const full = await providerFor({ stop_reason: 'model_context_window_exceeded', content: [{ type: 'text', text: 'x' }] });
+    expect(await full.provider.sendTools(req())).toMatchObject({ ok: true, stop: 'too_long', toolCalls: [] });
+    for (const stop of ['pause_turn', 'something_new', null]) {
+      const { provider } = await providerFor({ stop_reason: stop, content: [{ type: 'text', text: 'x' }] });
+      expect(await provider.sendTools(req())).toEqual({ ok: false, code: 'failed' });
+    }
+    const { provider } = await providerFor({ stop_reason: 'stop_sequence', content: [] });
+    expect(await provider.sendTools(req())).toMatchObject({ ok: true, stop: 'end' });
+  });
+
   it('says bad_key with no key saved, and maps API errors', async () => {
     expect(await anthropicProvider(createMemoryKeyStore(), () => { throw new Error('no'); }).sendTools(req())).toEqual({ ok: false, code: 'bad_key' });
     const h = new Headers();

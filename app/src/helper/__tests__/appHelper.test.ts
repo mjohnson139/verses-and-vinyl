@@ -2,6 +2,7 @@ import { actionByName, applyProposal, CATALOG, catalogTools, type AppState } fro
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { askHelper, buildAskMessage, MAX_ROWS, MAX_TURNS, OUT_OF_TURNS_NOTE, SUMMARY_SONGS_MAX } from '../appHelper';
 import { APP_HELPER_SYSTEM } from '../appHelperPrompt';
+import { runReadTool } from '../appHelperRead';
 import { fakeToolProvider, toolEnd, toolUse } from '../chatProvider';
 import { ASKS, BLUE, fixtureLibrary, NOW, OLD, ROAD, scriptFor } from './fixtures/appHelperAsks';
 
@@ -225,5 +226,74 @@ describe('R3 fuzz: 200 random and malformed calls', () => {
     }
     const answers = provider.requests[1]!.turns.at(-1);
     expect(answers?.role === 'tool' && answers.results).toHaveLength(200);
+  });
+});
+
+describe('review fixes', () => {
+  it('returns the base state it started from', async () => {
+    const state = fixtureLibrary();
+    const out = await askHelper(base(fakeToolProvider([toolEnd('ok')]), 'x', state));
+    expect(out.ok && out.base).toBe(state);
+  });
+
+  it('never throws when the provider throws', async () => {
+    const provider = { sendTools: async () => { throw new Error('boom'); } } as unknown as ReturnType<typeof fakeToolProvider>;
+    expect(await askHelper(base(provider))).toEqual({ ok: false, code: 'failed' });
+  });
+
+  it('cuts long titles to 80 code points and the ask to 2000', () => {
+    const state = fixtureLibrary();
+    const long = '🎵'.repeat(200);
+    const text = buildAskMessage('a'.repeat(5000), { ...state, songs: [{ ...state.songs[0]!, title: long }] });
+    expect(text.split('\n')[0]!.length).toBeLessThanOrEqual('The songwriter asks: '.length + 2000);
+    expect(text).not.toContain('🎵'.repeat(41));
+    expect(text).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+  });
+
+  it('the prompt tells the model to wait for ids that earlier changes make', () => {
+    expect(APP_HELPER_SYSTEM).toContain('wait for that change\'s result, which gives the new id');
+  });
+});
+
+describe('R3 fuzz with every row kept', () => {
+  it('only gives failed entries and never throws', async () => {
+    let seed = 777;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const names = CATALOG.map((a) => a.name);
+    const ids = [BLUE, OLD, ROAD, 'x', ''];
+    const calls = Array.from({ length: 150 }, (_, i) => {
+      const input: Record<string, unknown> = {};
+      for (const f of ['songId', 'albumId', 'name', 'title', 'key', 'bpm', 'text', 'songIds', 'at', 'to']) if (rnd() < 0.4) input[f] = rnd() < 0.5 ? ids[Math.floor(rnd() * ids.length)] : rnd() < 0.5 ? Math.floor(rnd() * 5) : [ids[Math.floor(rnd() * ids.length)]];
+      return { id: `c${i}`, name: names[Math.floor(rnd() * names.length)]!, input };
+    });
+    const state = fixtureLibrary();
+    const out = await askHelper(base(fakeToolProvider([{ ok: true, text: '', stop: 'tool_use', toolCalls: calls }, toolEnd('ok')]), 'x', state));
+    if (!out.ok) throw new Error(out.code);
+    const kept = out.rows.map((r) => ({ ...r, keep: true }));
+    const applied = applyProposal(state, kept, { now: NOW, makeId }, out.base);
+    expect(applied.applied.length + applied.failed.length).toBe(kept.length);
+    for (const f of applied.failed) expect(typeof f.reason).toBe('string');
+  });
+});
+
+describe('read tool fixes', () => {
+  it('readSong puts the ids before the ChordPro, and a cut never splits an emoji', () => {
+    const state = fixtureLibrary();
+    const r = runReadTool('readSong', { songId: BLUE }, state, { now: NOW });
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.text.startsWith('Ids')).toBe(true);
+    const song = state.songs.find((s) => s.id === BLUE)!;
+    const sec = Object.values(song.sections)[0]!;
+    const big = { ...state, songs: [{ ...song, sections: { ...song.sections, [sec.id]: { ...sec, lines: [{ ...sec.lines[0]!, text: '🎵'.repeat(30_000) }] } } }] };
+    const cutOut = runReadTool('readSong', { songId: BLUE }, big, { now: NOW });
+    if (!cutOut.ok) throw new Error(cutOut.reason);
+    expect(cutOut.text).toContain('(Cut: too long');
+    expect(cutOut.text).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+  });
+
+  it('listSongs survives a song with no valid updatedAt', () => {
+    const state = fixtureLibrary();
+    const odd = { ...state, songs: state.songs.map((s) => ({ ...s, updatedAt: NaN })) };
+    expect(runReadTool('listSongs', {}, odd, { now: NOW }).ok).toBe(true);
   });
 });

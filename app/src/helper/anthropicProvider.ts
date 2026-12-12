@@ -88,8 +88,11 @@ export function anthropicProvider(keys: Pick<KeyStore, 'get'>, makeClient: Clien
         const text = reply.content.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
         if (reply.stop_reason === 'refusal') return { ok: true, text, toolCalls: [], stop: 'refused', raw: reply.content };
         // A reply cut off by the token limit may hold half a tool call: run none of it.
-        if (reply.stop_reason === 'max_tokens') return { ok: true, text, toolCalls: [], stop: 'too_long', raw: reply.content };
+        if (reply.stop_reason === 'max_tokens' || reply.stop_reason === 'model_context_window_exceeded') return { ok: true, text, toolCalls: [], stop: 'too_long', raw: reply.content };
         const toolCalls = reply.content.filter((b) => b.type === 'tool_use').map((b) => ({ id: String(b.id), name: String(b.name), input: b.input }));
+        // pause_turn or a reason we do not know: no calls to run and no finished answer.
+        const known = ['end_turn', 'stop_sequence', 'tool_use'];
+        if (!toolCalls.length && !known.includes(String(reply.stop_reason))) return { ok: false, code: 'failed' };
         return { ok: true, text, toolCalls, stop: toolCalls.length ? 'tool_use' : 'end', raw: reply.content };
       } catch (e) {
         return mapAnthropicError(e);
