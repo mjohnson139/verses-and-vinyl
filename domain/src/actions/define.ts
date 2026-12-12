@@ -5,9 +5,10 @@ import type { ID, LyricLine, Section, Song } from '../types';
 import { checkSchema, type JsonSchema } from './schema';
 import type { Action, ActionCtx, AppState } from './types';
 
-/** The longest song title, in code points (the editor has no limit; this is for the helper). */
-export const SONG_TITLE_MAX = 120;
-export const LINE_TEXT_MAX = 2000;
+/** Roomy: the editor's title field had no limit before the catalog, so a long title must still type. */
+export const SONG_TITLE_MAX = 300;
+/** Roomy: a paste of a whole song arrives as one setLineText call (its line breaks make the lines), so it must fit. */
+export const LINE_TEXT_MAX = 100_000;
 
 const hasOwn = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 

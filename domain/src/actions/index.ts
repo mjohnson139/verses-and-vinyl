@@ -9,7 +9,7 @@ import type { Action, ActionCtx, AppState } from './types';
 
 export type { Action, ActionCtx, AppState, Validation } from './types';
 export { checkSchema, type JsonSchema, type JsonType } from './schema';
-export { SONG_TITLE_MAX } from './define';
+export { SONG_TITLE_MAX, LINE_TEXT_MAX } from './define';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the list holds actions with different inputs
 export const CATALOG: readonly Action<any>[] = [...songActions, ...albumActions];

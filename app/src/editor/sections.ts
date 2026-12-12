@@ -1,5 +1,6 @@
-import { addSection, makeUnique, occurrenceCount, repeatChorus } from '@verses-and-vinyl/domain';
+import { occurrenceCount } from '@verses-and-vinyl/domain';
 import type { ID, IdFactory, SectionKind, Song } from '@verses-and-vinyl/domain';
+import { runSongAction } from '../store/actions';
 
 export type BarAction = 'verse' | 'chorus' | 'bridge';
 
@@ -20,15 +21,19 @@ export interface BarResult {
   message: string | null;
 }
 
-/** A bar button (prototype `barHTML`, `addSection`, `repeatChorus`). */
+/** A bar button (prototype `barHTML`, `addSection`, `repeatChorus`): the catalog's `addSection` and `repeatChorus`. */
 export function fromBar(song: Song, action: BarAction, makeId?: IdFactory): BarResult {
+  const ctx = { makeId };
   if (action === 'chorus') {
-    const r = repeatChorus(song, makeId);
-    if (r.linked) return { song: r.song, focus: null, message: REPEATED };
-    return { song: r.song, focus: focusOf(r.song, r.occurrenceId), message: null };
+    const linked = song.arrangement.some((o) => song.sections[o.sectionId]?.kind === 'chorus');
+    const next = runSongAction(song, 'repeatChorus', {}, ctx);
+    const added = next.arrangement[next.arrangement.length - 1];
+    if (linked) return { song: next, focus: null, message: REPEATED };
+    return { song: next, focus: added ? focusOf(next, added.id) : null, message: null };
   }
-  const r = addSection(song, action, makeId);
-  return { song: r.song, focus: { occurrenceId: r.occurrenceId, lineId: r.lineId }, message: null };
+  const next = runSongAction(song, 'addSection', { kind: action }, ctx);
+  const added = next.arrangement[next.arrangement.length - 1];
+  return { song: next, focus: added ? focusOf(next, added.id) : null, message: null };
 }
 
 function focusOf(song: Song, occurrenceId: ID): BarResult['focus'] {
@@ -55,9 +60,8 @@ export function linkedInfo(kind: SectionKind, count: number): string {
 /** Make unique from the banner (prototype `makeUnique`). */
 export function uniqueAt(song: Song, occurrenceId: ID, makeId?: IdFactory): { song: Song; message: string } | null {
   const occ = song.arrangement.find((o) => o.id === occurrenceId);
-  if (!occ || occurrenceCount(song, occ.sectionId) < 2) return null;
-  const r = makeUnique(song, occurrenceId, makeId);
-  return r ? { song: r.song, message: UNIQUE } : null;
+  if (!occ || !song.sections[occ.sectionId] || occurrenceCount(song, occ.sectionId) < 2) return null;
+  return { song: runSongAction(song, 'unlinkSection', { occurrenceId }, { makeId }), message: UNIQUE };
 }
 
 /** The accessibility label of the bar's chorus button. */

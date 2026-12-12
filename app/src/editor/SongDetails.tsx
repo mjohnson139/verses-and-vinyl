@@ -1,11 +1,13 @@
-import { KEYS, bpmTag, keyTag, setKey, typeBpm } from '@verses-and-vinyl/domain';
+import { KEYS, bpmTag, keyTag } from '@verses-and-vinyl/domain';
 import type { Song } from '@verses-and-vinyl/domain';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { runSongAction } from '../store/actions';
 import { Sheet, SheetScrollView } from '../ui/Sheet';
 import { TextField } from '../ui/TextField';
 import { color } from '../ui/theme';
 import { stepKey } from './history';
+import { setTempoFromText } from './tempo';
 
 interface Props {
   song: Song;
@@ -96,7 +98,7 @@ export function SongDetails({ song, onChange, open, onOpenChange: setOpen }: Pro
             value={draft}
             onChangeText={(text) => {
               setDraft(text);
-              onChange((latest) => typeBpm(latest, text), stepKey.tempo);
+              onChange((latest) => setTempoFromText(latest, text), stepKey.tempo);
             }}
             onBlur={() => setDraft(stored)}
             keyboardType="number-pad"
@@ -107,12 +109,12 @@ export function SongDetails({ song, onChange, open, onOpenChange: setOpen }: Pro
           <Text style={styles.label}>Key</Text>
           <View accessibilityRole="radiogroup" style={styles.groups}>
             <View style={styles.chips}>
-              <Chip label="Not set" testID="key-option-none" checked={!song.key} onPress={() => onChange((s) => setKey(s, ''), stepKey.songKey)} />
+              <Chip label="Not set" testID="key-option-none" checked={!song.key} onPress={() => onChange((s) => runSongAction(s, 'setKey', { key: '' }), stepKey.songKey)} />
             </View>
             {[MAJORS, MINORS].map((group) => (
               <View key={group[0]} style={styles.chips}>
                 {group.map((k) => (
-                  <Chip key={k} label={k} testID={`key-option-${k}`} checked={song.key === k} onPress={() => onChange((s) => setKey(s, k), stepKey.songKey)} />
+                  <Chip key={k} label={k} testID={`key-option-${k}`} checked={song.key === k} onPress={() => onChange((s) => runSongAction(s, 'setKey', { key: k }), stepKey.songKey)} />
                 ))}
               </View>
             ))}

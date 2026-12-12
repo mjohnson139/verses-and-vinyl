@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Album } from '@verses-and-vinyl/domain';
-import { dropIndex, moveShownTrack, rowShift, stepOfAction } from '../dragReorder';
+import { dropIndex, rowShift, shownTrackMove, stepOfAction } from '../dragReorder';
+import { runAction } from '../../store/actions';
 
 const album = (trackIds: string[]): Album => ({ id: 'a', name: 'A', color: 'pink', trackIds, updatedAt: 0, schemaVersion: 1 });
 
@@ -27,21 +28,28 @@ describe('rowShift', () => {
   });
 });
 
-describe('moveShownTrack', () => {
+/** The track order after the move, run through the catalog's `moveTrack`. */
+function moved(a: Album, move: { songId: string; to: number } | null): string[] | null {
+  if (!move) return null;
+  const r = runAction({ songs: a.trackIds.map((id) => ({ id, title: '', sections: {}, arrangement: [], updatedAt: 0, schemaVersion: 1 })), albums: [a] }, 'moveTrack', { albumId: a.id, ...move });
+  return r.ok ? r.state.albums[0]!.trackIds : null;
+}
+
+describe('shownTrackMove', () => {
   it('moves by the shown places', () => {
-    expect(moveShownTrack(album(['a', 'b', 'c', 'd']), ['a', 'b', 'c', 'd'], 0, 2).trackIds).toEqual(['b', 'c', 'a', 'd']);
-    expect(moveShownTrack(album(['a', 'b', 'c', 'd']), ['a', 'b', 'c', 'd'], 3, 1).trackIds).toEqual(['a', 'd', 'b', 'c']);
+    expect(moved(album(['a', 'b', 'c', 'd']), shownTrackMove(album(['a', 'b', 'c', 'd']), ['a', 'b', 'c', 'd'], 0, 2))).toEqual(['b', 'c', 'a', 'd']);
+    expect(moved(album(['a', 'b', 'c', 'd']), shownTrackMove(album(['a', 'b', 'c', 'd']), ['a', 'b', 'c', 'd'], 3, 1))).toEqual(['a', 'd', 'b', 'c']);
   });
   it('maps shown places to the places in trackIds when a deleted song sits between', () => {
     const shown = ['a', 'b', 'c'];
-    expect(moveShownTrack(album(['a', 'x', 'b', 'c']), shown, 0, 2).trackIds).toEqual(['x', 'b', 'c', 'a']);
-    expect(moveShownTrack(album(['a', 'x', 'b', 'c']), shown, 2, 0).trackIds).toEqual(['c', 'a', 'x', 'b']);
-    expect(moveShownTrack(album(['a', 'x', 'b', 'c']), shown, 1, 0).trackIds).toEqual(['b', 'a', 'x', 'c']);
+    const x = () => album(['a', 'x', 'b', 'c']);
+    expect(moved(x(), shownTrackMove(x(), shown, 0, 2))).toEqual(['x', 'b', 'c', 'a']);
+    expect(moved(x(), shownTrackMove(x(), shown, 2, 0))).toEqual(['c', 'a', 'x', 'b']);
+    expect(moved(x(), shownTrackMove(x(), shown, 1, 0))).toEqual(['b', 'a', 'x', 'c']);
   });
-  it('keeps the album when nothing moves or a place is out of range', () => {
-    const a = album(['a', 'b']);
-    expect(moveShownTrack(a, ['a', 'b'], 1, 1)).toBe(a);
-    expect(moveShownTrack(a, ['a', 'b'], 0, 5)).toBe(a);
+  it('gives nothing when a place is out of range', () => {
+    expect(shownTrackMove(album(['a', 'b']), ['a', 'b'], 0, 5)).toBeNull();
+    expect(shownTrackMove(album(['a', 'b']), ['a', 'b'], 7, 0)).toBeNull();
   });
 });
 

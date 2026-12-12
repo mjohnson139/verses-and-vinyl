@@ -1,16 +1,13 @@
 import {
-  addToAlbum,
   albumsWithSong,
   cleanAlbumName,
-  createAlbum,
-  nextAlbumColor,
-  removeFromAlbum,
   sortAlbums,
 } from "@verses-and-vinyl/domain";
 import type { Album, ID } from "@verses-and-vinyl/domain";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { OnAlbumAction } from "../store/actions";
 import { AlbumIcon, CheckIcon, PlusIcon } from "../ui/icons";
 import { Sheet, SheetScrollView } from "../ui/Sheet";
 import { TextField } from "../ui/TextField";
@@ -36,8 +33,8 @@ interface Props {
   visible: boolean;
   songId: ID | null;
   albums: Album[];
-  /** Each tick, and a new album: the app stamps and saves it. */
-  onChange: (album: Album) => void;
+  /** Each tick (`addToAlbum`, `removeFromAlbum`) and a new album (`createAlbum`): the app runs it and saves what changed. */
+  onAction: OnAlbumAction;
   onClose: () => void;
 }
 
@@ -46,7 +43,7 @@ export function AddToAlbumSheet({
   visible,
   songId,
   albums,
-  onChange,
+  onAction,
   onClose,
 }: Props) {
   const insets = useSafeAreaInsets();
@@ -59,20 +56,13 @@ export function AddToAlbumSheet({
 
   const toggle = (album: Album) => {
     if (!songId) return;
-    onChange(
-      on.has(album.id)
-        ? removeFromAlbum(album, songId)
-        : addToAlbum(album, songId),
-    );
+    if (on.has(album.id))
+      onAction("removeFromAlbum", { albumId: album.id, songId });
+    else onAction("addToAlbum", { albumId: album.id, songIds: [songId] });
   };
   const add = () => {
     if (!songId || !canAdd) return;
-    const album = createAlbum(name, Date.now(), {
-      color: nextAlbumColor(albums),
-      trackIds: [songId],
-    });
-    if (!album) return;
-    onChange(album);
+    onAction("createAlbum", { name: cleanAlbumName(name), songIds: [songId] });
     setName("");
     setMaking(false);
   };

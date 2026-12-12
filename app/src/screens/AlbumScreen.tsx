@@ -3,9 +3,6 @@ import {
   albumTracks,
   cleanAlbumName,
   displayTitle,
-  removeFromAlbum,
-  renameAlbum,
-  setAlbumColor,
 } from "@verses-and-vinyl/domain";
 import type { Album, AlbumColor, ID } from "@verses-and-vinyl/domain";
 import {
@@ -31,15 +28,16 @@ import Animated, {
 import type { SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
-import { dropIndex, moveShownTrack, rowShift, stepOfAction } from "../library/dragReorder";
+import { dropIndex, rowShift, shownTrackMove, stepOfAction } from "../library/dragReorder";
 import { AlbumCover } from "../library/AlbumCover";
 import {
   ago,
   albumCover,
-  stepTrack,
+  stepMove,
   trackCountLabel,
 } from "../library/library";
 import type { SongEntry } from "../store";
+import type { OnAlbumAction } from "../store/actions";
 import { DotGrid } from "../ui/DotGrid";
 import { BackIcon } from "../ui/icons";
 import { haptic } from "../ui/haptics";
@@ -56,8 +54,8 @@ interface Props {
   openId?: ID | null;
   onBack: () => void;
   onOpenSong: (id: ID) => void;
-  /** A changed album. `undoText` is the toast to show when the change can be undone. */
-  onChange: (next: Album, undoText?: string) => void;
+  /** A change to the album, as a catalog action. `undoText` is the toast to show when the change can be undone. */
+  onAction: OnAlbumAction;
   onDelete: () => void;
   notice?: { text: string; onUndo?: () => void } | null;
 }
@@ -111,7 +109,7 @@ export function AlbumScreen({
   openId,
   onBack,
   onOpenSong,
-  onChange,
+  onAction,
   onDelete,
   notice,
 }: Props) {
@@ -129,23 +127,20 @@ export function AlbumScreen({
   };
   const closeEdit = () => {
     if (cleanAlbumName(draft) && cleanAlbumName(draft) !== album.name)
-      onChange(renameAlbum(album, draft));
+      onAction("renameAlbum", { albumId: album.id, name: draft });
     setEditing(false);
     setAsking(false);
   };
-  const pick = (c: AlbumColor) => onChange(setAlbumColor(album, c));
+  const pick = (c: AlbumColor) => onAction("setAlbumColor", { albumId: album.id, color: c });
+  const moveTo = (song: SongEntry, move: { songId: ID; to: number } | null) => {
+    if (move)
+      onAction("moveTrack", { albumId: album.id, ...move }, `Moved “${displayTitle(song)}”`);
+  };
   const step = (song: SongEntry, dir: -1 | 1) =>
-    onChange(
-      stepTrack(album, shownIds, song.id, dir),
-      `Moved “${displayTitle(song)}”`,
-    );
+    moveTo(song, stepMove(album, shownIds, song.id, dir));
   const dropTrack = (from: number, to: number) => {
     const song = tracks[from];
-    if (song)
-      onChange(
-        moveShownTrack(album, shownIds, from, to),
-        `Moved “${displayTitle(song)}”`,
-      );
+    if (song) moveTo(song, shownTrackMove(album, shownIds, from, to));
   };
   // One row at a time is dragged. The list scrolls only while no row is.
   const active = useSharedValue(-1);
@@ -159,7 +154,7 @@ export function AlbumScreen({
     dy.set(0);
   }, [order, active, dy]);
   const remove = (song: SongEntry) =>
-    onChange(removeFromAlbum(album, song.id), `Removed from ${album.name}`);
+    onAction("removeFromAlbum", { albumId: album.id, songId: song.id }, `Removed from ${album.name}`);
 
   const header = (
     <View>

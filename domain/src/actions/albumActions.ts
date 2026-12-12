@@ -6,6 +6,9 @@ import {
 import { defineAction, findAlbum, findSong, idField, mapAlbum, objectSchema } from './define';
 import type { AppState } from './types';
 
+/** Roomy: Undo of a deleted album sends all of its tracks in one call. */
+const ALBUM_TRACKS_MAX = 5000;
+
 const albumId = idField('The id of the album.');
 const songIdField = idField('The id of the song.');
 const name = { type: 'string' as const, maxLength: ALBUM_NAME_MAX };
@@ -37,7 +40,7 @@ const albumReason = (state: AppState, id: string) => {
 export const createAlbumAction = defineAction<{ name: string; color?: AlbumColor; songIds?: string[] }>({
   name: 'createAlbum',
   description: 'Make an album. Optional: a colour and songs to put on it, in order.',
-  input: objectSchema({ name, color, songIds: { type: 'array', items: songIdField, maxItems: 200 } }, ['name']),
+  input: objectSchema({ name, color, songIds: { type: 'array', items: songIdField, maxItems: ALBUM_TRACKS_MAX } }, ['name']),
   examples: [{ name: 'Road songs' }, { name: 'Set for Friday', color: 'gold', songIds: ['s1', 's2'] }],
   refine: (i, state) => {
     const clean = cleanAlbumName(i.name);
@@ -72,7 +75,7 @@ export const addToAlbumAction = defineAction<AlbumOnly & { songIds: string[]; at
   name: 'addToAlbum',
   description: 'Put songs on an album, at the end or at a track position (0 is first). A song already on it stays where it is.',
   input: objectSchema(
-    { albumId, songIds: { type: 'array', items: songIdField, minItems: 1, maxItems: 200 }, at: { type: 'integer', minimum: 0, description: 'The track position: 0 is first.' } },
+    { albumId, songIds: { type: 'array', items: songIdField, minItems: 1, maxItems: ALBUM_TRACKS_MAX }, at: { type: 'integer', minimum: 0, description: 'The track position: 0 is first.' } },
     ['albumId', 'songIds'],
   ),
   examples: [{ albumId: 'a1', songIds: ['s1'] }, { albumId: 'a1', songIds: ['s2', 's3'], at: 0 }],

@@ -3,7 +3,6 @@
  * Rows have a fixed height, so the drop place follows from the drag distance.
  * The functions with 'worklet' also run on the UI thread, inside the gesture.
  */
-import { moveTrack } from '@verses-and-vinyl/domain';
 import type { Album, ID } from '@verses-and-vinyl/domain';
 
 /** The row where a row dragged `offset` pixels from place `from` would land (rows `pitch` pixels apart). */
@@ -22,14 +21,14 @@ export function rowShift(index: number, from: number, to: number, pitch: number)
 }
 
 /**
- * Moves the track shown at `from` to where the track shown at `to` is. The shown list skips deleted
- * songs, so the places in `album.trackIds` can differ; the move uses each shown song's own place.
+ * Where the track shown at `from` goes to land where the track shown at `to` is (the input of `moveTrack`). The shown
+ * list skips deleted songs, so the places in `album.trackIds` can differ; the move uses each shown song's own place.
  */
-export function moveShownTrack(album: Album, shownIds: readonly ID[], from: number, to: number): Album {
+export function shownTrackMove(album: Album, shownIds: readonly ID[], from: number, to: number): { songId: ID; to: number } | null {
   const a = shownIds[from];
   const b = shownIds[to];
-  if (a === undefined || b === undefined) return album;
-  return moveTrack(album, album.trackIds.indexOf(a), album.trackIds.indexOf(b));
+  if (a === undefined || b === undefined) return null;
+  return { songId: a, to: album.trackIds.indexOf(b) };
 }
 
 /** The step a screen reader's "Move up" or "Move down" action asks for. */
