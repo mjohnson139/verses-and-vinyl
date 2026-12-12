@@ -78,15 +78,22 @@ async function open(page: Page, files: Record<string, string>, rows: number | nu
 /** The song titles in the list, top to bottom: scrolls the whole list, since rows far off screen are not drawn. */
 async function listedTitles(page: Page): Promise<string[]> {
   const list = page.getByTestId('library');
-  const seen = new Map<string, number>();
+  // The list's own order. The header shrinks as the list scrolls, so screen positions are not used: the rows are read in page order.
+  const order: string[] = [];
   await list.evaluate((el) => (el.scrollTop = 0));
   let stuck = 0;
   for (let guard = 0; guard < 600 && stuck < 4; guard++) {
     await page.waitForTimeout(100);
-    // Rows are drawn in batches, not in order, so each one is placed by where it sits in the whole list.
-    const rows = await page.getByTestId('song-row').evaluateAll((els, top) => els.map((el) => [(el as HTMLElement).innerText.split('\n')[1]!, el.getBoundingClientRect().top + top] as [string, number]), await list.evaluate((el) => el.scrollTop - el.getBoundingClientRect().top));
+    const rows = await list.evaluate((el) => [...el.querySelectorAll('[data-testid="song-row"]')].map((row) => (row as HTMLElement).innerText.split('\n')[1] ?? ''));
+    // Each pass shows a run of rows in order. A row not seen yet goes in after the row before it in this pass.
     // A row that is still being drawn has no text yet: skip it, a later pass reads it.
-    for (const [text, at] of rows) if (text) seen.set(text, at);
+    let after = -1;
+    for (const text of rows) {
+      if (!text) continue;
+      const at = order.indexOf(text);
+      if (at >= 0) after = at;
+      else order.splice(++after, 0, text);
+    }
     // The list grows as it draws more rows, so a scroll that goes nowhere is tried a few times before it counts as the end.
     const moved = await list.evaluate((el) => {
       const before = el.scrollTop;
@@ -96,7 +103,7 @@ async function listedTitles(page: Page): Promise<string[]> {
     stuck = moved ? 0 : stuck + 1;
     if (!moved) await page.waitForTimeout(150);
   }
-  return [...seen].sort((a, b) => a[1] - b[1]).map(([text]) => text);
+  return order;
 }
 
 const trackTitles = (page: Page) => page.getByTestId('track-title').allInnerTexts();
