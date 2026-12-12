@@ -1,5 +1,5 @@
 import { createSong, makeVersion, parseVersion } from '@verses-and-vinyl/domain';
-import type { Song, Version } from '@verses-and-vinyl/domain';
+import type { Album, Song, Version } from '@verses-and-vinyl/domain';
 import { describe, expect, it } from 'vitest';
 import { createStore } from '../core';
 import type { Store } from '../core';
@@ -42,8 +42,8 @@ describe('songs', () => {
     await store.saveSong(b);
     expect(await store.loadSong('a')).toEqual(a);
     expect(await store.listSongs()).toEqual([
-      { id: 'b', title: 'New', updatedAt: 200, ...BLANK },
-      { id: 'a', title: 'Old', updatedAt: 100, ...BLANK },
+      { id: 'b', title: 'New', updatedAt: 200, ...BLANK, createdAt: 200 },
+      { id: 'a', title: 'Old', updatedAt: 100, ...BLANK, createdAt: 100 },
     ]);
   });
 
@@ -89,7 +89,7 @@ describe('songs', () => {
     const t = setup();
     await Promise.all([t.store.saveSong(makeSong('a', 'First', 1)), t.store.saveSong(makeSong('a', 'Second', 2))]);
     expect((await t.store.loadSong('a'))?.title).toBe('Second');
-    expect(await t.store.listSongs()).toEqual([{ id: 'a', title: 'Second', updatedAt: 2, ...BLANK }]);
+    expect(await t.store.listSongs()).toEqual([{ id: 'a', title: 'Second', updatedAt: 2, ...BLANK, createdAt: 1 }]);
   });
 
   it('keeps going after a failed op', async () => {
@@ -139,7 +139,7 @@ describe('quarantine', () => {
     expect(await store.loadSong('a')).toEqual(v1);
     expect(quarantined(t.files)).toEqual([`${ROOT}/quarantine/songs__a.json.${NOW}`]);
     expect(JSON.parse(t.files.get(songFile('a'))!).title).toBe('One');
-    expect(await store.listSongs()).toEqual([{ id: 'a', title: 'One', updatedAt: 1, ...BLANK }]);
+    expect(await store.listSongs()).toEqual([{ id: 'a', title: 'One', updatedAt: 1, ...BLANK, createdAt: 1 }]);
   });
 
   it('rebuilds from the newest version when there is no .bak', async () => {
@@ -202,7 +202,7 @@ describe('quarantine', () => {
     t.files.set(songFile('a'), 'garbage');
     const store = t.open();
     expect(await store.loadSong('a')).toBeNull();
-    expect(await store.rescan()).toEqual([{ id: 'b', title: 'B', updatedAt: 2, ...BLANK }]);
+    expect(await store.rescan()).toEqual([{ id: 'b', title: 'B', updatedAt: 2, ...BLANK, createdAt: 2 }]);
     expect(quarantined(t.files)).toHaveLength(1);
   });
 
@@ -303,7 +303,7 @@ describe('kill at every step', () => {
         const loaded = await fresh.loadSong('a');
         expect([oldA, newA]).toContainEqual(loaded);
         const list = await fresh.rescan();
-        expect(list).toEqual([{ id: 'a', title: loaded!.title, updatedAt: loaded!.updatedAt, ...BLANK }]);
+        expect(list).toEqual([{ id: 'a', title: loaded!.title, updatedAt: loaded!.updatedAt, ...BLANK, createdAt: 100 }]);
         expect(await fresh.listSongs()).toEqual(list);
       },
     );
@@ -420,7 +420,7 @@ describe('kill at every step', () => {
       async (t, fresh) => {
         expect(await fresh.loadSong('a')).toEqual(newA);
         expect(JSON.parse(t.files.get(`${songFile('a')}.bak`)!)).toEqual(oldA);
-        expect(await fresh.rescan()).toEqual([{ id: 'a', title: 'New title', updatedAt: 200, ...BLANK }]);
+        expect(await fresh.rescan()).toEqual([{ id: 'a', title: 'New title', updatedAt: 200, ...BLANK, createdAt: 100 }]);
       },
     );
   });
@@ -508,5 +508,173 @@ describe('exportSongs', () => {
     await t.store.saveSong(makeSong('a', 'One', 1));
     await t.store.saveSong(makeSong('a', 'Two', 2)); // leaves a.json.bak
     expect((await t.store.exportSongs()).map((e) => e.title)).toEqual(['Two']);
+  });
+});
+
+describe('createdAt in the index', () => {
+  it('a new song gets its updatedAt; a later save keeps the first value', async () => {
+    const t = setup();
+    await t.store.saveSong(makeSong('a', 'One', 100));
+    await t.store.saveSong(makeSong('a', 'Two', 300));
+    expect(await t.store.listSongs()).toEqual([{ id: 'a', title: 'Two', updatedAt: 300, ...BLANK, createdAt: 100 }]);
+  });
+
+  it('an older song with no createdAt stays without one when saved', async () => {
+    const t = setup();
+    await t.store.saveSong(makeSong('a', 'One', 100));
+    t.files.set(`${ROOT}/index.json`, JSON.stringify([{ id: 'a', title: 'One', updatedAt: 100 }]));
+    await t.store.saveSong(makeSong('a', 'Two', 200));
+    expect(await t.open().listSongs()).toEqual([{ id: 'a', title: 'Two', updatedAt: 200 , ...BLANK}]);
+  });
+
+  it('an undo of a delete does not make the song new', async () => {
+    const t = setup();
+    await t.store.saveSong(makeSong('a', 'One', 100));
+    await t.store.deleteSong('a');
+    await t.store.saveSong(makeSong('a', 'One', 500));
+    expect(await t.store.listSongs()).toEqual([{ id: 'a', title: 'One', updatedAt: 500 , ...BLANK}]);
+  });
+
+  it('accepts an index row with no createdAt and rejects a bad one', async () => {
+    const t = setup();
+    await t.store.saveSong(makeSong('a', 'One', 100));
+    t.files.set(`${ROOT}/index.json`, JSON.stringify([{ id: 'a', title: 'Cached', updatedAt: 100 }]));
+    expect((await t.open().listSongs())[0]!.title).toBe('Cached');
+    t.files.set(`${ROOT}/index.json`, JSON.stringify([{ id: 'a', title: 'Cached', updatedAt: 100, createdAt: 'x' }]));
+    expect((await t.open().listSongs())[0]!.title).toBe('One'); // rebuilt from the song files
+  });
+
+  it('rescan and a rebuilt index keep createdAt, and rescan does not rewrite an index that is right', async () => {
+    const t = setup();
+    await t.store.saveSong(makeSong('a', 'One', 100));
+    await t.store.saveSong(makeSong('a', 'Two', 200));
+    const store = t.open();
+    const before = t.steps();
+    expect(await store.rescan()).toEqual([{ id: 'a', title: 'Two', updatedAt: 200, ...BLANK, createdAt: 100 }]);
+    expect(t.steps()).toBe(before);
+    t.files.set(songFile('a'), JSON.stringify(makeSong('a', 'Three', 400))); // changed outside: the index is stale
+    expect(await store.rescan()).toEqual([{ id: 'a', title: 'Three', updatedAt: 400, ...BLANK, createdAt: 100 }]);
+  });
+});
+
+const makeAlbum = (id: string, name: string, over: Partial<Album> = {}): Album => ({
+  id,
+  name,
+  color: 'violet',
+  trackIds: ['s1', 's2'],
+  updatedAt: 10,
+  schemaVersion: 1,
+  ...over,
+});
+const albumFile = (id: string) => `${ROOT}/albums/${id}.json`;
+
+describe('albums', () => {
+  it('refuses an id that is not safe as a file name, and writes nothing', async () => {
+    const t = setup();
+    await t.store.saveSong(makeSong('abc', 'Words', 1));
+    const song = t.files.get(songFile('abc'));
+    await expect(t.store.saveAlbum(makeAlbum('../songs/abc', 'Bad'))).rejects.toThrow();
+    await t.store.deleteAlbum('../songs/abc');
+    expect(t.files.get(songFile('abc'))).toBe(song);
+    expect(await t.store.listAlbums()).toEqual([]);
+  });
+
+  it('uses the file name as the id when the inner id differs', async () => {
+    const t = setup();
+    t.files.set(albumFile('a'), JSON.stringify(makeAlbum('other', 'Moved')));
+    expect((await t.store.listAlbums()).map((x) => x.id)).toEqual(['a']);
+  });
+
+  it('saves, lists sorted by name, and reloads with a new store on the same files', async () => {
+    const t = setup();
+    const b = makeAlbum('b', 'Bravo');
+    const a = makeAlbum('a', 'alpha', { color: 'gold', trackIds: ['s2', 's1'] });
+    await t.store.saveAlbum(b);
+    await t.store.saveAlbum(a);
+    expect(await t.store.listAlbums()).toEqual([a, b]);
+    expect(await t.open().listAlbums()).toEqual([a, b]);
+  });
+
+  it('deletes with a tombstone, not listed, and leaves songs alone', async () => {
+    const t = setup();
+    await t.store.saveSong(makeSong('s1', 'Song', 1));
+    await t.store.saveAlbum(makeAlbum('a', 'Gone'));
+    await t.store.deleteAlbum('a');
+    expect(JSON.parse(t.files.get(albumFile('a'))!)).toEqual({ id: 'a', deleted: true, updatedAt: NOW, schemaVersion: 1 });
+    expect(await t.open().listAlbums()).toEqual([]);
+    expect((await t.store.exportAlbums())).toEqual([]);
+    expect(await t.store.loadSong('s1')).not.toBeNull();
+    await t.store.saveAlbum(makeAlbum('a', 'Back')); // an undo overwrites the tombstone
+    expect((await t.store.listAlbums()).map((x) => x.name)).toEqual(['Back']);
+  });
+
+  it('heals a damaged file from .bak', async () => {
+    const t = setup();
+    const v1 = makeAlbum('a', 'One');
+    await t.store.saveAlbum(v1);
+    await t.store.saveAlbum({ ...v1, name: 'Two', updatedAt: 11 });
+    t.files.set(albumFile('a'), '{"id":"a","na');
+    expect(await t.open().listAlbums()).toEqual([v1]);
+    expect(quarantined(t.files)).toHaveLength(1);
+    expect(JSON.parse(t.files.get(albumFile('a'))!)).toEqual(v1);
+  });
+
+  it('quarantines a damaged file with no .bak and does not throw; other albums still list', async () => {
+    const t = setup();
+    await t.store.saveAlbum(makeAlbum('ok', 'Fine'));
+    t.files.set(albumFile('bad'), '{"id":"bad","na');
+    t.files.set(albumFile('noid'), JSON.stringify({ name: 'No id', trackIds: [] }));
+    expect((await t.open().listAlbums()).map((x) => x.id)).toEqual(['ok']);
+    expect(quarantined(t.files)).toHaveLength(2);
+    expect(t.files.has(albumFile('bad'))).toBe(false);
+  });
+
+  it('leaves a file from a newer app alone, and saveAlbum and deleteAlbum do not write over it', async () => {
+    const t = setup();
+    const newer = JSON.stringify({ id: 'z', name: 'From the future', updatedAt: 5, schemaVersion: 99, trackIds: [] });
+    t.files.set(albumFile('z'), newer);
+    const store = t.open();
+    expect(await store.listAlbums()).toEqual([]);
+    await store.saveAlbum(makeAlbum('z', 'Mine'));
+    await store.deleteAlbum('z');
+    expect(t.files.get(albumFile('z'))).toBe(newer);
+    expect(await store.exportAlbums()).toEqual([{ id: 'z', name: 'From the future', updatedAt: 5, text: newer }]);
+  });
+
+  it('exports live albums as file text, sorted by name', async () => {
+    const t = setup();
+    const a = makeAlbum('a', 'Alpha');
+    await t.store.saveAlbum(makeAlbum('b', 'Bravo'));
+    await t.store.saveAlbum(a);
+    const out = await t.store.exportAlbums();
+    expect(out.map((e) => e.name)).toEqual(['Alpha', 'Bravo']);
+    expect(JSON.parse(out[0]!.text)).toEqual(a);
+  });
+
+  it('recovers from a kill at every step of saving over an album', async () => {
+    const oldA = makeAlbum('a', 'Old');
+    const newA = makeAlbum('a', 'New', { updatedAt: 20 });
+    await killAtEveryStep(
+      async (t) => t.store.saveAlbum(oldA),
+      (s) => s.saveAlbum(newA),
+      async (_t, fresh) => {
+        const list = await fresh.listAlbums();
+        expect(list).toHaveLength(1);
+        expect([oldA, newA]).toContainEqual(list[0]);
+      },
+    );
+  });
+
+  it('recovers from a kill at every step of saving a new album', async () => {
+    const other = makeAlbum('o', 'Other');
+    await killAtEveryStep(
+      async (t) => t.store.saveAlbum(other),
+      (s) => s.saveAlbum(makeAlbum('n', 'New')),
+      async (_t, fresh) => {
+        const ids = (await fresh.listAlbums()).map((a) => a.id);
+        expect(ids).toContain('o');
+        expect(ids.length).toBeGreaterThanOrEqual(1);
+      },
+    );
   });
 });

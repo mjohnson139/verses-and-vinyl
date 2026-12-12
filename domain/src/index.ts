@@ -14,4 +14,6 @@ export * from './chordSheet';
 export * from './chordSheetHtml';
 export * from './docsHtml';
 export * from './docsExport';
+export * from './albums';
+export * from './views';
 export * as songHelper from './songHelper';

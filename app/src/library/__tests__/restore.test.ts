@@ -1,9 +1,11 @@
 import { createSong, parseStoredSong, snapshotOf } from '@verses-and-vinyl/domain';
-import type { IdFactory, Song, Version } from '@verses-and-vinyl/domain';
+import type { Album, IdFactory, Song, Version } from '@verses-and-vinyl/domain';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { UNSAVED_CHANGES, backupFiles, zipBackup } from '../backup';
-import { RESTORE_FAILED, planRestore, readIncoming, restoreMessage, restoreSongs } from '../restore';
+import { createStore } from '../../store/core';
+import { createFakeFs } from '../../store/__tests__/fakeFs';
+import { UNSAVED_CHANGES, albumBackupFiles, backupFiles, zipBackup } from '../backup';
+import { RESTORE_FAILED, planAlbumRestore, planRestore, readIncoming, restoreMessage, restoreSongs } from '../restore';
 import type { DeviceView, IncomingFile, ReadResult, RestoreDeps } from '../restore';
 import type { ExportedSong } from '../../store';
 
@@ -304,5 +306,101 @@ describe('restoreSongs', () => {
     const saved = [...device.songs.values()][0]!;
     expect(parseStoredSong(text(saved), saved.id).ok).toBe(true);
     expect(saved.id).toBe('r1');
+  });
+});
+
+describe('albums on restore', () => {
+  const album = (id: string, name: string, updatedAt: number, over: Partial<Album> = {}): Album => ({
+    id,
+    name,
+    color: 'gold',
+    trackIds: ['a', 'b'],
+    updatedAt,
+    schemaVersion: 1,
+    ...over,
+  });
+
+  it('reads album files, alone and in a zip, and never counts them as songs', () => {
+    const al = album('x', 'Road', 5);
+    const newer = JSON.stringify({ id: 'n', name: 'Future', trackIds: [], schemaVersion: 99 });
+    const out = readIncoming(
+      [file('Road.json', JSON.stringify(al)), { name: 'F.zip', bytes: zipOf({ 'F/Albums/Road.json': JSON.stringify(album('y', 'Two', 6)), 'F/Albums/n.json': newer, 'F/s.json': text(make('a', 'w', 1)) }) }],
+      counter(),
+    );
+    expect(out.albums).toEqual([al, album('y', 'Two', 6)]);
+    expect(out.songs.map((s) => s.song.id)).toEqual(['a']);
+    expect(out.newer).toBe(1);
+    expect(out.unreadable).toBe(0);
+  });
+
+  it('counts an album with an id that is not safe as a file name as unreadable', () => {
+    const out = readIncoming([file('Bad.json', JSON.stringify(album('../songs/abc', 'Bad', 1)))]);
+    expect(out.albums ?? []).toEqual([]);
+    expect(out.unreadable).toBe(1);
+  });
+
+  it('counts an album tombstone as unreadable', () => {
+    const out = readIncoming([file('t.json', JSON.stringify({ id: 'x', deleted: true, updatedAt: 1, schemaVersion: 1 }))], counter());
+    expect(out.albums ?? []).toEqual([]);
+    expect(out.unreadable).toBe(1);
+  });
+
+  it('plans: add, replace an older one, leave the rest, newer of two copies wins', () => {
+    const plan = planAlbumRestore(
+      [album('new', 'N', 1), album('old', 'Incoming', 9), album('same', 'S', 5), album('mine', 'Theirs', 3), album('dup', 'v1', 1), album('dup', 'v2', 2)],
+      [album('old', 'Device', 5), album('same', 'S', 5), album('mine', 'Mine', 8)],
+    );
+    expect(plan.save.map((a) => a.name)).toEqual(['N', 'Incoming', 'v2']);
+    expect(plan).toMatchObject({ added: 2, updated: 1, unchanged: 2 });
+  });
+
+  it('says what happened to albums', () => {
+    const c = { added: 0, updated: 0, keptOlder: 0, unchanged: 0, unreadable: 0, newer: 0 };
+    expect(restoreMessage({ ...c, albumsAdded: 2 })).toBe('Added 2 albums');
+    expect(restoreMessage({ ...c, albumsAdded: 1, albumsUpdated: 1 })).toBe('Added 1 album, updated 1 album');
+    expect(restoreMessage({ ...c, added: 1, albumsUpdated: 3 })).toBe('Added 1 song. Updated 3 albums');
+    expect(restoreMessage({ ...c, unchanged: 2, albumsAdded: 1 })).toBe('Every song was already here. Added 1 album');
+    expect(restoreMessage({ ...c, albumsUnchanged: 1 })).toBe('Every album was already here');
+    expect(restoreMessage(c)).toBe('No songs in that file');
+  });
+
+  it('round-trips songs and albums through a backup into an empty store', async () => {
+    const source = createFakeFs();
+    const from = createStore(source.fs, '/data', { now: () => 1 });
+    const s1 = make('s1', 'first', 10);
+    const s2 = make('s2', 'second', 20);
+    await from.saveSong(s1);
+    await from.saveSong(s2);
+    const road = album('al1', 'Road songs', 30, { color: 'violet', trackIds: ['s2', 's1'] });
+    const home = album('al2', 'Home', 40, { color: 'green', trackIds: ['s1'] });
+    await from.saveAlbum(road);
+    await from.saveAlbum(home);
+    const folder = 'My Songs 2026-12-02';
+    const zip = zipBackup([...backupFiles(await from.exportSongs(), folder), ...albumBackupFiles(await from.exportAlbums(), folder)], NOW);
+
+    const target = createFakeFs();
+    const to = createStore(target.fs, '/data', { now: () => 1 });
+    const out = await restoreSongs([{ name: 'F.zip', bytes: zip }], {
+      saveAll: async () => true,
+      exportSongs: () => to.exportSongs(),
+      listVersions: (id) => to.listVersions(id),
+      saveSong: (song) => to.saveSong(song),
+      saveVersion: (id, v) => to.saveVersion(id, v),
+      listAlbums: () => to.listAlbums(),
+      saveAlbum: (a) => to.saveAlbum(a),
+      now: () => NOW,
+    });
+    expect(out).toEqual({ message: 'Added 2 songs. Added 2 albums', changed: true });
+    expect(await to.listAlbums()).toEqual(await from.listAlbums());
+    expect(await to.listAlbums()).toEqual([home, road]);
+  });
+
+  it('brings in a file of only albums, and skips albums when the deps cannot save them', async () => {
+    const saved: Album[] = [];
+    const base = { ...fake().deps, listAlbums: async () => [] as Album[], saveAlbum: async (a: Album) => void saved.push(a) };
+    const files = [file('a.json', JSON.stringify(album('x', 'Road', 5)))];
+    expect(await restoreSongs(files, base)).toEqual({ message: 'Added 1 album', changed: true });
+    expect(saved).toHaveLength(1);
+    expect((await restoreSongs(files, fake().deps)).changed).toBe(false);
   });
 });

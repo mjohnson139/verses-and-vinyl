@@ -4,6 +4,21 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-12: Albums keep songs in order; Recent and New are fixed views
+Owner, 2026-12-12: "we're going to need to make some concept of organizing the songs as the list gets longer … you need folders to keep songs, and then also maybe like a new or recent ones." The owner chose Albums from three concepts (Shelves, Albums, Labels): "Albums all the way."
+- **A song can be on many albums.** Each album has a track order, so an album can also be a setlist. Deleting an album never deletes a song.
+- **Recent** is songs edited in the last 14 days. **New** is songs made in the last 14 days.
+- **One file per album** (`albums/<id>.json`). Albums are in every backup and come back on restore.
+- **No "Add album" button.** With the helper on, the songwriter asks for an album. With the helper off, "New album…" in a song's "Add to album" picker is the plain way.
+- Plan: `docs/plans/2026-12-12-albums-and-app-helper.md`. Epic: #136.
+
+### 2026-12-12: An app-wide helper that does what the app can do
+Owner, 2026-12-12: "I really want to lean into the AI capabilities in the app, but not so much for the writing element, but basically just asking it to organize things and to create you a new song with a certain sound or chords. The AI should know how to do everything in the app that the app can do through the user interface, and then some." The owner approved the design on the concept canvas: "the help looks good."
+- **One action catalog.** Every change the app can make is an action in `domain/`. The buttons and the helper use the same actions. A static check keeps it so.
+- **The helper proposes; the songwriter decides.** Each proposed action is kept or skipped. Apply is one undo step. A delete starts as Skip.
+- **The same hard lines as the song helper** (2026-12-10): off by default and invisible when off; only `api.anthropic.com`; only when the songwriter presses Ask.
+- Plan: `docs/plans/2026-12-12-albums-and-app-helper.md`. Epic: #137.
+
 ### 2026-12-12: A Sound tab in the editor; the app keeps its look
 Owner, 2026-12-12: "those new look and feel ideas, I don't like any of them … let's just stick with the way it looks right now." And: "the tabs for the chords and lyrics, so there's an extra sound one, I want to put that in … I want to make that accessible with just like in the prototype."
 - **The look stays.** The "bold new looks" exploration stops. The work refines the current look with the prototype's small details (epic #133).
