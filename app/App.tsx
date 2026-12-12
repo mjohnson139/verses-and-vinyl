@@ -111,6 +111,7 @@ export default function App() {
           return !autosave.hasUnsaved();
         },
         exportSongs: () => store.exportSongs(),
+        exportAlbums: () => store.exportAlbums(),
         share: shareFile,
         now: Date.now,
       }),
@@ -133,6 +134,8 @@ export default function App() {
           listVersions: (id) => store.listVersions(id),
           saveSong: (song) => store.saveSong(song),
           saveVersion: (id, version) => store.saveVersion(id, version),
+          listAlbums: () => store.listAlbums(),
+          saveAlbum: (album) => store.saveAlbum(album),
           now: Date.now,
         });
         if (changed) {

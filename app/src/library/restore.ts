@@ -5,8 +5,8 @@
  * song this device has newer, or different at the same time, is kept as a
  * version; a song it replaces is saved as a version first.
  */
-import { checkpoint, isTombstone, makeVersion, newId, parseStoredSong, sameContent, snapshotOf } from '@verses-and-vinyl/domain';
-import type { ID, IdFactory, Song, Version } from '@verses-and-vinyl/domain';
+import { checkpoint, isAlbumFile, isNewerAlbum, isTombstone, makeVersion, newId, parseStoredSong, readAlbum, sameContent, snapshotOf } from '@verses-and-vinyl/domain';
+import type { Album, ID, IdFactory, Song, Version } from '@verses-and-vinyl/domain';
 import { strFromU8, unzipSync } from 'fflate';
 import type { ExportedSong } from '../store';
 import { UNSAVED_CHANGES } from './backup';
@@ -22,6 +22,8 @@ export interface Incoming {
 }
 export interface ReadResult {
   songs: Incoming[];
+  /** Album files found next to the songs. Always set by `readIncoming`. */
+  albums?: Album[];
   unreadable: number;
   newer: number;
 }
@@ -48,6 +50,13 @@ function readOne(text: string, makeId: IdFactory, out: ReadResult): void {
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw) || (raw as { deleted?: unknown }).deleted === true) {
     out.unreadable++;
+    return;
+  }
+  if (isAlbumFile(raw)) {
+    const album = readAlbum(raw);
+    if (album) (out.albums ??= []).push(album);
+    else if (isNewerAlbum(raw)) out.newer++;
+    else out.unreadable++;
     return;
   }
   const id = (raw as { id?: unknown }).id;
@@ -111,6 +120,11 @@ export interface RestoreCounts {
   unchanged: number;
   unreadable: number;
   newer: number;
+  /** Albums added and updated. Missing means 0. */
+  albumsAdded?: number;
+  albumsUpdated?: number;
+  /** Albums in the file that the device already had as they are. Missing means 0. */
+  albumsUnchanged?: number;
 }
 export interface RestorePlan {
   ops: RestoreOp[];
@@ -170,10 +184,41 @@ export function planRestore(read: ReadResult, device: DeviceView, now: number, m
   return { ops, counts };
 }
 
+export interface AlbumRestorePlan {
+  save: Album[];
+  added: number;
+  updated: number;
+  unchanged: number;
+}
+
+/** Merges albums by id: no device album with that id adds, an older one is replaced, else unchanged. Of two incoming copies, the newer wins. */
+export function planAlbumRestore(incoming: Album[], device: Album[]): AlbumRestorePlan {
+  const best = new Map<ID, Album>();
+  for (const a of incoming) {
+    const seen = best.get(a.id);
+    if (!seen || a.updatedAt > seen.updatedAt) best.set(a.id, a);
+  }
+  const mine = new Map(device.map((a) => [a.id, a] as const));
+  const plan: AlbumRestorePlan = { save: [], added: 0, updated: 0, unchanged: 0 };
+  for (const album of best.values()) {
+    const have = mine.get(album.id);
+    if (!have) plan.added++;
+    else if (have.updatedAt < album.updatedAt) plan.updated++;
+    else {
+      plan.unchanged++;
+      continue;
+    }
+    plan.save.push(album);
+  }
+  return plan;
+}
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** What the library says afterwards. */
 export function restoreMessage(c: RestoreCounts): string {
+  const albumsAdded = c.albumsAdded ?? 0;
+  const albumsUpdated = c.albumsUpdated ?? 0;
   const group: string[] = [];
   if (c.added) group.push(`Added ${plural(c.added, 'song', 'songs')}`);
   if (c.updated) group.push(`updated ${c.updated}`);
@@ -181,7 +226,12 @@ export function restoreMessage(c: RestoreCounts): string {
   const sentences: string[] = [];
   if (group.length) sentences.push(group.join(', ').replace(/^./, (ch) => ch.toUpperCase()));
   else if (c.unchanged > 0) sentences.push('Every song was already here');
-  else if (!c.unreadable && !c.newer) sentences.push('No songs in that file');
+  else if (!albumsAdded && !albumsUpdated && c.albumsUnchanged) sentences.push('Every album was already here');
+  else if (!albumsAdded && !albumsUpdated && !c.unreadable && !c.newer) sentences.push('No songs in that file');
+  const albumGroup: string[] = [];
+  if (albumsAdded) albumGroup.push(`Added ${plural(albumsAdded, 'album', 'albums')}`);
+  if (albumsUpdated) albumGroup.push(`updated ${plural(albumsUpdated, 'album', 'albums')}`);
+  if (albumGroup.length) sentences.push(albumGroup.join(', ').replace(/^./, (ch) => ch.toUpperCase()));
   if (c.unreadable) sentences.push(`Couldn't read ${plural(c.unreadable, 'file', 'files')}`);
   if (c.newer) sentences.push(`${plural(c.newer, 'song needs', 'songs need')} a newer version of the app`);
   return sentences.join('. ');
@@ -195,6 +245,9 @@ export interface RestoreDeps {
   listVersions: (songId: ID) => Promise<Version[]>;
   saveSong: (song: Song) => Promise<void>;
   saveVersion: (songId: ID, version: Version) => Promise<void>;
+  /** With `saveAlbum`: the albums on the device, and a way to save one. Without both, albums in the file are skipped. */
+  listAlbums?: () => Promise<Album[]>;
+  saveAlbum?: (album: Album) => Promise<void>;
   now: () => number;
   makeId?: IdFactory;
 }
@@ -240,7 +293,16 @@ export async function restoreSongs(files: IncomingFile[], deps: RestoreDeps): Pr
       }
       applied = true;
     }
-    return { message: restoreMessage(counts), changed: ops.length > 0 };
+    let albumsChanged = false;
+    if (deps.listAlbums && deps.saveAlbum && read.albums?.length) {
+      const albums = planAlbumRestore(read.albums, await deps.listAlbums());
+      for (const album of albums.save) {
+        await deps.saveAlbum(album);
+        applied = albumsChanged = true;
+      }
+      Object.assign(counts, { albumsAdded: albums.added, albumsUpdated: albums.updated, albumsUnchanged: albums.unchanged });
+    }
+    return { message: restoreMessage(counts), changed: ops.length > 0 || albumsChanged };
   } catch {
     return { message: RESTORE_FAILED, changed: applied };
   }

@@ -14,11 +14,11 @@ export const SONG_VIEWS: readonly SongView[] = ['all', 'recent', 'new'];
 export interface ViewEntry {
   id: ID;
   updatedAt: number;
-  /** When the song was made. Older index rows have none; then updatedAt stands in. */
+  /** When the song was made. Older index rows have none: an older song from before this feature, which is never in New. */
   createdAt?: number;
 }
 
-const madeAt = (e: ViewEntry) => (typeof e.createdAt === 'number' && Number.isFinite(e.createdAt) ? e.createdAt : e.updatedAt);
+const madeAt = (e: ViewEntry) => (typeof e.createdAt === 'number' && Number.isFinite(e.createdAt) ? e.createdAt : -Infinity);
 const byTime = (time: (e: ViewEntry) => number) => (a: ViewEntry, b: ViewEntry) => time(b) - time(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** Every song, newest edit first. */
@@ -32,7 +32,7 @@ export function recentSongs<E extends ViewEntry>(entries: readonly E[], now: num
   return allSongs(entries.filter((e) => e.updatedAt >= from));
 }
 
-/** Songs made in the last 14 days, newest first. */
+/** Songs made in the last 14 days, newest first. A row with no createdAt is an older song and is left out. */
 export function newSongs<E extends ViewEntry>(entries: readonly E[], now: number): E[] {
   const from = now - NEW_DAYS * DAY_MS;
   return [...entries].filter((e) => madeAt(e) >= from).sort(byTime(madeAt));

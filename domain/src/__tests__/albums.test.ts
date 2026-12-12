@@ -8,7 +8,10 @@ import {
   cleanAlbumName,
   createAlbum,
   deleteAlbum,
+  isAlbumFile,
+  isAlbumTombstone,
   isNewerAlbum,
+  makeAlbumTombstone,
   moveTrack,
   nextAlbumColor,
   readAlbum,
@@ -140,6 +143,7 @@ describe('readAlbum', () => {
   });
   it('gives null with no id, for junk, or from a newer app', () => {
     expect(readAlbum({ name: 'x' })).toBeNull();
+    expect(readAlbum({ id: '../songs/a', trackIds: [] })).toBeNull();
     expect(readAlbum(null)).toBeNull();
     expect(readAlbum([])).toBeNull();
     expect(readAlbum('x')).toBeNull();
@@ -148,5 +152,28 @@ describe('readAlbum', () => {
     expect(isNewerAlbum({ id: 'a', schemaVersion: 1 })).toBe(false);
     expect(isNewerAlbum({ name: 'x' })).toBe(false);
     expect(isNewerAlbum(null)).toBe(false);
+  });
+});
+
+describe('album tombstones and files', () => {
+  it('makes a tombstone and knows one', () => {
+    const t = makeAlbumTombstone('a1', 9);
+    expect(t).toEqual({ id: 'a1', deleted: true, updatedAt: 9, schemaVersion: 1 });
+    expect(isAlbumTombstone(t)).toBe(true);
+    expect(isAlbumTombstone(album())).toBe(false);
+    expect(isAlbumTombstone({ deleted: true })).toBe(false);
+    expect(isAlbumTombstone(null)).toBe(false);
+  });
+  it('readAlbum gives null for a tombstone, not "Untitled album"', () => {
+    expect(readAlbum(makeAlbumTombstone('a1', 9))).toBeNull();
+  });
+  it('tells an album file from a song file', () => {
+    expect(isAlbumFile(album(['x']))).toBe(true);
+    expect(isAlbumFile({ id: 'a', trackIds: [] })).toBe(true);
+    expect(isAlbumFile({ id: 'a', trackIds: [], sections: {} })).toBe(false);
+    expect(isAlbumFile({ id: 'a', sections: {} })).toBe(false);
+    expect(isAlbumFile({ id: 'a', trackIds: 'x' })).toBe(false);
+    expect(isAlbumFile([])).toBe(false);
+    expect(isAlbumFile(null)).toBe(false);
   });
 });
