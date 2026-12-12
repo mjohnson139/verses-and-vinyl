@@ -1,0 +1,43 @@
+/**
+ * The fixed views of My Songs (epic #136): All songs, Recent and New.
+ * Pure: the clock is passed in. Entries are the library index rows.
+ */
+import type { ID } from './types';
+
+export const DAY_MS = 24 * 60 * 60 * 1000;
+export const RECENT_DAYS = 14;
+export const NEW_DAYS = 14;
+
+export type SongView = 'all' | 'recent' | 'new';
+export const SONG_VIEWS: readonly SongView[] = ['all', 'recent', 'new'];
+
+export interface ViewEntry {
+  id: ID;
+  updatedAt: number;
+  /** When the song was made. Older index rows have none; then updatedAt stands in. */
+  createdAt?: number;
+}
+
+const madeAt = (e: ViewEntry) => (typeof e.createdAt === 'number' && Number.isFinite(e.createdAt) ? e.createdAt : e.updatedAt);
+const byTime = (time: (e: ViewEntry) => number) => (a: ViewEntry, b: ViewEntry) => time(b) - time(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** Every song, newest edit first. */
+export function allSongs<E extends ViewEntry>(entries: readonly E[]): E[] {
+  return [...entries].sort(byTime((e) => e.updatedAt));
+}
+
+/** Songs edited in the last 14 days (a time from a clock ahead of this one counts), newest edit first. */
+export function recentSongs<E extends ViewEntry>(entries: readonly E[], now: number): E[] {
+  const from = now - RECENT_DAYS * DAY_MS;
+  return allSongs(entries.filter((e) => e.updatedAt >= from));
+}
+
+/** Songs made in the last 14 days, newest first. */
+export function newSongs<E extends ViewEntry>(entries: readonly E[], now: number): E[] {
+  const from = now - NEW_DAYS * DAY_MS;
+  return [...entries].filter((e) => madeAt(e) >= from).sort(byTime(madeAt));
+}
+
+export function songsInView<E extends ViewEntry>(view: SongView, entries: readonly E[], now: number): E[] {
+  return view === 'recent' ? recentSongs(entries, now) : view === 'new' ? newSongs(entries, now) : allSongs(entries);
+}
