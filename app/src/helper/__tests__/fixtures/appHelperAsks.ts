@@ -43,6 +43,8 @@ export interface ExpectedRow {
   /** The input fields that must match. Others may be there. */
   input: Record<string, unknown>;
   keep?: boolean;
+  /** A rule the exact values cannot say, such as a tempo range. */
+  check?: (input: Record<string, unknown>) => boolean;
 }
 
 /** One assistant turn: the calls it makes, or a function that reads the earlier answers (for ids that the draft made). */
@@ -58,12 +60,9 @@ export interface AppAsk {
   needs?: string;
 }
 
-/** Reads `New song id: x` and friends from the answers in the last tool turn. */
-function lastAnswers(req: ToolTurnRequest): string {
-  const last = req.turns[req.turns.length - 1];
-  return last?.role === 'tool' ? last.results.map((r) => r.content).join('\n') : '';
-}
-const idAfter = (text: string, label: string) => text.match(new RegExp(`${label}: ([^\\s()]+)`))?.[1] ?? 'missing';
+const oneChordLines = (symbols: string[]) => symbols.map((symbol) => ({ chords: [{ symbol }] }));
+const NEW_SONG_VERSE = oneChordLines(['G', 'C', 'Em', 'D']);
+const NEW_SONG_CHORUS = oneChordLines(['C', 'G', 'D']);
 
 export const ASKS: AppAsk[] = [
   {
@@ -89,21 +88,24 @@ export const ASKS: AppAsk[] = [
   },
   {
     n: 4, ask: 'Start a new song in D major, folk, slow',
-    expected: [{ name: 'newSong', input: { key: 'D major' } }],
+    expected: [{
+      name: 'newSong', input: { key: 'D major' },
+      check: (i) => typeof i.bpm === 'number' && i.bpm <= 90 && /folk/i.test(String(i.sound ?? '')),
+    }],
     steps: [[{ name: 'newSong', input: { key: 'D major', bpm: 65, sound: 'Slow acoustic folk' } }]],
     reply: 'I will start a slow folk song in D major.',
   },
   {
-    n: 5, ask: 'Start a song on G C Em D', needs: '#149 (chords on a new song need setLineText and more than one chord per line)',
-    expected: [{ name: 'newSong', input: {} }, { name: 'placeChord', input: { symbol: 'G', offset: 0 } }],
-    steps: [
-      [{ name: 'newSong', input: { key: 'G major' } }],
-      (req) => {
-        const a = lastAnswers(req);
-        return [{ name: 'placeChord', input: { songId: idAfter(a, 'New song id'), sectionId: idAfter(a, 'New section id'), lineId: idAfter(a, 'New line id'), offset: 0, symbol: 'G' } }];
+    n: 5, ask: 'Start a song on G C Em D',
+    expected: [{ name: 'newSong', input: { key: 'G major', sections: [{ kind: 'verse', lines: NEW_SONG_VERSE }, { kind: 'chorus', lines: NEW_SONG_CHORUS }] } }],
+    steps: [[{
+      name: 'newSong',
+      input: {
+        key: 'G major',
+        sections: [{ kind: 'verse', lines: NEW_SONG_VERSE }, { kind: 'chorus', lines: NEW_SONG_CHORUS }],
       },
-    ],
-    reply: 'I will start a song and put the first chord, G, on its first line.',
+    }]],
+    reply: 'I will start a song in G major with a verse and a chorus on those chords.',
   },
   {
     n: 6, ask: 'Rename Old idea to Morning light',

@@ -308,3 +308,28 @@ test('Stop cancels the ask and brings the box back', async ({ page }) => {
   await expect(page.getByTestId('ask-send')).toBeVisible();
   await expect(page.getByTestId('ask-error')).toHaveCount(0);
 });
+
+// R7 of epic #137 (#149): a new song from a sound, a key and chords opens in the editor.
+test('a new song on a key, a sound and chords opens with them in place (R7)', async ({ page }) => {
+  const verse = { kind: 'verse', lines: ['G', 'C', 'Em', 'D'].map((symbol) => ({ chords: [{ symbol }] })) };
+  const chorus = { kind: 'chorus', lines: ['C', 'G'].map((symbol) => ({ chords: [{ symbol }] })) };
+  await openApp(page, [
+    { calls: [{ name: 'newSong', input: { title: 'Road dust', key: 'D major', bpm: 76, sound: 'folk, slow, acoustic guitar', sections: [verse, chorus] } }] },
+    { text: 'I will start Road dust in D major.' },
+  ]);
+  await turnHelperOn(page);
+  await page.getByTestId('ask-cover').click();
+  await page.getByTestId('ask-input').fill('Start a song on G C Em D in D major, folk, slow');
+  await page.getByTestId('ask-send').click();
+  await expect(page.getByTestId('ask-row')).toHaveCount(1);
+  await page.getByTestId('ask-apply').click();
+
+  await expect(page.getByTestId('editor')).toBeVisible();
+  await expect(page.getByTestId('song-title')).toHaveValue('Road dust');
+  await expect(page.getByTestId('key-tag')).toContainText('D major');
+  await expect(page.getByTestId('bpm-tag')).toHaveText('76 bpm');
+  await page.getByTestId('mode-sound').click();
+  await expect(page.getByTestId('sound-input')).toHaveValue('folk, slow, acoustic guitar');
+  await page.getByTestId('mode-chords').click();
+  await expect(page.getByTestId('chord-pill')).toHaveText(['G', 'C', 'Em', 'D', 'C', 'G']);
+});

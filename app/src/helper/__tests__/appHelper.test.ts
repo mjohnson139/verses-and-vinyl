@@ -25,6 +25,7 @@ describe('the 12 asks (R6, scripted)', () => {
     expect(out.rows.map((r) => r.name)).toEqual(ask.expected.map((e) => e.name));
     ask.expected.forEach((e, i) => {
       expect(out.rows[i]!.input).toMatchObject(e.input);
+      if (e.check) expect(e.check(out.rows[i]!.input as Record<string, unknown>)).toBe(true);
       expect(out.rows[i]!.keep).toBe(e.keep ?? true);
       expect(out.rows[i]!.summary.length).toBeGreaterThan(0);
     });

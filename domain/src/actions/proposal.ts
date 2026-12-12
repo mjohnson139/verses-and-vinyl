@@ -74,6 +74,10 @@ function describe(name: string, i: Fields, state: AppState): string {
   switch (name) {
     case 'newSong': {
       const bits = [i.key ? `in ${str(i.key)}` : '', typeof i.bpm === 'number' ? `at ${i.bpm} bpm` : '', i.sound ? `sound: ${q(short(str(i.sound)))}` : ''].filter(Boolean);
+      const secs = Array.isArray(i.sections) ? (i.sections as Fields[]) : [];
+      const names = secs.map((x) => short(str(x.name) || str(x.kind).replace(/^./, (c) => c.toUpperCase()), 20));
+      const chords = [...new Set(secs.flatMap((x) => (Array.isArray(x.lines) ? (x.lines as Fields[]) : []).flatMap((l) => (Array.isArray(l.chords) ? (l.chords as Fields[]) : []).map((c) => str(c.symbol)))))];
+      if (names.length) bits.push(`with ${names.join(' and ')}${chords.length ? ` on ${chords.join(' ')}` : ''}`);
       return `Start a new song${i.title ? ` called ${q(str(i.title))}` : ''}${bits.length ? ` (${bits.join(', ')})` : ''}`;
     }
     case 'renameSong': return `Rename ${song()} to ${q(str(i.title))}`;

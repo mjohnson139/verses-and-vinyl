@@ -5,9 +5,9 @@ import { removeFromAlbum } from '../albums';
 import { KEYS, setBpm, setKey } from '../details';
 import { SOUND_MAX, setInstrumental, setSound } from '../sound';
 import {
-  SECTION_NAME_MAX, addLine, addSection, createSong, editLineText, joinWithPrevious, occurrenceCount, renameSection, repeatChorus, splitLineAt, updateLine,
+  SECTION_NAME_MAX, addLine, addSection, createSong, emptyLine, editLineText, joinWithPrevious, occurrenceCount, renameSection, repeatChorus, splitLineAt, updateLine, updateLines,
 } from '../song';
-import type { ID, LyricLine, SectionKind, Song } from '../types';
+import type { ID, IdFactory, LyricLine, SectionKind, Song } from '../types';
 import {
   LINE_TEXT_MAX, SONG_TITLE_MAX, defineAction, findLine, findOccurrence, findSection, findSong, idField, mapSong, objectSchema,
 } from './define';
@@ -43,23 +43,125 @@ function editLine(song: Song, sectionId: ID, id: ID, fn: (line: LyricLine) => Ly
   return next === line ? song : updateLine(song, sectionId, id, () => next);
 }
 
-export const newSong = defineAction<{ title?: string; key?: string; bpm?: number | null; sound?: string }>({
+interface NewChord { symbol: string; at?: number }
+interface NewLine { text?: string; chords?: NewChord[] }
+interface NewSection { kind: SectionKind; name?: string; lines?: NewLine[] }
+interface NewSongInput { title?: string; key?: string; bpm?: number | null; sound?: string; sections?: NewSection[] }
+
+const newChord = objectSchema(
+  { symbol, at: { type: 'integer', minimum: 0, description: 'UTF-16 units from the start of the line. Leave out to let the app choose.' } },
+  ['symbol'],
+);
+const newLine = objectSchema({ text: { type: 'string', maxLength: LINE_TEXT_MAX }, chords: { type: 'array', maxItems: 12, items: newChord } }, []);
+const newSection = objectSchema(
+  { kind: { type: 'string', enum: KINDS }, name: { type: 'string', maxLength: SECTION_NAME_MAX }, lines: { type: 'array', maxItems: 16, items: newLine } },
+  ['kind'],
+);
+
+/**
+ * The chords of one new line as [offset, symbol] pairs, or a reason. A chord with `at` goes there ("at" must be a tap stop).
+ * The others spread over the tap stops that are still free, left to right. A line with no words has one stop (offset 0),
+ * which holds one chord, so the caller gives each chord of an empty line a line of its own (`planLines`).
+ */
+function placeNewChords(text: string, chords: NewChord[]): [number, string][] | string {
+  const stops = tapStops(text);
+  const taken = new Set<number>();
+  for (const c of chords) {
+    if (c.at === undefined) continue;
+    if (!stops.includes(c.at)) return `at: ${c.at} must be the start of a letter, from 0 to ${text.length} (an emoji counts as 2).`;
+    if (taken.has(c.at)) return `at: two chords on ${c.at}; a letter holds one chord.`;
+    taken.add(c.at);
+  }
+  const free = stops.filter((o) => !taken.has(o));
+  const loose = chords.filter((c) => c.at === undefined);
+  if (loose.length > free.length) return 'There are more chords than places on that line.';
+  const spot = (i: number) => free[Math.floor((i * free.length) / loose.length)]!;
+  let next = 0;
+  return chords.map((c): [number, string] => [c.at ?? spot(next++), c.symbol]);
+}
+
+/** The lines of a new section: [text, chords] each. An empty line with several chords and no `at` becomes one line per chord. */
+function planLines(lines: NewLine[]): { text: string; chords: [number, string][] }[] | string {
+  const out: { text: string; chords: [number, string][] }[] = [];
+  for (const l of lines) {
+    const text = l.text ?? '';
+    const chords = l.chords ?? [];
+    if (text.includes('\n')) return 'text: must be one line, with no line break.';
+    if (!text && chords.length > 1 && chords.every((c) => c.at === undefined)) {
+      for (const c of chords) out.push({ text, chords: [[0, c.symbol]] });
+      continue;
+    }
+    const placed = placeNewChords(text, chords);
+    if (typeof placed === 'string') return placed;
+    out.push({ text, chords: placed });
+  }
+  return out;
+}
+
+/** The song of a newSong with sections: built from the sections in order, with no spare empty "Verse 1". */
+function buildSections(song: Song, sections: NewSection[], makeId: IdFactory): Song {
+  let out: Song = { ...song, sections: {}, arrangement: [] };
+  for (const sec of sections) {
+    const added = addSection(out, sec.kind, makeId, sec.name);
+    const lines = planLines(sec.lines ?? []);
+    if (typeof lines === 'string' || !lines.length) {
+      out = added.song;
+      continue;
+    }
+    const sectionId = added.song.arrangement[added.song.arrangement.length - 1]!.sectionId;
+    out = updateLines(added.song, sectionId, () =>
+      lines.map((l) => l.chords.reduce((line, [offset, sym]) => placeChord(line, offset, sym, makeId).line, { ...emptyLine(makeId), text: l.text })),
+    );
+  }
+  return out;
+}
+
+export const newSong = defineAction<NewSongInput>({
   name: 'newSong',
-  description: 'Make a new song. Optional: a title, a key such as "G major" or "E minor", a tempo in beats per minute (30 to 300), and a sound description.',
+  description: 'Make a new song. Optional: a title, a key such as "G major" or "E minor", a tempo (30 to 300), a sound, and sections with lines and chords. Leave lyric lines empty unless the songwriter gave words.',
   input: objectSchema(
     {
       title: { type: 'string', maxLength: SONG_TITLE_MAX },
       key: { type: 'string', enum: ['', ...KEYS] },
       bpm: { type: ['integer', 'null'], minimum: 30, maximum: 300 },
       sound: { type: 'string', maxLength: SOUND_MAX },
+      sections: {
+        type: 'array',
+        maxItems: 20,
+        items: newSection,
+        description: 'Played in order. A chord with no "at" is spread over the line. Several chords with no "at" on an empty line each get a line of their own.',
+      },
     },
     [],
   ),
-  examples: [{}, { title: 'Paper Planets', key: 'G major', bpm: 92 }, { title: 'Slow one', sound: 'Warm acoustic folk, soft voice' }],
-  refine: (i) => (i.title === undefined ? i : { ...i, title: i.title.trim() }),
+  examples: [
+    {},
+    { title: 'Paper Planets', key: 'G major', bpm: 92 },
+    { key: 'G major', sections: [{ kind: 'verse', lines: [{ chords: [{ symbol: 'G' }, { symbol: 'C' }] }] }, { kind: 'chorus', lines: [{ text: 'La la', chords: [{ symbol: 'Em', at: 0 }] }] }] },
+  ],
+  refine: (i) => {
+    let reason: string | null = null;
+    const sections = i.sections?.map((sec) => {
+      const lines = sec.lines?.map((l) => ({
+        ...l,
+        chords: l.chords?.map((c) => {
+          const clean = cleanChord(c.symbol);
+          if (typeof clean !== 'string') reason ??= clean.reason;
+          return { ...c, symbol: typeof clean === 'string' ? clean : c.symbol };
+        }),
+      }));
+      const planned = planLines(lines ?? []);
+      if (typeof planned === 'string') reason ??= planned;
+      return { ...sec, lines };
+    });
+    if (reason) return reason;
+    const next = sections ? { ...i, sections } : i;
+    return next.title === undefined ? next : { ...next, title: next.title.trim() };
+  },
   apply: (state, i, ctx) => {
     let song = createSong(ctx.now, ctx.makeId);
     song = { ...song, title: i.title ?? '' };
+    if (i.sections?.length) song = buildSections(song, i.sections, ctx.makeId);
     if (i.key !== undefined) song = setKey(song, i.key);
     if (i.bpm !== undefined) song = setBpm(song, i.bpm);
     if (i.sound !== undefined) song = setSound(song, i.sound);
