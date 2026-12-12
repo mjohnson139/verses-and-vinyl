@@ -192,8 +192,8 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
           const title = displayTitle(item);
           const cover = coverStyle(item.id);
           return (
-            <View style={styles.card} testID="song-row">
-              <Pressable style={[styles.open, item.id === openId && styles.openOn]} aria-selected={item.id === openId} onPress={() => onOpen(item.id)} accessibilityRole="button" accessibilityLabel={`Open ${title}`}>
+            <View style={[styles.card, item.id === openId && styles.cardOn]} testID="song-row">
+              <Pressable style={styles.open} aria-selected={item.id === openId} onPress={() => onOpen(item.id)} accessibilityRole="button" accessibilityLabel={`Open ${title}`}>
                 <View style={[styles.cover, { backgroundColor: cover.bg, transform: [{ rotate: `${cover.tilt}deg` }] }]}>
                   <Text style={[styles.coverText, { color: cover.fg }]}>{coverLetter(item)}</Text>
                 </View>
@@ -362,7 +362,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   open: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
-  openOn: { backgroundColor: color.chip },
+  // The song open on the right (two panes): the whole card, bin and all.
+  cardOn: { backgroundColor: color.chip },
   cover: { width: 54, height: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   coverText: { fontSize: 26, fontWeight: '800' },
   txt: { flex: 1, minWidth: 0, gap: 3 },
