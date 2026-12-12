@@ -56,6 +56,10 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 /** The one quiet line for calls that were dropped, or null when none were. */
 export const droppedLine = (n: number): string | null => (n > 0 ? `${count(n, 'change', 'changes')} could not be made` : null);
 
+/** Quiet lines of the review and the toast. */
+export const unreadableLine = (n: number): string | null => (n > 0 ? `${count(n, 'song', 'songs')} could not be read` : null);
+export const skippedLine = (n: number): string => `${count(n, 'change was', 'changes were')} skipped because the song changed`;
+
 export const appliedText = (n: number): string => `Applied ${count(n, 'change', 'changes')}`;
 
 export const errorText = (code: ProviderErrorCode): string => ERROR_COPY[code];

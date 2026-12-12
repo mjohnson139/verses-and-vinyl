@@ -13,13 +13,14 @@ import { AskSheet } from './src/helper/AskSheet';
 import type { AskPrefill } from './src/helper/AskSheet';
 import { runApplyFlow, runAskFlow, stepOnto } from './src/helper/askFlow';
 import type { AskReview, AskStep } from './src/helper/askFlow';
-import { appliedText } from './src/helper/askModel';
+import { appliedText, ASK_COPY, skippedLine } from './src/helper/askModel';
+import { createLibraryLoader, discardCommitted } from './src/helper/askLibrary';
 import { getChatProvider } from './src/helper/chatProviderFor';
 import { removeChat } from './src/helper/chatStorage';
 import { useHelperEnabled } from './src/helper/useHelper';
 import { AddToAlbumSheet } from './src/library/AddToAlbumSheet';
 import { createAutosave } from './src/library/autosave';
-import { backUpSongs } from './src/library/backup';
+import { backUpSongs, UNSAVED_CHANGES } from './src/library/backup';
 import { useIncomingFiles } from './src/library/incomingShare';
 import { pickFiles } from './src/library/pickFiles';
 import { RESTORE_FAILED, restoreSongs } from './src/library/restore';
@@ -509,11 +510,18 @@ export default function App() {
 
   // ---- The Ask sheet (epic #137, #148). Every write goes through `commitState`; the sheet writes nothing. ----
 
-  // Every song as it is now (unsaved words saved first, the newest copy of each) and the albums, for the helper's read tools.
-  const loadFullState = async (): Promise<ActionState> => {
-    await autosave.flushAll();
-    const loaded = await Promise.all(entriesRef.current.map((e) => autosave.latest(e.id) ?? store.loadSong(e.id).catch(() => null)));
-    return { songs: loaded.filter((s): s is Song => !!s), albums: albumsRef.current };
+  // Every song and album, once the autosave has written everything (it throws when a save did not go through).
+  // Full songs are cached by id and updatedAt, so a second load reads only what changed.
+  const [loadLibrary] = useState(() => createLibraryLoader({ autosave, store }));
+  const loadFullState = () => loadLibrary(() => albumsRef.current);
+  // `commitState`, then forget the autosave's copies of what it wrote, so a retry cannot write an old copy back.
+  const commitAsk = async (before: ActionState, after: ActionState) => {
+    try {
+      await discardCommitted(autosave, await commitState(store, before, after));
+    } catch (e) {
+      resyncAlbums();
+      throw e;
+    }
   };
   const createdAtById = () => Object.fromEntries(entriesRef.current.flatMap((e) => (e.createdAt === undefined ? [] : [[e.id, e.createdAt] as const])));
   // After a write: the list and albums come from the store (it keeps each song's createdAt); the open song shows what changed.
@@ -551,14 +559,9 @@ export default function App() {
   const moveAsk = async (entry: AskStepEntry, direction: 'undo' | 'redo') => {
     edits.current++;
     try {
-      const before = await loadFullState();
+      const { state: before } = await loadFullState();
       const after = stepOnto(before, entry.step, direction);
-      try {
-        await commitState(store, before, after);
-      } catch (e) {
-        resyncAlbums();
-        throw e;
-      }
+      await commitAsk(before, after);
       await showWritten(before, after, false);
       setAlbumToast(null);
       if (direction === 'undo') {
@@ -578,31 +581,31 @@ export default function App() {
   const onAskRun = (ask: string, signal: AbortSignal) =>
     runAskFlow({ provider: getChatProvider(), loadState: loadFullState, createdAt: createdAtById, now: Date.now, makeId: newId }, ask, signal);
   // Apply: the kept rows run on the library as it is now, are written once, and become one step of Undo.
-  const onAskApply = async (review: AskReview, rows: ProposalRow[]): Promise<boolean> => {
+  const askApplying = useRef(false);
+  const onAskApply = async (review: AskReview, rows: ProposalRow[]): Promise<string | null> => {
+    // A second tap while the first runs does nothing: the first decides what the sheet shows.
+    if (askApplying.current) return null;
+    askApplying.current = true;
     edits.current++;
     try {
-      const commit = async (before: ActionState, after: ActionState) => {
-        try {
-          await commitState(store, before, after);
-        } catch (e) {
-          resyncAlbums();
-          throw e;
-        }
-      };
-      const out = await runApplyFlow({ loadState: loadFullState, commit, now: Date.now, makeId: newId }, review, rows);
-      if (out.kind === 'nothing') return false;
+      const out = await runApplyFlow({ loadState: loadFullState, commit: commitAsk, now: Date.now, makeId: newId }, review, rows);
+      if (out.kind === 'notSaved') return UNSAVED_CHANGES;
+      if (out.kind === 'nothing') return ASK_COPY.nothingApplied;
       await showWritten(out.before, out.after, rows.some((r) => r.keep && r.name === 'newSong'));
       const entry: AskStepEntry = { kind: 'ask', step: out.step };
       setRedoable([]);
       setUndoable((list) => [...list, entry].slice(-UNDO_LIMIT));
-      showStepToast(appliedText(out.applied), () => {
+      const text = out.skipped > 0 ? `${appliedText(out.applied)}. ${skippedLine(out.skipped)}` : appliedText(out.applied);
+      showStepToast(text, () => {
         setAlbumToast(null);
         void moveAsk(entry, 'undo');
       });
-      return true;
+      return null;
     } catch {
       setStatus('error');
-      return false;
+      return ASK_COPY.nothingApplied;
+    } finally {
+      askApplying.current = false;
     }
   };
 
@@ -643,6 +646,8 @@ export default function App() {
                 ) : null}
                 {open ? (
                   <View style={styles.root} {...hidden}>
+                    {/* `open` changes only when the app itself replaces the song (a helper change, an Undo), never per keystroke:
+                        a keystroke would remount the editor and lose the cursor. */}
                     <EditorScreen key={`${open.id}:${open.updatedAt}`} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} hideBack={split} column={columnFor(layout)} onAddToAlbum={() => addToAlbum(open.id)} onAsk={() => openAsk()} />
                   </View>
                 ) : split ? (

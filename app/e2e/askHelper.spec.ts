@@ -135,18 +135,36 @@ test('the Ask cover pre-fills the box, and an ask makes an album that Undo takes
   await expect(page.getByTestId('album-cover')).toHaveCount(0);
   expect(await modelTurns(page)).toBe(2);
 
-  // Only Ask made model requests, and none left the page for another host (the host guard checks the rest).
-  expect(await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.includes('anthropic')).length)).toBe(0);
+  // No request to another host is checked here: the host guard in `fixtures.ts` fails any test that makes one.
 });
 
-test('the album survives a reload after Apply, and a song change shows in the open editor', async ({ page }) => {
+test('the album survives a reload after Apply', async ({ page }) => {
+  await openApp(page, roadAlbum);
+  await turnHelperOn(page);
+  await page.getByTestId('ask-cover').click();
+  await page.getByTestId('ask-input').fill('Make an album called Road songs');
+  await page.getByTestId('ask-send').click();
+  await expect(page.getByTestId('ask-row')).toHaveCount(1);
+  await page.getByTestId('ask-apply').click();
+  await expect(page.getByTestId('album-cover')).toContainText('Road songs');
+
+  await page.reload();
+  await expect(page.getByTestId('library')).toBeVisible();
+  await expect(page.getByTestId('album-cover')).toHaveCount(1);
+  await expect(page.getByTestId('album-cover')).toContainText('Road songs');
+  await expect(page.getByTestId('albums-row')).toContainText('2 tracks');
+});
+
+test('a rename shows in the open editor, and words typed before it survive a reload with the new title', async ({ page }) => {
   await openApp(page, [
     { calls: [{ name: 'renameSong', input: { songId: 's1', title: 'Paper Moons' } }] },
     { text: 'I will rename it.' },
   ]);
   await turnHelperOn(page);
-  await page.getByTestId('song-row').first().click();
+  await page.getByTestId('song-row').filter({ hasText: 'Paper Planets' }).click();
   await expect(page.getByTestId('editor')).toBeVisible();
+  // Typed just now: still waiting for the autosave when the ask starts.
+  await page.getByTestId('lyric-line').first().fill('Typed before the ask');
   await page.getByTestId('ask-open-editor').click();
   await page.getByTestId('ask-input').fill('Rename this song to Paper Moons');
   await page.getByTestId('ask-send').click();
@@ -154,6 +172,52 @@ test('the album survives a reload after Apply, and a song change shows in the op
   await page.getByTestId('ask-apply').click();
   await expect(page.getByTestId('ask-sheet')).toHaveCount(0);
   await expect(page.getByTestId('song-title')).toHaveValue('Paper Moons');
+  await expect(page.getByTestId('lyric-line').first()).toHaveValue('Typed before the ask');
+
+  await page.reload();
+  await expect(page.getByTestId('library')).toBeVisible();
+  await page.getByTestId('song-row').filter({ hasText: 'Paper Moons' }).click();
+  await expect(page.getByTestId('song-title')).toHaveValue('Paper Moons');
+  await expect(page.getByTestId('lyric-line').first()).toHaveValue('Typed before the ask');
+});
+
+test('a delete made by Apply stays gone after a reload', async ({ page }) => {
+  await openApp(page, [
+    { calls: [{ name: 'deleteSong', input: { songId: 's2' } }] },
+    { text: 'I will delete it.' },
+  ]);
+  await turnHelperOn(page);
+  await page.getByTestId('ask-open').click();
+  await page.getByTestId('ask-input').fill('Delete Harbour Song');
+  await page.getByTestId('ask-send').click();
+  await page.getByTestId('ask-keep').click();
+  await page.getByTestId('ask-apply').click();
+  await expect(page.getByTestId('song-row')).toHaveCount(1);
+
+  await page.reload();
+  await expect(page.getByTestId('library')).toBeVisible();
+  await expect(page.getByTestId('song-row')).toHaveCount(1);
+  await expect(page.getByTestId('song-row')).toContainText('Paper Planets');
+});
+
+test('two quick taps on Apply make one album and one undo step', async ({ page }) => {
+  await openApp(page, roadAlbum);
+  await turnHelperOn(page);
+  await page.getByTestId('ask-cover').click();
+  await page.getByTestId('ask-input').fill('Make an album called Road songs');
+  await page.getByTestId('ask-send').click();
+  await expect(page.getByTestId('ask-row')).toHaveCount(1);
+  // Two clicks in the same task, before the first Apply can finish.
+  await page.getByTestId('ask-apply').evaluate((el) => {
+    (el as HTMLElement).click();
+    (el as HTMLElement).click();
+  });
+  await expect(page.getByTestId('ask-sheet')).toHaveCount(0);
+  await expect(page.getByTestId('album-cover')).toHaveCount(1);
+  await page.getByTestId('toast-undo').click();
+  await expect(page.getByTestId('album-cover')).toHaveCount(0);
+  // One step only: a second Undo has nothing left to undo.
+  await expect(page.getByTestId('undo-delete')).toBeDisabled();
 });
 
 test('a chip fills the box and the cursor goes to the right place', async ({ page }) => {

@@ -1,5 +1,7 @@
 import { newId, type AppState } from '@verses-and-vinyl/domain';
 import { describe, expect, it } from 'vitest';
+import { NotSavedError } from '../askLibrary';
+import { UNSAVED_CHANGES } from '../../library/backup';
 import { askStep, runApplyFlow, runAskFlow, stepOnto } from '../askFlow';
 import { fakeToolProvider, toolEnd, toolUse } from '../chatProvider';
 import { ERROR_COPY } from '../songChat';
@@ -9,7 +11,7 @@ let n = 0;
 const makeId = () => `new${++n}`;
 const deps = (provider: ReturnType<typeof fakeToolProvider>, state: AppState = fixtureLibrary()) => ({
   provider,
-  loadState: async () => state,
+  loadState: async () => ({ state, unreadable: 0 }),
   createdAt: () => ({}),
   now: () => NOW,
   makeId,
@@ -57,7 +59,7 @@ describe('runApplyFlow and the undo step', () => {
     return out.review;
   }
   const applyDeps = (state: AppState, writes: [AppState, AppState][] = []) => ({
-    loadState: async () => state,
+    loadState: async () => ({ state, unreadable: 0 }),
     commit: async (b: AppState, a: AppState) => void writes.push([b, a]),
     now: () => NOW + 10,
     makeId: newId,
@@ -111,5 +113,68 @@ describe('runApplyFlow and the undo step', () => {
     const edited: AppState = { ...after, songs: after.songs.map((s) => (s.id === BLUE ? { ...s, title: 'Blue and more', updatedAt: NOW + 99 } : s)) };
     expect(stepOnto(edited, step, 'undo').songs.find((s) => s.id === BLUE)?.title).toBe('Blue and more');
     expect(stepOnto(after, step, 'undo').songs.find((s) => s.id === BLUE)?.title).toBe('Blue hours');
+  });
+});
+
+describe('Ask flow guards', () => {
+  const runReview = async (state: AppState, calls: { name: string; input: unknown }[], unreadable = 0) => {
+    const provider = fakeToolProvider([toolUse(calls), toolEnd('ok')]);
+    const out = await runAskFlow({ ...deps(provider, state), loadState: async () => ({ state, unreadable }) }, 'do it', new AbortController().signal);
+    if (out.kind !== 'review') throw new Error(out.kind);
+    return out.review;
+  };
+  const applyDeps = (state: AppState, writes: unknown[] = []) => ({
+    loadState: async () => ({ state, unreadable: 0 }),
+    commit: async (b: AppState, a: AppState) => void writes.push([b, a]),
+    now: () => NOW + 10,
+    makeId: newId,
+  });
+
+  it('does not start an ask while a save has not gone through', async () => {
+    const provider = fakeToolProvider([toolEnd('never')]);
+    const d = { ...deps(provider), loadState: async () => Promise.reject(new NotSavedError()) };
+    expect(await runAskFlow(d, 'x', new AbortController().signal)).toEqual({ kind: 'error', message: UNSAVED_CHANGES });
+    expect(provider.requests).toHaveLength(0);
+  });
+
+  it('does not apply while a save has not gone through, and writes nothing', async () => {
+    const r = await runReview(fixtureLibrary(), [{ name: 'renameSong', input: { songId: BLUE, title: 'Blue' } }]);
+    const writes: unknown[] = [];
+    const d = { ...applyDeps(fixtureLibrary(), writes), loadState: async () => Promise.reject(new NotSavedError()) };
+    expect(await runApplyFlow(d, r, r.rows)).toEqual({ kind: 'notSaved' });
+    expect(writes).toEqual([]);
+  });
+
+  it('leaves out kept rows whose song changed, and says how many', async () => {
+    const state = fixtureLibrary();
+    const r = await runReview(state, [
+      { name: 'renameSong', input: { songId: BLUE, title: 'Blue' } },
+      { name: 'renameSong', input: { songId: NIGHT, title: 'Night' } },
+    ]);
+    // BLUE was edited while the helper worked.
+    const now: AppState = { ...state, songs: state.songs.map((s) => (s.id === BLUE ? { ...s, title: 'Blue, typed', updatedAt: NOW + 5 } : s)) };
+    const out = await runApplyFlow(applyDeps(now), r, r.rows);
+    if (out.kind !== 'applied') throw new Error(out.kind);
+    expect(out.applied).toBe(1);
+    expect(out.skipped).toBe(1);
+    expect(out.after.songs.find((s) => s.id === BLUE)?.title).toBe('Blue, typed');
+    expect(out.after.songs.find((s) => s.id === NIGHT)?.title).toBe('Night');
+  });
+
+  it('applies nothing when every kept row touches a changed song', async () => {
+    const state = fixtureLibrary();
+    const r = await runReview(state, [{ name: 'renameSong', input: { songId: BLUE, title: 'Blue' } }]);
+    const now: AppState = { ...state, songs: state.songs.map((s) => (s.id === BLUE ? { ...s, updatedAt: NOW + 5 } : s)) };
+    const writes: unknown[] = [];
+    expect(await runApplyFlow(applyDeps(now, writes), r, r.rows)).toEqual({ kind: 'nothing' });
+    expect(writes).toEqual([]);
+  });
+
+  it('passes the count of unreadable songs to the model and the review', async () => {
+    const provider = fakeToolProvider([toolEnd('ok')]);
+    const out = await runAskFlow({ ...deps(provider), loadState: async () => ({ state: fixtureLibrary(), unreadable: 2 }) }, 'x', new AbortController().signal);
+    if (out.kind !== 'review') throw new Error(out.kind);
+    expect(out.review.unreadable).toBe(2);
+    expect(provider.requests[0]!.turns[0]).toMatchObject({ text: expect.stringContaining('2 songs could not be read.') });
   });
 });

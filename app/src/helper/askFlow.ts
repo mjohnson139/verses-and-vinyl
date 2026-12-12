@@ -7,6 +7,8 @@ import { applyProposal, type AppState, type IdFactory, type Album, type Proposal
 import { askHelper } from './appHelper';
 import type { ToolProvider } from './chatProvider';
 import { errorText } from './askModel';
+import { NotSavedError, type LoadedLibrary } from './askLibrary';
+import { UNSAVED_CHANGES } from '../library/backup';
 
 export interface AskReview {
   text: string;
@@ -16,6 +18,8 @@ export interface AskReview {
   /** The state the helper worked on, and the state when it finished. */
   base: AppState;
   current: AppState;
+  /** Songs that could not be read, so the helper never saw them. */
+  unreadable: number;
 }
 
 export type AskOutcome =
@@ -26,8 +30,8 @@ export type AskOutcome =
 
 export interface AskDeps {
   provider: ToolProvider;
-  /** Every song (the newest copy, unsaved words too) and every album. */
-  loadState: () => Promise<AppState>;
+  /** Every song and album, after the autosave has written everything. Throws `NotSavedError` when it could not. */
+  loadState: () => Promise<LoadedLibrary>;
   /** When each song was made, by id. */
   createdAt: () => Record<string, number>;
   now: () => number;
@@ -36,14 +40,15 @@ export interface AskDeps {
 
 export async function runAskFlow(deps: AskDeps, ask: string, signal: AbortSignal): Promise<AskOutcome> {
   try {
-    const state = await deps.loadState();
+    const { state, unreadable } = await deps.loadState();
     if (signal.aborted) return { kind: 'stopped' };
-    const result = await askHelper({ ask, state, provider: deps.provider, now: deps.now(), makeId: deps.makeId, signal, createdAt: deps.createdAt() });
+    const result = await askHelper({ ask, state, unreadable, provider: deps.provider, now: deps.now(), makeId: deps.makeId, signal, createdAt: deps.createdAt() });
     if (signal.aborted) return { kind: 'stopped' };
     if (!result.ok) return result.code === 'aborted' ? { kind: 'stopped' } : { kind: 'error', message: errorText(result.code) };
-    const current = await deps.loadState();
-    return { kind: 'review', review: { text: result.text, rows: result.rows, dropped: result.dropped.length, base: result.base, current } };
-  } catch {
+    const { state: current } = await deps.loadState();
+    return { kind: 'review', review: { text: result.text, rows: result.rows, dropped: result.dropped.length, base: result.base, current, unreadable } };
+  } catch (e) {
+    if (e instanceof NotSavedError) return { kind: 'error', message: UNSAVED_CHANGES };
     return { kind: 'error', message: errorText('failed') };
   }
 }
@@ -55,24 +60,46 @@ export interface AskStep {
 }
 
 export type ApplyOutcome =
-  | { kind: 'applied'; applied: number; before: AppState; after: AppState; step: AskStep }
-  | { kind: 'nothing' };
+  | { kind: 'applied'; applied: number; /** Kept rows left out because their song or album changed. */ skipped: number; before: AppState; after: AppState; step: AskStep }
+  | { kind: 'nothing' }
+  | { kind: 'notSaved' };
 
 export interface ApplyDeps {
-  loadState: () => Promise<AppState>;
+  loadState: () => Promise<LoadedLibrary>;
   /** The app's `commitState`: writes what changed between the two states. */
   commit: (before: AppState, after: AppState) => Promise<void>;
   now: () => number;
   makeId: IdFactory;
 }
 
-/** Runs the kept rows on the library as it is now, writes the result once, and returns the one undo step. */
+/** True when a string anywhere in the row's input (an id) is one of `ids`. */
+function touches(input: unknown, ids: ReadonlySet<string>, depth = 0): boolean {
+  if (typeof input === 'string') return ids.has(input);
+  if (depth >= 4 || typeof input !== 'object' || input === null) return false;
+  return Object.values(input).some((v) => touches(v, ids, depth + 1));
+}
+
+/**
+ * Runs the kept rows on the library as it is now, writes the result once, and returns the one undo step.
+ * A kept row that names a song or album that changed since the helper started is left out and counted.
+ */
 export async function runApplyFlow(deps: ApplyDeps, review: AskReview, rows: readonly ProposalRow[]): Promise<ApplyOutcome> {
-  const before = await deps.loadState();
-  const result = applyProposal(before, rows, { now: deps.now(), makeId: deps.makeId }, review.base);
+  let before: AppState;
+  try {
+    ({ state: before } = await deps.loadState());
+  } catch (e) {
+    if (e instanceof NotSavedError) return { kind: 'notSaved' };
+    throw e;
+  }
+  const ctx = { now: deps.now(), makeId: deps.makeId };
+  const { changedSince } = applyProposal(before, rows, ctx, review.base);
+  const changed = new Set([...changedSince.songs, ...changedSince.albums]);
+  const left = changed.size === 0 ? rows : rows.map((r) => (r.keep && touches(r.input, changed) ? { ...r, keep: false } : r));
+  const skipped = rows.filter((r) => r.keep).length - left.filter((r) => r.keep).length;
+  const result = applyProposal(before, left, ctx);
   if (result.applied.length === 0 || result.state === before) return { kind: 'nothing' };
   await deps.commit(before, result.state);
-  return { kind: 'applied', applied: result.applied.length, before, after: result.state, step: askStep(before, result.state) };
+  return { kind: 'applied', applied: result.applied.length, skipped, before, after: result.state, step: askStep(before, result.state) };
 }
 
 /** Only the songs and albums that differ, so a step in the history holds just what it changed. */

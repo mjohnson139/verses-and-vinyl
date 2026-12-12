@@ -30,6 +30,8 @@ export interface AskArgs {
   maxTurns?: number;
   /** When each song was made, by song id, for the "new" view of listSongs. */
   createdAt?: Record<string, number>;
+  /** Songs that could not be read (a damaged file): the first message says so. */
+  unreadable?: number;
 }
 
 export type AskResult =
@@ -41,7 +43,7 @@ export const ASK_MAX = 2000;
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 /** The first message: the ask, and the library as titles with ids and one-line summaries. Not whole songs. */
-export function buildAskMessage(ask: string, state: AppState): string {
+export function buildAskMessage(ask: string, state: AppState, unreadable = 0): string {
   const songs = state.songs.slice(0, SUMMARY_SONGS_MAX).map((s) => {
     const sum = songSummary(s);
     const first = sum.firstLine ? ` | "${oneLine(sum.firstLine)}"` : '';
@@ -54,6 +56,7 @@ export function buildAskMessage(ask: string, state: AppState): string {
     `The songwriter asks: ${cutText(ask, ASK_MAX)}`,
     '',
     `Songs (${state.songs.length}):`,
+    ...(unreadable > 0 ? [`${unreadable} ${unreadable === 1 ? 'song' : 'songs'} could not be read.`] : []),
     ...(songs.length ? songs : ['(none)']),
     ...(moreSongs > 0 ? [`...and ${moreSongs} more songs. Use listSongs to see them.`] : []),
     '',
@@ -105,7 +108,7 @@ export async function askHelper(args: AskArgs): Promise<AskResult> {
 async function runAsk(args: AskArgs): Promise<AskResult> {
   const { ask, state, provider, now, makeId, signal, maxTurns = MAX_TURNS } = args;
   const tools = [...READ_TOOLS, ...catalogTools()];
-  const turns: ToolTurn[] = [{ role: 'user', text: buildAskMessage(ask, state) }];
+  const turns: ToolTurn[] = [{ role: 'user', text: buildAskMessage(ask, state, args.unreadable) }];
   const rows: ProposalRow[] = [];
   const dropped: { name: string; reason: string }[] = [];
   let draft = state;
