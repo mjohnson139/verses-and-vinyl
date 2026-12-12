@@ -11,6 +11,9 @@ import { AlbumCover } from '../library/AlbumCover';
 import { coverLetter, coverStyle, librarySubtitle, rowMeta, trackCountLabel } from '../library/library';
 import type { SongEntry } from '../store';
 import { HistoryButtons } from '../editor/HistoryButtons';
+import { AskButton } from '../helper/AskButton';
+import { MAKE_ALBUM_TEXT } from '../helper/askModel';
+import { useHelperEnabled } from '../helper/useHelper';
 import { DotGrid } from '../ui/DotGrid';
 import { GearIcon, PlusIcon, SparkIcon, TrashIcon } from '../ui/icons';
 import { COLUMN, cardShadow, color, line, radius } from '../ui/theme';
@@ -51,6 +54,8 @@ interface Props {
   notice?: { text: string; onUndo?: () => void } | null;
   /** Undo and Redo of deletes, in the title row as in the editor (owner, 2026-12-12). */
   history?: { canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void };
+  /** Opens the Ask sheet, with the box pre-filled when given text (epic #137, #148). Only called when the helper is on. */
+  onAsk?: (text?: string) => void;
 }
 
 const NOTE_MS = 3000;
@@ -72,7 +77,9 @@ const TOAST_GAP = 12;
 const MENU_TOP = 76;
 
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
-export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onAddToAlbum, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice, history }: Props) {
+export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onAddToAlbum, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice, history, onAsk }: Props) {
+  // The helper's entry points: nothing renders unless the switch is on and a key is saved.
+  const helperOn = useHelperEnabled() && !!onAsk;
   const insets = useSafeAreaInsets();
   // The title row and the version line stay on screen; only the songs scroll between them.
   // The large title gets small as the list scrolls, like a native large title. With Reduce Motion on, it stays large.
@@ -164,6 +171,7 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onAd
           )}
         </Animated.View>
         <View style={styles.headButtons}>
+          {helperOn ? <AskButton testID="ask-open" onPress={() => onAsk?.()} /> : null}
           {history ? <HistoryButtons canUndo={history.canUndo} canRedo={history.canRedo} onUndo={history.onUndo} onRedo={history.onRedo} what="delete" /> : null}
           <Pressable
             style={({ pressed }) => [styles.menuButton, (pressed || menuOpen) && styles.menuButtonOn]}
@@ -208,7 +216,7 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onAd
           <Text style={styles.newSmall}>Blank page. Your words.</Text>
         </View>
       </Pressable>
-      {covers.length ? (
+      {covers.length || helperOn ? (
         <View testID="albums-row">
           <Text style={styles.lbl}>Albums</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.covers} contentContainerStyle={styles.coversInner}>
@@ -218,6 +226,14 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onAd
                 <Text style={styles.coverCount}>{trackCountLabel(count)}</Text>
               </Pressable>
             ))}
+            {helperOn ? (
+              <Pressable onPress={() => onAsk?.(MAKE_ALBUM_TEXT)} testID="ask-cover" accessibilityRole="button" accessibilityLabel="Ask the helper to make an album">
+                <View style={styles.askCover}>
+                  <SparkIcon color={color.pink} size={30} />
+                  <Text style={styles.askCoverText}>Ask</Text>
+                </View>
+              </Pressable>
+            ) : null}
           </ScrollView>
         </View>
       ) : null}
@@ -399,6 +415,9 @@ const styles = StyleSheet.create({
   chipTextOn: { color: color.onAccent },
   covers: { marginHorizontal: -18, marginBottom: 26 },
   coversInner: { paddingHorizontal: 18, paddingTop: 4, gap: 14 },
+  // Same size as an album cover (96), drawn as an empty sleeve: dashed, with a spark.
+  askCover: { width: 96, height: 96, borderRadius: 13.44, borderWidth: 2, borderStyle: 'dashed', borderColor: color.emptyBorder, backgroundColor: color.card, padding: 9, justifyContent: 'space-between' },
+  askCoverText: { fontSize: 13, lineHeight: 16, fontWeight: '800', color: color.pink },
   coverCount: { marginTop: 6, fontSize: 12, color: color.meta },
   new: {
     flexDirection: 'row',

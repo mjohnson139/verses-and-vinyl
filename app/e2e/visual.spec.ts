@@ -227,6 +227,53 @@ for (const { name, width, height } of sizes) {
       await shot(page, `sheet-chord-edit-${name}`);
     });
 
+    // The Ask sheet (epic #137, #148). The helper is on: a key in the key store and the switch in settings.
+    test.describe('with the helper on', () => {
+      test.beforeEach(async ({ page }) => {
+        await page.addInitScript(() => {
+          const g = globalThis as unknown as { __VV_E2E_PROVIDER__: unknown };
+          let next = 0;
+          const turns = [
+            { calls: [{ name: 'createAlbum', input: { name: 'Road songs', songIds: ['s1', 's2'] } }, { name: 'deleteSong', input: { songId: 's3' } }], text: '' },
+            { calls: [], text: 'I will make an album called Road songs with two songs. I also found an old song to delete.' },
+          ];
+          g.__VV_E2E_PROVIDER__ = {
+            async send() {
+              return { ok: false, code: 'failed' };
+            },
+            async sendTools() {
+              const turn = turns[Math.min(next++, turns.length - 1)]!;
+              return { ok: true, text: turn.text, toolCalls: turn.calls.map((c, i) => ({ id: `call_${next}_${i}`, ...c })), stop: turn.calls.length ? 'tool_use' : 'end' };
+            },
+          };
+        });
+        await page.reload();
+        await expect(page.getByTestId('song-row')).toHaveCount(3);
+        await page.getByTestId('menu').click();
+        await page.getByTestId('settings-button').click();
+        await page.getByTestId('helper-switch').getByRole('switch').click({ force: true });
+        await page.getByTestId('helper-key').fill('sk-ant-fake-key-0000001234');
+        await page.getByTestId('helper-key-save').click();
+        await expect(page.getByTestId('helper-key-tail')).toContainText('1234');
+        await page.getByTestId('settings-back').click();
+      });
+
+      test('Ask sheet, prompt', async ({ page }) => {
+        await page.getByTestId('ask-cover').click();
+        await expect(page.getByTestId('ask-sheet')).toBeVisible();
+        await expect(page.getByTestId('ask-input')).toHaveValue('Make an album called ');
+        await shot(page, `sheet-ask-prompt-${name}`);
+      });
+
+      test('Ask sheet, review', async ({ page }) => {
+        await page.getByTestId('ask-open').click();
+        await page.getByTestId('ask-input').fill('Make an album called Road songs');
+        await page.getByTestId('ask-send').click();
+        await expect(page.getByTestId('ask-row')).toHaveCount(2);
+        await shot(page, `sheet-ask-review-${name}`);
+      });
+    });
+
     test.describe('with albums', () => {
       test.beforeEach(async ({ page }) => {
         // A second open() would add a second seed; reload with the albums in the same store instead.

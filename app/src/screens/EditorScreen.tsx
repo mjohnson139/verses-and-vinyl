@@ -15,6 +15,7 @@ import type { Flight } from '../editor/ChordFlight';
 import { flightLanding } from '../editor/chordFlightPath';
 import { ChordPicker } from '../editor/ChordPicker';
 import { ExportButton, ExportSheet } from '../editor/ExportSheet';
+import { AskButton } from '../helper/AskButton';
 import { HelperButton } from '../helper/HelperButton';
 import { HelperSheet } from '../helper/HelperSheet';
 import type { HelperReviewStart } from '../helper/HelperSheet';
@@ -80,6 +81,8 @@ interface Props {
   onAddToAlbum: () => void;
   /** The song column's largest width (pt). */
   column?: number;
+  /** Opens the Ask sheet: the helper for the app (albums, new songs), not for this song. */
+  onAsk?: () => void;
 }
 
 const now = () => Date.now();
@@ -120,7 +123,7 @@ const SAVE_TEXT: Record<SaveStatus, string> = {
  * wrapping text field per lyric line. Enter, Backspace and paste are decided
  * by `editor/lineEdit`; this screen applies the result and moves focus.
  */
-export function EditorScreen({ initial, status, onChange, onBack, versions, hideBack, onAddToAlbum, column = COLUMN }: Props) {
+export function EditorScreen({ initial, status, onChange, onBack, versions, hideBack, onAddToAlbum, column = COLUMN, onAsk }: Props) {
   // The helper's entry point: nothing renders unless the switch is on and a key is saved.
   const helperOn = useHelperEnabled();
   const [helperOpen, setHelperOpen] = useState(false);
@@ -538,6 +541,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
               </Pressable>
             )}
             <View style={styles.grow} />
+            {helperOn && onAsk ? <AskButton testID="ask-open-editor" tint={color.ink} onPress={onAsk} /> : null}
             {helperOn ? <HelperButton onPress={() => setHelperOpen(true)} /> : null}
             <ExportButton onPress={openExport} />
             <HistoryButton onPress={openHistory} />
