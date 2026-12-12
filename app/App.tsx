@@ -30,6 +30,8 @@ import { LIST_WIDTH, columnFor, layoutFor } from './src/ui/layout';
 import { color } from './src/ui/theme';
 
 const TOAST_MS = 4500;
+/** How many deleted songs Undo on My Songs can bring back. */
+const UNDO_LIMIT = 20;
 
 interface Deleted {
   song: Song;
@@ -47,6 +49,10 @@ export default function App() {
   const [status, setStatus] = useState<SaveStatus>('saved');
   const [open, setOpen] = useState<Song | null>(null);
   const [deleted, setDeleted] = useState<Deleted | null>(null);
+  // Undo and Redo on My Songs (owner, 2026-12-12: "Undo redo?"): deleted songs to bring back, newest last, and
+  // songs brought back that Redo deletes again. A new delete clears Redo. Kept in memory only, until the app closes.
+  const [undoable, setUndoable] = useState<Song[]>([]);
+  const [redoable, setRedoable] = useState<Song[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const layout = layoutFor(useWindowDimensions().width);
@@ -280,7 +286,7 @@ export default function App() {
       opening.current = false;
     }
   };
-  const onDelete = async (id: ID) => {
+  const onDelete = async (id: ID, fromRedo = false) => {
     edits.current++;
     try {
       const song = autosave.latest(id) ?? (await store.loadSong(id));
@@ -293,22 +299,35 @@ export default function App() {
         editing.current = null;
         setOpen(null);
       }
-      if (song) showToast({ song, text: deletedToast(song) });
+      if (song) {
+        if (!fromRedo) showToast({ song, text: deletedToast(song) });
+        setUndoable((list) => [...list.filter((s) => s.id !== song.id), song].slice(-UNDO_LIMIT));
+      }
+      if (!fromRedo) setRedoable([]);
     } catch {
       setStatus('error');
     }
   };
   const onUndo = async () => {
-    if (!deleted) return;
-    const { song } = deleted;
+    const song = deleted?.song ?? undoable[undoable.length - 1];
+    if (!song) return;
     edits.current++;
     try {
       await store.saveSong(song);
       showToast(null);
+      setUndoable((list) => list.filter((s) => s.id !== song.id));
+      setRedoable((list) => [...list, song]);
       setEntries((list) => upsertEntry(list, song));
     } catch {
       setStatus('error');
     }
+  };
+
+  const onRedo = async () => {
+    const song = redoable[redoable.length - 1];
+    if (!song) return;
+    setRedoable((list) => list.slice(0, -1));
+    await onDelete(song.id, true);
   };
 
   // Each editor change: the editor stamps updatedAt; keep the newest copy and save it on the debounce.
@@ -336,7 +355,7 @@ export default function App() {
               <View style={styles.panes}>
                 {split || !open ? (
                   <View style={split ? styles.listPane : styles.root} {...hidden}>
-                    <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={deleted ? { text: deleted.text, onUndo } : shareNote ? { text: shareNote } : null} />
+                    <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={deleted ? { text: deleted.text, onUndo } : shareNote ? { text: shareNote } : null} history={{ canUndo: undoable.length > 0, canRedo: redoable.length > 0, onUndo, onRedo }} />
                   </View>
                 ) : null}
                 {open ? (

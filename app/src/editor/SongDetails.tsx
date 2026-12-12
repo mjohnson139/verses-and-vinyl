@@ -14,6 +14,9 @@ interface Props {
    * `key` makes a run of tempo keys, or of key changes, one Undo step (editor/history).
    */
   onChange: (edit: (latest: Song) => Song, key: string) => void;
+  /** The sheet is open. The editor holds this, so the Sound tab's Key field can open it too. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
 // Slim pills, with the touch area grown to 44pt.
@@ -21,13 +24,19 @@ const HIT = { top: 10, bottom: 10, left: 4, right: 4 };
 const MAJORS = KEYS.filter((k) => k.endsWith('major'));
 const MINORS = KEYS.filter((k) => k.endsWith('minor'));
 
-/** The key and tempo pills under the title, and the sheet that sets them. */
-export function SongDetails({ song, onChange }: Props) {
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState('');
+/** The key, tempo and parts pills under the title (prototype `.meta`), and the sheet that sets key and tempo. */
+export function SongDetails({ song, onChange, open, onOpenChange: setOpen }: Props) {
   const stored = String(song.bpm ?? '');
+  const [draft, setDraft] = useState(stored);
+  // Opened from the Sound tab: the field starts from the stored tempo.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) setDraft(stored);
+  }
   const key = keyTag(song);
   const bpm = bpmTag(song);
+  const parts = song.arrangement.length;
 
   const show = () => {
     setDraft(stored);
@@ -67,6 +76,11 @@ export function SongDetails({ song, onChange }: Props) {
           >
             <Text style={[styles.tagText, styles.quietText]}>Key & tempo</Text>
           </Pressable>
+        ) : null}
+        {parts ? (
+          <View style={styles.tag} testID="parts-tag">
+            <Text style={styles.tagText}>{parts === 1 ? '1 part' : `${parts} parts`}</Text>
+          </View>
         ) : null}
       </View>
       <Sheet visible={open} onClose={close} avoidKeyboard closeLabel="Close details" scrimTestID="details-backdrop" style={styles.sheet}>

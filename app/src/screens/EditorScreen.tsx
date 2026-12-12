@@ -9,7 +9,6 @@ import { deleteAt, moveAt } from '../editor/arrange';
 import { ArrangeButton, ArrangeSheet } from '../editor/ArrangeSheet';
 import { ChordEditSheet } from '../editor/ChordEditSheet';
 import { ChordLine } from '../editor/ChordLine';
-import type { ChordMode } from '../editor/ChordLine';
 import { ChordFlight } from '../editor/ChordFlight';
 import type { Flight } from '../editor/ChordFlight';
 import { flightLanding } from '../editor/chordFlightPath';
@@ -34,6 +33,8 @@ import { HistoryButtons } from '../editor/HistoryButtons';
 import { canRedo, canUndo, record, redo, startHistory, stepKey, undo } from '../editor/history';
 import type { History } from '../editor/history';
 import { ModeSwitch } from '../editor/ModeSwitch';
+import type { EditorMode } from '../editor/ModeSwitch';
+import { SoundPanel } from '../editor/SoundPanel';
 import { SongDetails } from '../editor/SongDetails';
 import { LineField } from '../editor/LineField';
 import type { LineFieldHandle } from '../editor/LineField';
@@ -59,7 +60,9 @@ import { duration, easing, spring, timing } from '../ui/motion';
 import { Reveal } from '../ui/Reveal';
 import { useKeyboardShown } from '../ui/useKeyboardShown';
 import type { Rect } from '../ui/popoverLayout';
-import { COLUMN, color } from '../ui/theme';
+import { DotGrid } from '../ui/DotGrid';
+import { BackIcon, SparkIcon } from '../ui/icons';
+import { COLUMN, cardShadow, color, line, radius } from '../ui/theme';
 
 interface Props {
   initial: Song;
@@ -173,7 +176,9 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
     if (latest.current.updatedAt !== initial.updatedAt) void keepEdits(latest.current, now()).catch(() => undefined);
     onBack(latest.current);
   };
-  const [mode, setMode] = useState<ChordMode>('lyrics');
+  const [mode, setMode] = useState<EditorMode>('lyrics');
+  // The Key & tempo sheet: opened by the pills under the title, or by the Key field on the Sound tab.
+  const [detailsOpen, setDetailsOpen] = useState(false);
   // The occurrence whose "Linked ×N" banner is open (prototype `S.info`).
   const [info, setInfo] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
@@ -252,7 +257,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
   const covered = arrange.open || historyOpen;
   // Each part's top in the song, so Done can scroll the highlighted one into view.
   const sectionTops = useRef(new Map<ID, number>());
-  const changeMode = (next: ChordMode) => {
+  const changeMode = (next: EditorMode) => {
     if (next === mode) return;
     Keyboard.dismiss();
     setPicker(null);
@@ -517,7 +522,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
                 accessibilityLabel="Back to My Songs"
               >
                 <View style={styles.back}>
-                  <Text style={styles.backText}>‹</Text>
+                  <BackIcon color={color.ink} size={22} />
                 </View>
                 <Text style={styles.crumb}>My Songs</Text>
               </Pressable>
@@ -547,8 +552,11 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
                 onSubmitEditing={focusFirstLine}
                 onFocus={focusTitle}
               />
-              <SongDetails song={song} onChange={(edit, key) => commit(edit(latest.current), key)} />
-              <Text style={styles.save}>✦ {SAVE_TEXT[status]}</Text>
+              <SongDetails song={song} onChange={(edit, key) => commit(edit(latest.current), key)} open={detailsOpen} onOpenChange={setDetailsOpen} />
+              <View style={styles.saveRow}>
+                <SparkIcon color={color.sparkTitle} size={12} />
+                <Text style={styles.save}>{SAVE_TEXT[status]}</Text>
+              </View>
               <ModeSwitch mode={mode} onChange={changeMode} />
             </View>
           </Fold>
@@ -561,6 +569,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
           offset={BAR_KEYBOARD_GAP + BAR_HEIGHT}
           textInputNativeID={LYRIC_NATIVE_ID}
         >
+          <DotGrid />
           <KeyboardAwareScrollView
             ref={doc}
             style={styles.doc}
@@ -594,7 +603,18 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
                   <View style={styles.reviewRoom} />
                 </>
               ) : null}
-              {helperReview ? null : song.arrangement.length === 0 ? (
+              {!helperReview && mode === 'sound' ? (
+                <SoundPanel
+                  editable={!helperReview}
+                  song={song}
+                  onChange={(edit, key) => commit(edit(latest.current), key)}
+                  onOpenKey={() => {
+                    Keyboard.dismiss();
+                    setDetailsOpen(true);
+                  }}
+                />
+              ) : null}
+              {helperReview || mode === 'sound' ? null : song.arrangement.length === 0 ? (
                 <View style={styles.empty}>
                   <Text style={styles.emptyTitle}>{NO_SECTIONS}</Text>
                   <Text style={styles.emptyText} testID="no-sections">
@@ -602,7 +622,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
                   </Text>
                 </View>
               ) : null}
-              {helperReview ? null : song.arrangement.map((occ) => {
+              {helperReview || mode === 'sound' ? null : song.arrangement.map((occ) => {
                 const section = song.sections[occ.sectionId];
                 if (!section) return null;
                 const [bg, ink] = SECTION_TAG[section.kind];
@@ -706,7 +726,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
         {mode === 'chords' && !picker && !selected && !covered && !helperReview ? (
           <View style={[styles.hintWrap, { bottom: BAR_REST_GAP + insets.bottom }]} pointerEvents="none">
             <View style={styles.hint} testID="chord-hint">
-              <Text style={styles.spark}>✦</Text>
+              <SparkIcon color={color.sparkle} size={20} />
               <Text style={styles.hintText}>Tap any letter to drop a chord. Tap a chord to slide or swap it.</Text>
             </View>
           </View>
@@ -752,7 +772,7 @@ const noOutline = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as Tex
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.page },
   column: { width: '100%', maxWidth: COLUMN, alignSelf: 'center' },
-  hdr: { paddingTop: 10, paddingBottom: 12, borderBottomWidth: 2, borderBottomColor: color.border },
+  hdr: { paddingTop: 10, paddingBottom: 12, borderBottomWidth: line.width, borderBottomColor: line.color },
   padded: { paddingHorizontal: 16 },
   // The gap under the top row folds away with the rest.
   more: { paddingTop: 10 },
@@ -761,16 +781,15 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   grow: { flex: 1 },
   back: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  backText: { fontSize: 34, lineHeight: 38, color: color.ink, fontWeight: '600' },
   crumb: { fontSize: 12, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: color.muted },
   title: { ...noOutline, fontSize: 32, lineHeight: 38, fontWeight: '800', color: color.ink, padding: 0 },
-  save: { marginTop: 8, fontSize: 12, color: color.muted },
+  saveRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8, marginLeft: 2 },
+  save: { fontSize: 12, color: color.muted },
   reviewSummary: { fontSize: 15, lineHeight: 21, color: color.muted, marginBottom: 16 },
   reviewRoom: { height: 80 },
   reviewBar: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   hintWrap: { position: 'absolute', left: 12, right: 12, alignItems: 'center' },
   hint: { flexDirection: 'row', alignItems: 'center', gap: 12, width: '100%', maxWidth: COLUMN, backgroundColor: color.ink, borderRadius: 22, paddingVertical: 13, paddingHorizontal: 16 },
-  spark: { fontSize: 22, color: color.sparkle },
   hintText: { flex: 1, fontSize: 14, lineHeight: 19, color: '#fff' },
   gesture: { flex: 1 },
   doc: { flex: 1 },
@@ -788,16 +807,12 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: 14, lineHeight: 20, color: color.muted, textAlign: 'center' },
   card: {
     backgroundColor: color.card,
-    borderWidth: 2,
-    borderColor: color.border,
-    borderRadius: 20,
+    borderWidth: line.width,
+    borderColor: line.color,
+    borderRadius: radius.card,
     paddingHorizontal: 14,
     paddingTop: 10,
     paddingBottom: 12,
-    shadowColor: color.shadow,
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 2,
+    ...cardShadow,
   },
 });

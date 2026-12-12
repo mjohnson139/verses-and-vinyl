@@ -7,10 +7,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { readBuildInfo } from '../build/buildInfo';
 import { buildLabel } from '../build/buildLabel';
 import type { SaveStatus } from '../library/autosave';
-import { ago, coverLetter, coverStyle, librarySubtitle } from '../library/library';
+import { coverLetter, coverStyle, librarySubtitle, rowMeta } from '../library/library';
 import type { SongEntry } from '../store';
-import { GearIcon } from '../ui/icons';
-import { COLUMN, color } from '../ui/theme';
+import { HistoryButtons } from '../editor/HistoryButtons';
+import { DotGrid } from '../ui/DotGrid';
+import { GearIcon, PlusIcon, SparkIcon, TrashIcon } from '../ui/icons';
+import { COLUMN, cardShadow, color, line, radius } from '../ui/theme';
 import { Toast } from '../ui/Toast';
 
 const BUILD_LABEL = buildLabel(readBuildInfo());
@@ -38,9 +40,13 @@ interface Props {
   onOpenSettings: () => void;
   /** A toast from the app (a deleted song with Undo, a share note). Drawn here, above the fixed version line. */
   notice?: { text: string; onUndo?: () => void } | null;
+  /** Undo and Redo of deletes, in the title row as in the editor (owner, 2026-12-12). */
+  history?: { canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void };
 }
 
 const NOTE_MS = 3000;
+/** Below this title-row width, the large title is smaller and has no spark. */
+const NARROW_HEAD = 400;
 /** How far the list scrolls before the large title is fully small (about the subtitle's height). */
 const COLLAPSE = 56;
 /** The small title is 22 px: 40 px times this scale. */
@@ -51,7 +57,7 @@ const TOAST_GAP = 12;
 const MENU_TOP = 76;
 
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
-export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice }: Props) {
+export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice, history }: Props) {
   const insets = useSafeAreaInsets();
   // The title row and the version line stay on screen; only the songs scroll between them.
   // The large title gets small as the list scrolls, like a native large title. With Reduce Motion on, it stays large.
@@ -121,13 +127,25 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
     setNote(said);
     noteTimer.current = setTimeout(() => setNote(null), NOTE_MS);
   };
+  // The list pane on a tablet is narrow: the title gets smaller and the spark goes, so Undo, Redo and the menu fit.
+  const [headWidth, setHeadWidth] = useState(COLUMN);
+  const compact = headWidth < NARROW_HEAD;
   const titleBar = (
     <Animated.View style={[styles.head, headStyle]} testID="library-head">
-      <View style={[styles.titleRow, styles.headColumn]}>
-        <Animated.Text style={[styles.h1, titleStyle]} accessibilityRole="header">
-          My Songs
-        </Animated.Text>
+      <View style={[styles.titleRow, styles.headColumn]} onLayout={(e) => setHeadWidth(e.nativeEvent.layout.width)}>
+        {/* The title and its tilted spark get small together (prototype `.lh`). */}
+        <Animated.View style={[styles.titleGroup, titleStyle]}>
+          <Text style={[styles.h1, compact && styles.h1Compact]} accessibilityRole="header">
+            My Songs
+          </Text>
+          {compact ? null : (
+            <View style={styles.titleSpark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <SparkIcon color={color.sparkTitle} size={30} />
+            </View>
+          )}
+        </Animated.View>
         <View style={styles.headButtons}>
+          {history ? <HistoryButtons canUndo={history.canUndo} canRedo={history.canRedo} onUndo={history.onUndo} onRedo={history.onRedo} what="delete" /> : null}
           <Pressable
             style={({ pressed }) => [styles.menuButton, (pressed || menuOpen) && styles.menuButtonOn]}
             onPress={openMenu}
@@ -149,7 +167,7 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
       <Text style={styles.sub}>{librarySubtitle(entries.length, status)}</Text>
       <Pressable style={styles.new} onPress={onNew} testID="new-song" accessibilityRole="button">
         <View style={styles.plus}>
-          <Text style={styles.plusText}>+</Text>
+          <PlusIcon color={color.pink} size={26} />
         </View>
         <View>
           <Text style={styles.newTitle}>New song</Text>
@@ -161,10 +179,11 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
   );
   return (
     <View style={styles.page}>
+      <DotGrid />
       {titleBar}
       <Animated.FlatList
         testID="library"
-        style={styles.page}
+        style={styles.list}
         onScroll={onScroll}
         scrollEventThrottle={16}
         contentContainerStyle={styles.column}
@@ -184,8 +203,8 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
           const title = displayTitle(item);
           const cover = coverStyle(item.id);
           return (
-            <View style={styles.card} testID="song-row">
-              <Pressable style={[styles.open, item.id === openId && styles.openOn]} aria-selected={item.id === openId} onPress={() => onOpen(item.id)} accessibilityRole="button" accessibilityLabel={`Open ${title}`}>
+            <View style={[styles.card, item.id === openId && styles.cardOn]} testID="song-row">
+              <Pressable style={styles.open} aria-selected={item.id === openId} onPress={() => onOpen(item.id)} accessibilityRole="button" accessibilityLabel={`Open ${title}`}>
                 <View style={[styles.cover, { backgroundColor: cover.bg, transform: [{ rotate: `${cover.tilt}deg` }] }]}>
                   <Text style={[styles.coverText, { color: cover.fg }]}>{coverLetter(item)}</Text>
                 </View>
@@ -193,17 +212,25 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
                   <Text style={styles.t1} numberOfLines={1}>
                     {title}
                   </Text>
-                  <Text style={styles.t3}>Edited {ago(item.updatedAt, now)}</Text>
+                  {item.parts !== undefined ? (
+                    <Text style={styles.t2} numberOfLines={1} testID="song-first-line">
+                      {item.firstLine || 'No lyrics yet'}
+                    </Text>
+                  ) : null}
+                  <Text style={styles.t3} numberOfLines={1} testID="song-meta">
+                    {rowMeta(item, now)}
+                  </Text>
                 </View>
               </Pressable>
               <Pressable
-                style={styles.del}
+                style={({ pressed }) => [styles.del, pressed && styles.delPressed]}
+                hitSlop={8}
                 onPress={() => onDelete(item.id)}
                 testID="delete-song"
                 accessibilityRole="button"
                 accessibilityLabel={`Delete ${title}`}
               >
-                <Text style={styles.delText}>✕</Text>
+                <TrashIcon color={color.danger} size={20} />
               </Pressable>
             </View>
           );
@@ -276,7 +303,8 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.page },
-  head: { paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth, backgroundColor: color.page },
+  list: { flex: 1 },
+  head: { paddingBottom: 6, borderBottomWidth: line.width, backgroundColor: color.page },
   headColumn: { width: '100%', maxWidth: COLUMN, alignSelf: 'center', paddingHorizontal: 18 },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   headButtons: { flexDirection: 'row', alignItems: 'center', gap: 2 },
@@ -308,7 +336,10 @@ const styles = StyleSheet.create({
   itemSmall: { fontSize: 13, lineHeight: 18, color: color.muted },
   column: { width: '100%', maxWidth: COLUMN, alignSelf: 'center', paddingTop: 2, paddingHorizontal: 18, paddingBottom: 28 },
   // Shrinks from its left edge, so the small title lines up with the songs.
-  h1: { transformOrigin: 'left center', fontSize: 40, lineHeight: 44, fontWeight: '800', letterSpacing: -0.8, color: color.ink },
+  titleGroup: { transformOrigin: 'left center', flexDirection: 'row', alignItems: 'center', gap: 10 },
+  titleSpark: { transform: [{ rotate: '12deg' }], marginTop: 2 },
+  h1Compact: { fontSize: 30, lineHeight: 36, letterSpacing: -0.5 },
+  h1: { fontSize: 40, lineHeight: 44, fontWeight: '800', letterSpacing: -0.8, color: color.ink },
   sub: { marginTop: 6, marginBottom: 22, fontSize: 15, color: color.muted },
   new: {
     flexDirection: 'row',
@@ -325,33 +356,31 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   plus: { width: 52, height: 52, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-4deg' }] },
-  plusText: { color: color.pink, fontSize: 32, fontWeight: '800', lineHeight: 36 },
   newTitle: { color: '#fff', fontSize: 22, fontWeight: '800', marginBottom: 4 },
   newSmall: { color: color.pinkSoft, fontSize: 14 },
   lbl: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: color.muted, marginBottom: 6 },
   card: {
     flexDirection: 'row',
     backgroundColor: color.card,
-    borderWidth: 2,
-    borderColor: color.border,
-    borderRadius: 22,
+    borderWidth: line.width,
+    borderColor: line.color,
+    borderRadius: radius.card,
     overflow: 'hidden',
-    shadowColor: color.shadow,
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 2,
+    ...cardShadow,
   },
   open: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
-  openOn: { backgroundColor: color.chip },
+  // The song open on the right (two panes): the whole card, bin and all.
+  cardOn: { backgroundColor: color.chip },
   cover: { width: 54, height: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   coverText: { fontSize: 26, fontWeight: '800' },
-  txt: { flex: 1, minWidth: 0, gap: 2 },
+  txt: { flex: 1, minWidth: 0, gap: 3 },
   t1: { fontSize: 18, fontWeight: '800', color: color.ink },
-  t3: { fontSize: 12, color: '#7A5A88' },
-  del: { width: 52, borderLeftWidth: 2, borderLeftColor: color.border, alignItems: 'center', justifyContent: 'center' },
-  delText: { color: color.danger, fontSize: 18, fontWeight: '700' },
-  foot: { paddingTop: 10, gap: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border, backgroundColor: color.page },
+  t2: { fontSize: 14, color: color.muted },
+  t3: { fontSize: 12, color: color.meta },
+  // Its own column behind a 2 px divider, the full height of the card (prototype `.del`; owner, 2026-12-12).
+  del: { alignSelf: 'stretch', width: 56, borderLeftWidth: line.width, borderLeftColor: color.border, alignItems: 'center', justifyContent: 'center' },
+  delPressed: { backgroundColor: color.pressed },
+  foot: { paddingTop: 10, gap: 6, borderTopWidth: line.width, borderTopColor: line.color, backgroundColor: color.page },
   build: { fontSize: 11, color: color.faint, textAlign: 'center' },
   install: { color: color.pink, fontWeight: '800' },
   ready: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },

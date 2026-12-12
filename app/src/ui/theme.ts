@@ -17,6 +17,10 @@ export const color = {
   // The song helper switch's off track: grey-pink, 3:1 against the white card.
   switchOff: '#A08697',
   danger: '#B0124F',
+  // The small line under a song's first line in My Songs (prototype `.t3`).
+  meta: '#7A5A88',
+  // The tilted spark next to "My Songs" (prototype `libHTML`, #E8337A).
+  sparkTitle: '#E8337A',
   emptyBorder: '#EFB6CC',
   verseBg: '#ECE5FF',
   verseInk: '#4A2DBF',
@@ -55,6 +59,27 @@ export const color = {
   recordGroove: 'rgba(255, 255, 255, 0.16)',
   recordShine: 'rgba(255, 255, 255, 0.35)',
 };
+
+/**
+ * The visual identity's shapes and lines (docs/visual-identity.md). Use these, not new numbers.
+ * - `card`: every white card (songs, sections, Sound cards, the toast, sheets' cards).
+ * - `hero`: the one big call to action (New song) and sheet tops.
+ * - `control`: fields, covers, buttons and icon buttons.
+ * - `tag`: section tags and small labels; `pill`: chips and the tab switch.
+ */
+export const radius = { hero: 24, card: 20, control: 14, tag: 10, pill: 999 } as const;
+
+/** One line weight everywhere: card edges, dividers, header and footer rules. */
+export const line = { width: 2, color: color.border } as const;
+
+/** The hard drop under a card (prototype `box-shadow: 0 5px 0 #F6D6E3`): no blur, offset straight down. */
+export const cardShadow = {
+  shadowColor: color.shadow,
+  shadowOpacity: 1,
+  shadowRadius: 0,
+  shadowOffset: { width: 0, height: 5 },
+  elevation: 2,
+} as const;
 
 /** The centred column: phone width, and the same column on a tablet for now. */
 export const COLUMN = 560;

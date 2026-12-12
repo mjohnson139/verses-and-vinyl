@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { PixelRatio, StyleSheet, View } from 'react-native';
 
 /*
  * Prototype icons (`I.plus`, `I.rep`, `I.link`) drawn with views, as the app
@@ -8,8 +8,7 @@ interface IconProps {
   color: string;
 }
 
-export function PlusIcon({ color }: IconProps) {
-  const size = 16;
+export function PlusIcon({ color, size = 16 }: IconProps & { size?: number }) {
   const u = size / 24;
   const stroke = 3 * u;
   return (
@@ -98,17 +97,20 @@ export function DotsIcon({ color, size = 20 }: IconProps & { size?: number }) {
   );
 }
 
-/** A bin with a lid and handle (prototype `trash`), the bin a rounded box. */
+/** A bin with a lid and handle (prototype `trash`): a rounded lid bar, a small handle, a body with two ribs. */
 export function TrashIcon({ color, size = 20 }: IconProps & { size?: number }) {
   const u = size / 24;
-  const stroke = 2.4 * u;
+  const stroke = 2 * u;
+  const bar = { position: 'absolute', backgroundColor: color, borderRadius: stroke / 2 } as const;
   return (
-    <View style={{ width: size, height: size }}>
-      <View style={{ position: 'absolute', left: 3 * u, top: 6 * u - stroke / 2, width: 18 * u, height: stroke, borderRadius: stroke / 2, backgroundColor: color }} />
-      <View style={{ position: 'absolute', left: 8 * u, top: 4 * u, width: 8 * u, height: 2 * u + stroke / 2, borderWidth: stroke, borderBottomWidth: 0, borderColor: color }} />
+    <View style={{ width: size, height: size }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[bar, { left: 3.5 * u, top: 6 * u - stroke / 2, width: 17 * u, height: stroke }]} />
+      <View style={{ position: 'absolute', left: 9 * u, top: 3 * u, width: 6 * u, height: 3 * u + stroke / 2, borderWidth: stroke, borderBottomWidth: 0, borderColor: color, borderTopLeftRadius: 1.5 * u, borderTopRightRadius: 1.5 * u }} />
       <View
-        style={{ position: 'absolute', left: 5.5 * u, top: 6 * u, width: 13 * u, height: 14 * u, borderWidth: stroke, borderTopWidth: 0, borderBottomLeftRadius: 2 * u, borderBottomRightRadius: 2 * u, borderColor: color }}
+        style={{ position: 'absolute', left: 5.5 * u, top: 7 * u, width: 13 * u, height: 14 * u, borderWidth: stroke, borderTopWidth: 0, borderBottomLeftRadius: 3 * u, borderBottomRightRadius: 3 * u, borderColor: color }}
       />
+      <View style={[bar, { left: 10 * u - stroke / 2, top: 10 * u, width: stroke, height: 7 * u }]} />
+      <View style={[bar, { left: 14 * u - stroke / 2, top: 10 * u, width: stroke, height: 7 * u }]} />
     </View>
   );
 }
@@ -163,8 +165,9 @@ export function GearIcon({ color, size = 22 }: IconProps & { size?: number }) {
  */
 export function SparkIcon({ color, size = 22 }: IconProps & { size?: number }) {
   const u = size / 24;
+  // Decoration only: hidden from VoiceOver and TalkBack.
   return (
-    <View style={{ width: size, height: size }}>
+    <View style={{ width: size, height: size }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Star color={color} u={u} cx={10} cy={14} r={9.5} />
       <Star color={color} u={u} cx={19} cy={5} r={4.5} />
       <Star color={color} u={u} cx={3.5} cy={20.5} r={3} />
@@ -176,7 +179,8 @@ const CURVE = 0.55;
 
 /** A four-point star with curved sides: |x/r|^0.55 + |y/r|^0.55 = 1, cut into 1px-high rows. */
 function Star({ color, u, cx, cy, r }: { color: string; u: number; cx: number; cy: number; r: number }) {
-  const rows = Math.max(3, Math.round(2 * r * u));
+  // One row per device pixel, so the curved sides stay smooth on a 3x screen.
+  const rows = Math.max(3, Math.round(2 * r * u * PixelRatio.get()));
   const rowHeight = (2 * r * u) / rows;
   return (
     <>
@@ -186,10 +190,73 @@ function Star({ color, u, cx, cy, r }: { color: string; u: number; cx: number; c
         return (
           <View
             key={i}
-            style={{ position: 'absolute', left: cx * u - half, top: (cy - r) * u + i * rowHeight, width: 2 * half, height: rowHeight + 0.4, backgroundColor: color }}
+            style={{ position: 'absolute', left: cx * u - half, top: (cy - r) * u + i * rowHeight, width: 2 * half, height: rowHeight + 0.2, backgroundColor: color }}
           />
         );
       })}
     </>
+  );
+}
+
+/** A pencil over a line (prototype `pen`): the Lyrics tab. The pencil is a box turned -45°, its tip a small square. */
+export function PenIcon({ color, size = 18 }: IconProps & { size?: number }) {
+  const u = size / 24;
+  const stroke = 2.2 * u;
+  const length = 19 * u;
+  const width = 6 * u;
+  return (
+    <View style={{ width: size, height: size }}>
+      <View
+        style={{
+          position: 'absolute',
+          left: 11.5 * u - length / 2,
+          top: 11.5 * u - width / 2,
+          width: length,
+          height: width,
+          borderWidth: stroke,
+          borderColor: color,
+          borderTopRightRadius: width / 2,
+          borderBottomRightRadius: width / 2,
+          transform: [{ rotate: '-45deg' }],
+        }}
+      />
+      <View style={{ position: 'absolute', left: 12 * u, top: 20 * u - stroke / 2, width: 9 * u, height: stroke, borderRadius: stroke / 2, backgroundColor: color }} />
+    </View>
+  );
+}
+
+/** Two joined notes (prototype `note`): the Chords tab. Two rings, two stems and a beam. */
+export function NoteIcon({ color, size = 18 }: IconProps & { size?: number }) {
+  const u = size / 24;
+  const stroke = 2.2 * u;
+  const ring = (cx: number, cy: number) => (
+    <View style={{ position: 'absolute', left: (cx - 3) * u - stroke / 2, top: (cy - 3) * u - stroke / 2, width: 6 * u + stroke, height: 6 * u + stroke, borderRadius: 4 * u, borderWidth: stroke, borderColor: color }} />
+  );
+  const stem = (x: number, top: number, bottom: number) => (
+    <View style={{ position: 'absolute', left: x * u - stroke / 2, top: top * u, width: stroke, height: (bottom - top) * u, backgroundColor: color }} />
+  );
+  const beam = Math.hypot(12, 2) * u;
+  return (
+    <View style={{ width: size, height: size }}>
+      {ring(6, 18)}
+      {ring(18, 16)}
+      {stem(9, 5, 18)}
+      {stem(21, 3, 16)}
+      <View style={{ position: 'absolute', left: 15 * u - beam / 2, top: 4 * u - stroke / 2, width: beam, height: stroke, borderRadius: stroke / 2, backgroundColor: color, transform: [{ rotate: '-9.5deg' }] }} />
+    </View>
+  );
+}
+
+/** A chevron pointing left (prototype `back`, "M15 18l-6-6 6-6"): the way back to My Songs. */
+export function BackIcon({ color, size = 22 }: IconProps & { size?: number }) {
+  const u = size / 24;
+  const stroke = 2.6 * u;
+  const side = 6 * Math.SQRT2 * u;
+  return (
+    <View style={{ width: size, height: size }}>
+      <View
+        style={{ position: 'absolute', left: 12 * u - side / 2 + 1.5 * u, top: 12 * u - side / 2, width: side, height: side, borderLeftWidth: stroke, borderBottomWidth: stroke, borderColor: color, transform: [{ rotate: '45deg' }] }}
+      />
+    </View>
   );
 }

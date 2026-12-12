@@ -20,6 +20,7 @@ import {
   parseVersion,
   readAlbum,
   songFromVersion,
+  songSummary,
   sortAlbums,
 } from '@verses-and-vinyl/domain';
 import type { Album, ID, Song, Version } from '@verses-and-vinyl/domain';
@@ -29,6 +30,13 @@ export interface SongEntry {
   id: ID;
   title: string;
   updatedAt: number;
+  /**
+   * What the row in My Songs says under the title (`songSummary`). Optional: an index written by an older
+   * app has none, and the rescan after launch fills them in. Only a cache, like the rest of the index.
+   */
+  firstLine?: string;
+  parts?: number;
+  chords?: number;
   /** When the song was made. Missing on an older song (from before this feature). */
   createdAt?: number;
 }
@@ -113,16 +121,22 @@ function isEntryList(x: unknown): x is SongEntry[] {
         typeof (e as SongEntry).id === 'string' &&
         typeof (e as SongEntry).title === 'string' &&
         typeof (e as SongEntry).updatedAt === 'number' &&
+        // The row summary is optional (an older app wrote none), but never of the wrong type.
+        ['undefined', 'string'].includes(typeof (e as SongEntry).firstLine) &&
+        ['undefined', 'number'].includes(typeof (e as SongEntry).parts) &&
+        ['undefined', 'number'].includes(typeof (e as SongEntry).chords) &&
         ((e as SongEntry).createdAt === undefined || Number.isFinite((e as SongEntry).createdAt)),
     )
   );
 }
 
 const newestFirst = (a: SongEntry, b: SongEntry) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1);
-const entryOf = (song: Song, createdAt?: number): SongEntry => ({
+/** The song's row in the library index, with its summary, and createdAt when it is known. */
+export const songEntry = (song: Song, createdAt?: number): SongEntry => ({
   id: song.id,
   title: song.title,
   updatedAt: song.updatedAt,
+  ...songSummary(song),
   ...(createdAt === undefined ? {} : { createdAt }),
 });
 
@@ -285,7 +299,7 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
       const { song, healed } = readSong(id);
       anyHealed ||= healed;
       if (song) {
-        out.push({ ...entryOf(song), text: JSON.stringify(song) });
+        out.push({ id: song.id, title: song.title, updatedAt: song.updatedAt, text: JSON.stringify(song) });
         continue;
       }
       const text = fs.readText(songPath(id));
@@ -384,7 +398,7 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
     for (const name of fs.list(songsDir)) {
       if (!name.endsWith('.json')) continue;
       const { song } = readSong(stripSuffix(name, '.json'));
-      if (song) entries.push(entryOf(song, made.get(song.id)));
+      if (song) entries.push(songEntry(song, made.get(song.id)));
     }
     return entries.sort(newestFirst);
   }
@@ -443,7 +457,7 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
         const isNew = !before && fs.readText(songPath(song.id)) === null;
         writeSafe(songPath(song.id), JSON.stringify(song));
         const createdAt = before ? before.createdAt : isNew ? song.updatedAt : undefined;
-        writeIndex([...known.filter((e) => e.id !== song.id), entryOf(song, createdAt)].sort(newestFirst));
+        writeIndex([...known.filter((e) => e.id !== song.id), songEntry(song, createdAt)].sort(newestFirst));
       }),
     deleteSong: (id) =>
       run(() => {

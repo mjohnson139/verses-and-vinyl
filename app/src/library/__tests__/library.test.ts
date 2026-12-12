@@ -1,15 +1,28 @@
 import { createSong } from '@verses-and-vinyl/domain';
-import { ago, coverLetter, coverStyle, deletedToast, leaveAction, librarySubtitle, removeEntry, sameEntries, upsertEntry } from '../library';
+import { ago, coverLetter, coverStyle, deletedToast, leaveAction, librarySubtitle, removeEntry, rowMeta, sameEntries, upsertEntry } from '../library';
 
 const e = (id: string, updatedAt: number, title = id) => ({ id, title, updatedAt });
 
 describe('library list', () => {
   it('puts a saved song first and replaces its old row', () => {
     const list = [e('a', 3), e('b', 2)];
-    expect(upsertEntry(list, e('b', 9, 'B!')).map((x) => [x.id, x.title])).toEqual([
+    expect(upsertEntry(list, { ...createSong(9), id: 'b', title: 'B!' }).map((x) => [x.id, x.title])).toEqual([
       ['b', 'B!'],
       ['a', 'a'],
     ]);
+  });
+
+  it('keeps the first line and the counts with the row', () => {
+    const song = { ...createSong(9), id: 'b', title: 'B' };
+    const sec = Object.values(song.sections)[0]!;
+    sec.lines = [{ id: 'l', text: '  Paper planets ', chords: [{ id: 'c', symbol: 'G', offset: 0 }] }];
+    expect(upsertEntry([], song)[0]).toEqual({ id: 'b', title: 'B', updatedAt: 9, firstLine: 'Paper planets', parts: 1, chords: 1 });
+  });
+
+  it('says parts, chords and time, or only the time for an old index row', () => {
+    const now = 3 * 3600e3;
+    expect(rowMeta({ ...e('a', now - 2 * 3600e3), parts: 3, chords: 5 }, now)).toBe('3 parts · 5 chords · 2 h ago');
+    expect(rowMeta(e('a', now - 2 * 3600e3), now)).toBe('Edited 2 h ago');
   });
 
   it('removes a row and compares lists', () => {
@@ -18,6 +31,7 @@ describe('library list', () => {
     expect(sameEntries(list, [e('a', 3), e('b', 2)])).toBe(true);
     expect(sameEntries(list, [e('a', 3), e('b', 2, 'renamed')])).toBe(false);
     expect(sameEntries(list, [e('a', 3)])).toBe(false);
+    expect(sameEntries(list, [{ ...e('a', 3), firstLine: 'new' }, e('b', 2)])).toBe(false);
   });
 });
 

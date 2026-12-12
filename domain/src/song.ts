@@ -176,3 +176,38 @@ export function joinWithPrevious(song: Song, sectionId: ID, lineId: ID): { song:
     cursor: prev.text.length,
   };
 }
+
+/** The text cut to `max` UTF-16 units, never through the middle of an emoji (a surrogate pair). */
+export function cutText(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const code = text.charCodeAt(max - 1);
+  return text.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);
+}
+
+/**
+ * What a row in My Songs says under the title (prototype `libHTML`): the first
+ * line with words, in play order, and how many parts and chords the song has.
+ */
+export interface SongSummary {
+  firstLine: string;
+  parts: number;
+  chords: number;
+}
+export function songSummary(song: Song): SongSummary {
+  let firstLine = '';
+  let chords = 0;
+  for (const o of song.arrangement) {
+    const section = song.sections[o.sectionId];
+    if (!section) continue;
+    for (const l of section.lines) {
+      if (!firstLine && l.text.trim()) firstLine = l.text.trim();
+      chords += l.chords.length;
+    }
+  }
+  return { firstLine: cutText(firstLine, 120), parts: song.arrangement.length, chords };
+}
+
+/** '3 parts · 5 chords' (prototype `libHTML` meta, without the time). */
+export function summaryText(s: Pick<SongSummary, 'parts' | 'chords'>): string {
+  return `${s.parts} ${s.parts === 1 ? 'part' : 'parts'} · ${s.chords} ${s.chords === 1 ? 'chord' : 'chords'}`;
+}

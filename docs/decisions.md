@@ -19,6 +19,14 @@ Owner, 2026-12-12: "I really want to lean into the AI capabilities in the app, b
 - **The same hard lines as the song helper** (2026-12-10): off by default and invisible when off; only `api.anthropic.com`; only when the songwriter presses Ask.
 - Plan: `docs/plans/2026-12-12-albums-and-app-helper.md`. Epic: #137.
 
+### 2026-12-12: A Sound tab in the editor; the app keeps its look
+Owner, 2026-12-12: "those new look and feel ideas, I don't like any of them … let's just stick with the way it looks right now." And: "the tabs for the chords and lyrics, so there's an extra sound one, I want to put that in … I want to make that accessible with just like in the prototype."
+- **The look stays.** The "bold new looks" exploration stops. The work refines the current look with the prototype's small details (epic #133).
+- **The Sound tab is in version 1.** It is the third tab after Lyrics and Chords (prototype `soundHTML`): the sound text, tempo, key, Instrumental, and the live prompt with Copy prompt and Copy full brief. The prompt and the brief are the same text as in Export (`domain/src/sound.ts`).
+- **Artist profiles stay parked.**
+- **No "Ideas" button yet.** It comes when the song helper has a Sound tool (epic #59).
+- This replaces "Sound page parked for version 1" in `docs/concept-v0.3.md` and in the 2026-12-06 Sound prompt decision below.
+
 ### 2026-12-10: The song helper: optional AI, off by default, with the songwriter's own Anthropic key
 Owner, 2026-12-05: "I know I said that was deprioritized, because Nava didn't want it, but I think I need to override her. We can have the ability to turn it off. But I really like having a chat bot to flesh out the guts of a song. Then we can edit and tweak." Owner, 2026-12-05, on model access (one of three options): the songwriter's own Anthropic API key. Owner, 2026-12-10: "I really want to get to the ai features."
 - **The helper is optional, off by default and invisible when off.** When it is off, the app has no AI button, no AI screen and no AI request.
