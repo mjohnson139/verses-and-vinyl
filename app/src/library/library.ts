@@ -4,17 +4,17 @@
  * heading. Ported from the prototype's `goLibrary`, `deleteSong`,
  * `undoDelete`, `ago` and `libSub`.
  */
-import { displayTitle, isBlankSong } from '@verses-and-vinyl/domain';
+import { displayTitle, isBlankSong, summaryText } from '@verses-and-vinyl/domain';
 import type { ID, Song } from '@verses-and-vinyl/domain';
+import { songEntry } from '../store/core';
 import type { SongEntry } from '../store';
 import type { SaveStatus } from './autosave';
 
 const newestFirst = (a: SongEntry, b: SongEntry) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1);
 
 /** The song's row as the library shows it, newest edit first. */
-export function upsertEntry(list: SongEntry[], song: Pick<Song, 'id' | 'title' | 'updatedAt'>): SongEntry[] {
-  const entry = { id: song.id, title: song.title, updatedAt: song.updatedAt };
-  return [...list.filter((e) => e.id !== song.id), entry].sort(newestFirst);
+export function upsertEntry(list: SongEntry[], song: Song): SongEntry[] {
+  return [...list.filter((e) => e.id !== song.id), songEntry(song)].sort(newestFirst);
 }
 
 export function removeEntry(list: SongEntry[], id: ID): SongEntry[] {
@@ -23,7 +23,9 @@ export function removeEntry(list: SongEntry[], id: ID): SongEntry[] {
 
 /** True when two lists show the same rows in the same order (after a rescan). */
 export function sameEntries(a: SongEntry[], b: SongEntry[]): boolean {
-  return a.length === b.length && a.every((e, i) => e.id === b[i]!.id && e.title === b[i]!.title && e.updatedAt === b[i]!.updatedAt);
+  const same = (e: SongEntry, f: SongEntry) =>
+    e.id === f.id && e.title === f.title && e.updatedAt === f.updatedAt && e.firstLine === f.firstLine && e.parts === f.parts && e.chords === f.chords;
+  return a.length === b.length && a.every((e, i) => same(e, b[i]!));
 }
 
 /**
@@ -39,6 +41,12 @@ export function leaveAction(song: Song, written: boolean): LeaveAction {
 /** The toast after a delete. */
 export function deletedToast(song: Pick<Song, 'title'>): string {
   return `Deleted “${displayTitle(song)}”`;
+}
+
+/** The row's small line (prototype `libHTML` meta): "3 parts · 5 chords · 2 h ago", or "Edited 2 h ago" before the summary is known. */
+export function rowMeta(entry: SongEntry, now: number): string {
+  const when = ago(entry.updatedAt, now);
+  return entry.parts === undefined || entry.chords === undefined ? `Edited ${when}` : `${summaryText({ parts: entry.parts, chords: entry.chords })} · ${when}`;
 }
 
 /** How long ago, in the prototype's words (`ago`). */

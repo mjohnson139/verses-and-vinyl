@@ -7,9 +7,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { readBuildInfo } from '../build/buildInfo';
 import { buildLabel } from '../build/buildLabel';
 import type { SaveStatus } from '../library/autosave';
-import { ago, coverLetter, coverStyle, librarySubtitle } from '../library/library';
+import { coverLetter, coverStyle, librarySubtitle, rowMeta } from '../library/library';
 import type { SongEntry } from '../store';
-import { GearIcon } from '../ui/icons';
+import { DotGrid } from '../ui/DotGrid';
+import { GearIcon, PlusIcon, SparkIcon, TrashIcon } from '../ui/icons';
 import { COLUMN, color } from '../ui/theme';
 import { Toast } from '../ui/Toast';
 
@@ -124,9 +125,15 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
   const titleBar = (
     <Animated.View style={[styles.head, headStyle]} testID="library-head">
       <View style={[styles.titleRow, styles.headColumn]}>
-        <Animated.Text style={[styles.h1, titleStyle]} accessibilityRole="header">
-          My Songs
-        </Animated.Text>
+        {/* The title and its tilted spark get small together (prototype `.lh`). */}
+        <Animated.View style={[styles.titleGroup, titleStyle]}>
+          <Text style={styles.h1} accessibilityRole="header">
+            My Songs
+          </Text>
+          <View style={styles.titleSpark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <SparkIcon color={color.sparkTitle} size={30} />
+          </View>
+        </Animated.View>
         <View style={styles.headButtons}>
           <Pressable
             style={({ pressed }) => [styles.menuButton, (pressed || menuOpen) && styles.menuButtonOn]}
@@ -149,7 +156,7 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
       <Text style={styles.sub}>{librarySubtitle(entries.length, status)}</Text>
       <Pressable style={styles.new} onPress={onNew} testID="new-song" accessibilityRole="button">
         <View style={styles.plus}>
-          <Text style={styles.plusText}>+</Text>
+          <PlusIcon color={color.pink} size={26} />
         </View>
         <View>
           <Text style={styles.newTitle}>New song</Text>
@@ -161,10 +168,11 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
   );
   return (
     <View style={styles.page}>
+      <DotGrid />
       {titleBar}
       <Animated.FlatList
         testID="library"
-        style={styles.page}
+        style={styles.list}
         onScroll={onScroll}
         scrollEventThrottle={16}
         contentContainerStyle={styles.column}
@@ -193,17 +201,24 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
                   <Text style={styles.t1} numberOfLines={1}>
                     {title}
                   </Text>
-                  <Text style={styles.t3}>Edited {ago(item.updatedAt, now)}</Text>
+                  {item.parts !== undefined ? (
+                    <Text style={styles.t2} numberOfLines={1} testID="song-first-line">
+                      {item.firstLine || 'No lyrics yet'}
+                    </Text>
+                  ) : null}
+                  <Text style={styles.t3} testID="song-meta">
+                    {rowMeta(item, now)}
+                  </Text>
                 </View>
               </Pressable>
               <Pressable
-                style={styles.del}
+                style={({ pressed }) => [styles.del, pressed && styles.delPressed]}
                 onPress={() => onDelete(item.id)}
                 testID="delete-song"
                 accessibilityRole="button"
                 accessibilityLabel={`Delete ${title}`}
               >
-                <Text style={styles.delText}>✕</Text>
+                <TrashIcon color={color.danger} size={19} />
               </Pressable>
             </View>
           );
@@ -276,7 +291,8 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.page },
-  head: { paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth, backgroundColor: color.page },
+  list: { flex: 1 },
+  head: { paddingBottom: 6, borderBottomWidth: 2, backgroundColor: color.page },
   headColumn: { width: '100%', maxWidth: COLUMN, alignSelf: 'center', paddingHorizontal: 18 },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   headButtons: { flexDirection: 'row', alignItems: 'center', gap: 2 },
@@ -308,7 +324,9 @@ const styles = StyleSheet.create({
   itemSmall: { fontSize: 13, lineHeight: 18, color: color.muted },
   column: { width: '100%', maxWidth: COLUMN, alignSelf: 'center', paddingTop: 2, paddingHorizontal: 18, paddingBottom: 28 },
   // Shrinks from its left edge, so the small title lines up with the songs.
-  h1: { transformOrigin: 'left center', fontSize: 40, lineHeight: 44, fontWeight: '800', letterSpacing: -0.8, color: color.ink },
+  titleGroup: { transformOrigin: 'left center', flexDirection: 'row', alignItems: 'center', gap: 10 },
+  titleSpark: { transform: [{ rotate: '12deg' }], marginTop: 2 },
+  h1: { fontSize: 40, lineHeight: 44, fontWeight: '800', letterSpacing: -0.8, color: color.ink },
   sub: { marginTop: 6, marginBottom: 22, fontSize: 15, color: color.muted },
   new: {
     flexDirection: 'row',
@@ -325,7 +343,6 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   plus: { width: 52, height: 52, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-4deg' }] },
-  plusText: { color: color.pink, fontSize: 32, fontWeight: '800', lineHeight: 36 },
   newTitle: { color: '#fff', fontSize: 22, fontWeight: '800', marginBottom: 4 },
   newSmall: { color: color.pinkSoft, fontSize: 14 },
   lbl: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: color.muted, marginBottom: 6 },
@@ -346,12 +363,13 @@ const styles = StyleSheet.create({
   openOn: { backgroundColor: color.chip },
   cover: { width: 54, height: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   coverText: { fontSize: 26, fontWeight: '800' },
-  txt: { flex: 1, minWidth: 0, gap: 2 },
+  txt: { flex: 1, minWidth: 0, gap: 3 },
   t1: { fontSize: 18, fontWeight: '800', color: color.ink },
-  t3: { fontSize: 12, color: '#7A5A88' },
+  t2: { fontSize: 14, color: color.muted },
+  t3: { fontSize: 12, color: color.meta },
   del: { width: 52, borderLeftWidth: 2, borderLeftColor: color.border, alignItems: 'center', justifyContent: 'center' },
-  delText: { color: color.danger, fontSize: 18, fontWeight: '700' },
-  foot: { paddingTop: 10, gap: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border, backgroundColor: color.page },
+  delPressed: { backgroundColor: color.pressed },
+  foot: { paddingTop: 10, gap: 6, borderTopWidth: 2, borderTopColor: color.border, backgroundColor: color.page },
   build: { fontSize: 11, color: color.faint, textAlign: 'center' },
   install: { color: color.pink, fontWeight: '800' },
   ready: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },

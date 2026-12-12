@@ -13,6 +13,8 @@ import {
   splitLineAt,
   touch,
   updateLine,
+  songSummary,
+  summaryText,
 } from '../song';
 import { at, counter, paperPlanets } from './fixtures';
 
@@ -186,5 +188,23 @@ describe('line edits inside a song', () => {
     addSection(s, 'verse', counter('n'));
     repeatChorus(s, counter('n'));
     expect(JSON.stringify(s)).toBe(before);
+  });
+});
+
+describe('songSummary', () => {
+  it('gives the first line with words in play order, the parts and every chord played', () => {
+    expect(songSummary(paperPlanets())).toEqual({ firstLine: 'Streetlights hum like a radio song', parts: 4, chords: 25 });
+  });
+
+  it('skips empty lines and works for a song with nothing in it', () => {
+    const song = paperPlanets();
+    song.sections.v1!.lines[0]!.text = '   ';
+    expect(songSummary(song).firstLine).toBe("I've been humming it all night long");
+    expect(songSummary({ ...song, arrangement: [] })).toEqual({ firstLine: '', parts: 0, chords: 0 });
+  });
+
+  it('says one part and one chord without an s', () => {
+    expect(summaryText({ parts: 1, chords: 1 })).toBe('1 part · 1 chord');
+    expect(summaryText({ parts: 4, chords: 0 })).toBe('4 parts · 0 chords');
   });
 });

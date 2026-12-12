@@ -17,6 +17,10 @@ export const color = {
   // The song helper switch's off track: grey-pink, 3:1 against the white card.
   switchOff: '#A08697',
   danger: '#B0124F',
+  // The small line under a song's first line in My Songs (prototype `.t3`).
+  meta: '#7A5A88',
+  // The tilted spark next to "My Songs" (prototype `libHTML`, #E8337A).
+  sparkTitle: '#E8337A',
   emptyBorder: '#EFB6CC',
   verseBg: '#ECE5FF',
   verseInk: '#4A2DBF',

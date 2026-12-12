@@ -87,5 +87,8 @@ export const stepKey = {
   title: 'title',
   tempo: 'bpm',
   songKey: 'key',
+  /** Typing in the Sound box on the Sound tab. */
+  sound: 'sound',
+  instrumental: 'instrumental',
   nudge: (chordId: ID) => `nudge:${chordId}`,
 } as const;

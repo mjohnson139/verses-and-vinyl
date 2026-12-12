@@ -176,3 +176,31 @@ export function joinWithPrevious(song: Song, sectionId: ID, lineId: ID): { song:
     cursor: prev.text.length,
   };
 }
+
+/**
+ * What a row in My Songs says under the title (prototype `libHTML`): the first
+ * line with words, in play order, and how many parts and chords the song has.
+ */
+export interface SongSummary {
+  firstLine: string;
+  parts: number;
+  chords: number;
+}
+export function songSummary(song: Song): SongSummary {
+  let firstLine = '';
+  let chords = 0;
+  for (const o of song.arrangement) {
+    const section = song.sections[o.sectionId];
+    if (!section) continue;
+    for (const l of section.lines) {
+      if (!firstLine && l.text.trim()) firstLine = l.text.trim();
+      chords += l.chords.length;
+    }
+  }
+  return { firstLine: firstLine.slice(0, 120), parts: song.arrangement.length, chords };
+}
+
+/** '3 parts · 5 chords' (prototype `libHTML` meta, without the time). */
+export function summaryText(s: Pick<SongSummary, 'parts' | 'chords'>): string {
+  return `${s.parts} ${s.parts === 1 ? 'part' : 'parts'} · ${s.chords} ${s.chords === 1 ? 'chord' : 'chords'}`;
+}

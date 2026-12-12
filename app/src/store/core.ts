@@ -8,7 +8,7 @@
  * parse is moved to `quarantine/`, never deleted. The design is in
  * docs/solutions/spikes/local-store-json-files-vs-sqlite.md.
  */
-import { addVersion, isTombstone, makeTombstone, parseStoredSong, parseVersion, songFromVersion } from '@verses-and-vinyl/domain';
+import { addVersion, isTombstone, makeTombstone, parseStoredSong, parseVersion, songFromVersion, songSummary } from '@verses-and-vinyl/domain';
 import type { ID, Song, Version } from '@verses-and-vinyl/domain';
 import type { Fs } from './fs';
 
@@ -16,6 +16,13 @@ export interface SongEntry {
   id: ID;
   title: string;
   updatedAt: number;
+  /**
+   * What the row in My Songs says under the title (`songSummary`). Optional: an index written by an older
+   * app has none, and the rescan after launch fills them in. Only a cache, like the rest of the index.
+   */
+  firstLine?: string;
+  parts?: number;
+  chords?: number;
 }
 /** One song file as a backup carries it: the text the store would write, and what to name it by. */
 export interface ExportedSong {
@@ -87,7 +94,8 @@ function isEntryList(x: unknown): x is SongEntry[] {
 }
 
 const newestFirst = (a: SongEntry, b: SongEntry) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1);
-const entryOf = (song: Song): SongEntry => ({ id: song.id, title: song.title, updatedAt: song.updatedAt });
+/** The song's row in the library index, with its summary. */
+export const songEntry = (song: Song): SongEntry => ({ id: song.id, title: song.title, updatedAt: song.updatedAt, ...songSummary(song) });
 
 export function createStore(fs: Fs, root: string, options: StoreOptions = {}): Store {
   const now = options.now ?? Date.now;
@@ -246,7 +254,7 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
       const { song, healed } = readSong(id);
       anyHealed ||= healed;
       if (song) {
-        out.push({ ...entryOf(song), text: JSON.stringify(song) });
+        out.push({ ...songEntry(song), text: JSON.stringify(song) });
         continue;
       }
       const text = fs.readText(songPath(id));
@@ -276,7 +284,7 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
     for (const name of fs.list(songsDir)) {
       if (!name.endsWith('.json')) continue;
       const { song } = readSong(stripSuffix(name, '.json'));
-      if (song) entries.push(entryOf(song));
+      if (song) entries.push(songEntry(song));
     }
     return entries.sort(newestFirst);
   }
@@ -329,7 +337,7 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
     saveSong: (song) =>
       run(() => {
         writeSafe(songPath(song.id), JSON.stringify(song));
-        updateIndex((entries) => [...entries.filter((e) => e.id !== song.id), entryOf(song)]);
+        updateIndex((entries) => [...entries.filter((e) => e.id !== song.id), songEntry(song)]);
       }),
     deleteSong: (id) =>
       run(() => {

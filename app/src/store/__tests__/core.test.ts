@@ -24,6 +24,8 @@ function setup() {
   return { ...fake, open, store: open() };
 }
 
+/** The row summary of a song from `makeSong`: one empty verse. */
+const BLANK = { firstLine: '', parts: 1, chords: 0 };
 const songFile = (id: string) => `${ROOT}/songs/${id}.json`;
 const versionFile = (s: string, v: string) => `${ROOT}/versions/${s}/${v}.json`;
 const quarantined = (files: Map<string, string>) => [...files.keys()].filter((k) => k.startsWith(`${ROOT}/quarantine/`));
@@ -40,8 +42,8 @@ describe('songs', () => {
     await store.saveSong(b);
     expect(await store.loadSong('a')).toEqual(a);
     expect(await store.listSongs()).toEqual([
-      { id: 'b', title: 'New', updatedAt: 200 },
-      { id: 'a', title: 'Old', updatedAt: 100 },
+      { id: 'b', title: 'New', updatedAt: 200, ...BLANK },
+      { id: 'a', title: 'Old', updatedAt: 100, ...BLANK },
     ]);
   });
 
@@ -87,7 +89,7 @@ describe('songs', () => {
     const t = setup();
     await Promise.all([t.store.saveSong(makeSong('a', 'First', 1)), t.store.saveSong(makeSong('a', 'Second', 2))]);
     expect((await t.store.loadSong('a'))?.title).toBe('Second');
-    expect(await t.store.listSongs()).toEqual([{ id: 'a', title: 'Second', updatedAt: 2 }]);
+    expect(await t.store.listSongs()).toEqual([{ id: 'a', title: 'Second', updatedAt: 2, ...BLANK }]);
   });
 
   it('keeps going after a failed op', async () => {
@@ -137,7 +139,7 @@ describe('quarantine', () => {
     expect(await store.loadSong('a')).toEqual(v1);
     expect(quarantined(t.files)).toEqual([`${ROOT}/quarantine/songs__a.json.${NOW}`]);
     expect(JSON.parse(t.files.get(songFile('a'))!).title).toBe('One');
-    expect(await store.listSongs()).toEqual([{ id: 'a', title: 'One', updatedAt: 1 }]);
+    expect(await store.listSongs()).toEqual([{ id: 'a', title: 'One', updatedAt: 1, ...BLANK }]);
   });
 
   it('rebuilds from the newest version when there is no .bak', async () => {
@@ -176,6 +178,16 @@ describe('quarantine', () => {
     expect(kept).toEqual(expect.arrayContaining(['garbage 1', 'garbage 2']));
   });
 
+  it('lists an index from an older app with no row summary, and the rescan fills it in', async () => {
+    const t = setup();
+    await t.store.saveSong(makeSong('a', 'A', 1));
+    t.files.set(`${ROOT}/index.json`, JSON.stringify([{ id: 'a', title: 'A', updatedAt: 1 }]));
+    const store = t.open();
+    expect(await store.listSongs()).toEqual([{ id: 'a', title: 'A', updatedAt: 1 }]);
+    expect(await store.rescan()).toEqual([{ id: 'a', title: 'A', updatedAt: 1, ...BLANK }]);
+    expect(JSON.parse(t.files.get(`${ROOT}/index.json`)!)).toEqual([{ id: 'a', title: 'A', updatedAt: 1, ...BLANK }]);
+  });
+
   it('gives null with neither, and the rest of the library still lists', async () => {
     const t = setup();
     await t.store.saveSong(makeSong('a', 'A', 1));
@@ -183,7 +195,7 @@ describe('quarantine', () => {
     t.files.set(songFile('a'), 'garbage');
     const store = t.open();
     expect(await store.loadSong('a')).toBeNull();
-    expect(await store.rescan()).toEqual([{ id: 'b', title: 'B', updatedAt: 2 }]);
+    expect(await store.rescan()).toEqual([{ id: 'b', title: 'B', updatedAt: 2, ...BLANK }]);
     expect(quarantined(t.files)).toHaveLength(1);
   });
 
@@ -284,7 +296,7 @@ describe('kill at every step', () => {
         const loaded = await fresh.loadSong('a');
         expect([oldA, newA]).toContainEqual(loaded);
         const list = await fresh.rescan();
-        expect(list).toEqual([{ id: 'a', title: loaded!.title, updatedAt: loaded!.updatedAt }]);
+        expect(list).toEqual([{ id: 'a', title: loaded!.title, updatedAt: loaded!.updatedAt, ...BLANK }]);
         expect(await fresh.listSongs()).toEqual(list);
       },
     );
@@ -401,7 +413,7 @@ describe('kill at every step', () => {
       async (t, fresh) => {
         expect(await fresh.loadSong('a')).toEqual(newA);
         expect(JSON.parse(t.files.get(`${songFile('a')}.bak`)!)).toEqual(oldA);
-        expect(await fresh.rescan()).toEqual([{ id: 'a', title: 'New title', updatedAt: 200 }]);
+        expect(await fresh.rescan()).toEqual([{ id: 'a', title: 'New title', updatedAt: 200, ...BLANK }]);
       },
     );
   });

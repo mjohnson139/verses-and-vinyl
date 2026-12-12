@@ -2,13 +2,31 @@
  * The Sound prompt and the Sound brief for a music tool such as Google Flow
  * Music (owner, 2026-12-06: "I want a sound prompt as well"). Ported from
  * prototype/index.html `soundPrompt` and `soundBrief`, without artist
- * profiles (parked). The prototype only used a sound the songwriter typed; the
- * app has no sound page in version 1, so when there is none the prompt is made
- * from the song itself by fixed rules: the tempo, the key's mode, the chords,
- * the sections and how many words a line has. No AI, nothing leaves the device.
+ * profiles (parked). The songwriter types the sound on the Sound tab (owner,
+ * 2026-12-12). When there is none, the prompt is made from the song itself by
+ * fixed rules: the tempo, the key's mode, the chords, the sections and how many
+ * words a line has. No AI, nothing leaves the device.
  */
 import { parseKey } from './details';
 import type { Song } from './types';
+
+/** The most a sound can hold, as in the prototype and `stored.ts`. */
+export const SOUND_MAX = 600;
+
+/**
+ * The Sound box, typed into (prototype `setSongField('sound', …)`). Keeps the
+ * songwriter's spaces while they type; only the length is cut. Same object when
+ * nothing changes. Never stamps updatedAt (the caller does).
+ */
+export function setSound<S extends Pick<Song, 'sound'>>(song: S, text: string): S {
+  const next = text.slice(0, SOUND_MAX);
+  return (song.sound ?? '') === next ? song : { ...song, sound: next };
+}
+
+/** The Instrumental switch. Same object when nothing changes. */
+export function setInstrumental<S extends Pick<Song, 'instrumental'>>(song: S, on: boolean): S {
+  return !!song.instrumental === on ? song : { ...song, instrumental: on };
+}
 
 const clip = (s: string | undefined) => (s ?? '').trim().replace(/\s+/g, ' ').slice(0, 600);
 

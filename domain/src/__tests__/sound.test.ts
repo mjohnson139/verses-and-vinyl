@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chordsUsed, soundBrief, soundPrompt } from '../sound';
+import { SOUND_MAX, chordsUsed, setInstrumental, setSound, soundBrief, soundPrompt } from '../sound';
 import { paperPlanets } from './fixtures';
 
 describe('soundPrompt', () => {
@@ -45,5 +45,27 @@ describe('soundBrief', () => {
     expect(b).toContain('Structure: Verse 1 → Chorus → Verse 2 → Chorus');
     expect(b).toContain(`Chords: ${chordsUsed(song).join(' ')}`);
     expect(b[b.length - 1]).toBe(`Prompt: ${soundPrompt(song)}`);
+  });
+});
+
+describe('setSound and setInstrumental', () => {
+  it('sets the sound, keeps spaces while typing, and cuts at 600 characters', () => {
+    const song = paperPlanets();
+    expect(setSound(song, 'soft hand drum ').sound).toBe('soft hand drum ');
+    expect(setSound(song, 'x'.repeat(700)).sound).toHaveLength(SOUND_MAX);
+  });
+
+  it('returns the same song when nothing changes', () => {
+    const song = { ...paperPlanets(), sound: 'drone', instrumental: false };
+    expect(setSound(song, 'drone')).toBe(song);
+    expect(setSound({ ...song, sound: undefined }, '')).toEqual({ ...song, sound: undefined });
+    expect(setInstrumental(song, false)).toBe(song);
+    expect(setInstrumental({ ...song, instrumental: undefined }, false).instrumental).toBeUndefined();
+  });
+
+  it('turns Instrumental on, and the prompt says so', () => {
+    const song = setInstrumental({ ...paperPlanets(), sound: 'gentle chant' }, true);
+    expect(song.instrumental).toBe(true);
+    expect(soundPrompt(song)).toContain('instrumental, no vocals');
   });
 });

@@ -29,7 +29,7 @@ The prototype confirmed the core editing model and surfaced two real-use fixes f
 | Chords | Tap a letter to place a chord; nudge letter by letter; swap; delete | Storing chords as character offsets holds up through typing, line splits and joins. |
 | Sections | Linked repeats, Make Unique, move up or down, delete with Undo | A dashed border and a "Linked" badge make shared choruses clear. |
 | Library | Song list, new song, delete with Undo, autosave | Blank songs left untouched should be thrown away. |
-| Sound | Sound page: artist profile, sound text, tempo, key, instrumental, live prompt | Parked for version 1. |
+| Sound | Sound page: artist profile, sound text, tempo, key, instrumental, live prompt | In version 1 as the Sound tab, without artist profiles (`docs/decisions.md`, 2026-12-12). |
 | Export | Lyrics with [section] tags, ChordPro, sound prompt, sound brief | The lyrics format pastes straight into Flow Music's Compose screen. |
 | AI helper | Ask, Feedback, Sound ideas, Rhymes, Line check, Chord ideas | Optional, off by default (epic #59; `docs/decisions.md`, 2026-12-10). Was parked for version 1. Watching each change play out, then keeping or skipping it, made AI edits feel safe. |
 | History | Versions for every applied change and manual saves; compare and partial restore | A light, git-like log is enough; nobody needs branches. |
