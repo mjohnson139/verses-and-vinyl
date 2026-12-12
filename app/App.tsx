@@ -1,5 +1,5 @@
 import { createSong, isBlankSong } from '@verses-and-vinyl/domain';
-import type { ID, Song } from '@verses-and-vinyl/domain';
+import type { Album, ID, Song, SongView } from '@verses-and-vinyl/domain';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -10,6 +10,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { checkMessage, createUpdater } from './src/build/updater';
 import { realUpdatesPort } from './src/build/updatesPort';
 import { removeChat } from './src/helper/chatStorage';
+import { AddToAlbumSheet } from './src/library/AddToAlbumSheet';
 import { createAutosave } from './src/library/autosave';
 import { backUpSongs } from './src/library/backup';
 import { useIncomingFiles } from './src/library/incomingShare';
@@ -20,6 +21,7 @@ import { shareFile } from './src/library/shareFile';
 import type { SaveStatus } from './src/library/autosave';
 import { openAfterDelete } from './src/library/pane';
 import { deletedToast, leaveAction, removeEntry, sameEntries, upsertEntry } from './src/library/library';
+import { AlbumScreen } from './src/screens/AlbumScreen';
 import { EditorScreen } from './src/screens/EditorScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
@@ -54,11 +56,20 @@ export default function App() {
   const [undoable, setUndoable] = useState<Song[]>([]);
   const [redoable, setRedoable] = useState<Song[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [albums, setAlbums] = useState<Album[]>([]);
+  const [view, setView] = useState<SongView>('all');
+  // The album screen takes the place of My Songs; on a phone Back from a song returns to it because this stays set.
+  const [openAlbumId, setOpenAlbumId] = useState<ID | null>(null);
+  // Add to album: the song it is for stays set while the sheet closes.
+  const [addToId, setAddToId] = useState<ID | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [albumToast, setAlbumToast] = useState<{ text: string; onUndo: () => void } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const layout = layoutFor(useWindowDimensions().width);
   const split = layout === 'split';
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const entriesRef = useRef(entries);
+  const albumsRef = useRef(albums);
   // The editor's newest copy (Back reads this, not the copy it opened with), and a guard so a leave runs once.
   const editing = useRef<Song | null>(null);
   const leaving = useRef(false);
@@ -67,6 +78,9 @@ export default function App() {
   useEffect(() => {
     entriesRef.current = entries;
   }, [entries]);
+  useEffect(() => {
+    albumsRef.current = albums;
+  }, [albums]);
 
   const autosave = useMemo(() => createAutosave({ save: (song) => store.saveSong(song), onStatus: setStatus }), []);
 
@@ -74,9 +88,10 @@ export default function App() {
   useEffect(() => {
     let live = true;
     void (async () => {
-      const first = await store.listSongs();
+      const [first, firstAlbums] = await Promise.all([store.listSongs(), store.listAlbums().catch(() => [])]);
       if (!live) return;
       setEntries(first);
+      setAlbums(firstAlbums);
       setLoaded(true);
       const before = edits.current;
       const fresh = await store.rescan();
@@ -148,6 +163,8 @@ export default function App() {
           edits.current++;
           const fresh = await store.listSongs().catch(() => null);
           if (fresh) setEntries(fresh);
+          const freshAlbums = await store.listAlbums().catch(() => null);
+          if (freshAlbums) setAlbums(freshAlbums);
           setNow(Date.now());
         }
         return message;
@@ -251,10 +268,62 @@ export default function App() {
     return () => sub.remove();
   }, [open, goLibrary]);
 
+  // Android back on an album goes to My Songs. A song or Settings on top has its own back.
+  useEffect(() => {
+    // An open album that went away (a restore, a delete) shows My Songs, so Back must not be a dead key there.
+    if (!openAlbumId || !albums.some((a) => a.id === openAlbumId) || open || settingsOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setOpenAlbumId(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [openAlbumId, albums, open, settingsOpen]);
+
   const showToast = (d: Deleted | null) => {
     clearTimeout(toastTimer.current);
+    setAlbumToast(null);
     setDeleted(d);
     if (d) toastTimer.current = setTimeout(() => setDeleted(null), TOAST_MS);
+  };
+
+  // An album change: stamp it, show it, save it. `undoText` adds a toast whose Undo saves the album as it was.
+  const saveAlbumChange = (next: Album) => {
+    const stamped = { ...next, updatedAt: Date.now() };
+    // The ref now, not after the render: a second change in the same frame must see this one.
+    albumsRef.current = [...albumsRef.current.filter((a) => a.id !== stamped.id), stamped];
+    setAlbums((list) => [...list.filter((a) => a.id !== stamped.id), stamped]);
+    store.saveAlbum(stamped).catch(() => setStatus('error'));
+  };
+  const showAlbumToast = (text: string, undoTo: Album) => {
+    clearTimeout(toastTimer.current);
+    setDeleted(null);
+    const onUndo = () => {
+      showToast(null);
+      saveAlbumChange(undoTo);
+    };
+    setAlbumToast({ text, onUndo });
+    toastTimer.current = setTimeout(() => setAlbumToast(null), TOAST_MS);
+  };
+  const changeAlbum = (next: Album, undoText?: string) => {
+    const before = albumsRef.current.find((a) => a.id === next.id);
+    saveAlbumChange(next);
+    if (undoText && before) showAlbumToast(undoText, before);
+    // A change with no Undo (rename, colour, a tick) ends an older Undo, which would put back the album from before it.
+    else if (albumToast) {
+      clearTimeout(toastTimer.current);
+      setAlbumToast(null);
+    }
+  };
+  // Songs are not touched: the file becomes a tombstone, and Undo writes the album over it.
+  const removeAlbum = (album: Album) => {
+    setAlbums((list) => list.filter((a) => a.id !== album.id));
+    setOpenAlbumId(null);
+    store.deleteAlbum(album.id).catch(() => setStatus('error'));
+    showAlbumToast(`Deleted ${album.name}`, album);
+  };
+  const addToAlbum = (id: ID) => {
+    setAddToId(id);
+    setAddOpen(true);
   };
 
   const edit = (song: Song) => {
@@ -341,6 +410,9 @@ export default function App() {
     [autosave, split],
   );
 
+  const openAlbum = albums.find((a) => a.id === openAlbumId) ?? null;
+  const notice = albumToast ?? (deleted ? { text: deleted.text, onUndo } : shareNote ? { text: shareNote } : null);
+
   // While Settings is up, screen readers skip the panes underneath.
   const hidden = settingsOpen ? ({ importantForAccessibility: 'no-hide-descendants', accessibilityElementsHidden: true } as const) : {};
 
@@ -355,12 +427,16 @@ export default function App() {
               <View style={styles.panes}>
                 {split || !open ? (
                   <View style={split ? styles.listPane : styles.root} {...hidden}>
-                    <LibraryScreen entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={deleted ? { text: deleted.text, onUndo } : shareNote ? { text: shareNote } : null} history={{ canUndo: undoable.length > 0, canRedo: redoable.length > 0, onUndo, onRedo }} />
+                    {openAlbum ? (
+                      <AlbumScreen album={openAlbum} entries={entries} now={now} openId={split ? open?.id : null} notice={notice} onBack={() => setOpenAlbumId(null)} onOpenSong={onOpen} onChange={changeAlbum} onDelete={() => removeAlbum(openAlbum)} />
+                    ) : (
+                      <LibraryScreen albums={albums} view={view} onView={setView} onOpenAlbum={setOpenAlbumId} onAddToAlbum={addToAlbum} entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={notice} history={{ canUndo: undoable.length > 0, canRedo: redoable.length > 0, onUndo, onRedo }} />
+                    )}
                   </View>
                 ) : null}
                 {open ? (
                   <View style={styles.root} {...hidden}>
-                    <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} hideBack={split} column={columnFor(layout)} />
+                    <EditorScreen key={open.id} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} hideBack={split} column={columnFor(layout)} onAddToAlbum={() => addToAlbum(open.id)} />
                   </View>
                 ) : split ? (
                   <View style={[styles.root, styles.none]} testID="no-song-open" {...hidden}>
@@ -375,6 +451,7 @@ export default function App() {
                 ) : null}
               </View>
             </LayoutAnimationConfig>
+            <AddToAlbumSheet visible={addOpen} songId={addToId} albums={albums} onChange={changeAlbum} onClose={() => setAddOpen(false)} />
             <StatusBar style="dark" />
           </SafeAreaView>
         </SafeAreaProvider>

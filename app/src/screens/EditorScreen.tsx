@@ -26,6 +26,7 @@ import type { ChordIdeasForLine } from '../helper/useHelperTools';
 import type { Point } from '../editor/ChordPicker';
 import { CompareView } from '../editor/CompareView';
 import { HistoryButton } from '../editor/HistoryButton';
+import { AddToAlbumButton } from '../library/AddToAlbumSheet';
 import { HistorySheet } from '../editor/HistorySheet';
 import { TOAST, compareSummary, restorePlan, shouldCheckpoint } from '../editor/historySheet';
 import type { VersionsPort } from '../editor/historySheet';
@@ -74,6 +75,8 @@ interface Props {
   versions: VersionsPort;
   /** Two panes: My Songs is always on screen, so the back row is not shown. */
   hideBack?: boolean;
+  /** The header's album button: opens Add to album for this song. */
+  onAddToAlbum: () => void;
   /** The song column's largest width (pt). */
   column?: number;
 }
@@ -116,7 +119,7 @@ const SAVE_TEXT: Record<SaveStatus, string> = {
  * wrapping text field per lyric line. Enter, Backspace and paste are decided
  * by `editor/lineEdit`; this screen applies the result and moves focus.
  */
-export function EditorScreen({ initial, status, onChange, onBack, versions, hideBack, column = COLUMN }: Props) {
+export function EditorScreen({ initial, status, onChange, onBack, versions, hideBack, onAddToAlbum, column = COLUMN }: Props) {
   // The helper's entry point: nothing renders unless the switch is on and a key is saved.
   const helperOn = useHelperEnabled();
   const [helperOpen, setHelperOpen] = useState(false);
@@ -531,6 +534,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
             {helperOn ? <HelperButton onPress={() => setHelperOpen(true)} /> : null}
             <ExportButton onPress={openExport} />
             <HistoryButton onPress={openHistory} />
+            <AddToAlbumButton onPress={onAddToAlbum} />
             <HistoryButtons canUndo={canUndo(history)} canRedo={canRedo(history)} onUndo={() => step(undo)} onRedo={() => step(redo)} />
           </View>
           {/* Folded, not unmounted: the title would autofocus again on a new song. */}

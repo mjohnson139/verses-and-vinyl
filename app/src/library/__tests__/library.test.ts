@@ -1,5 +1,5 @@
-import { createSong } from '@verses-and-vinyl/domain';
-import { ago, coverLetter, coverStyle, deletedToast, leaveAction, librarySubtitle, removeEntry, rowMeta, sameEntries, upsertEntry } from '../library';
+import { createAlbum, createSong } from '@verses-and-vinyl/domain';
+import { ago, albumCover, coverLetter, coverStyle, deletedToast, leaveAction, librarySubtitle, removeEntry, rowMeta, sameEntries, stepTrack, trackCountLabel, upsertEntry } from '../library';
 
 const e = (id: string, updatedAt: number, title = id) => ({ id, title, updatedAt });
 
@@ -78,5 +78,35 @@ describe('copy', () => {
     expect(coverLetter({ title: '' })).toBe('U');
     expect(coverLetter({ title: '♥♥' })).toBe('♪');
     expect(coverStyle('abc')).toEqual(coverStyle('abc'));
+  });
+});
+
+describe('albums in the library', () => {
+  it('gives each album colour the song cover colours', () => {
+    expect(albumCover('pink')).toEqual({ bg: '#D6246A', fg: '#FFFFFF' });
+    expect(albumCover('violet')).toEqual({ bg: '#6A4BF0', fg: '#FFFFFF' });
+    expect(albumCover('gold')).toEqual({ bg: '#FFC93C', fg: '#2A1438' });
+    expect(albumCover('green')).toEqual({ bg: '#17855F', fg: '#FFFFFF' });
+  });
+
+  it('counts tracks in plain words', () => {
+    expect(trackCountLabel(0)).toBe('0 tracks');
+    expect(trackCountLabel(1)).toBe('1 track');
+    expect(trackCountLabel(12)).toBe('12 tracks');
+  });
+
+  it('keeps the made time when a song is saved again', () => {
+    const list = [{ ...e('b', 2), createdAt: 1 }];
+    expect(upsertEntry(list, { ...createSong(9), id: 'b', title: 'B' })[0]?.createdAt).toBe(1);
+  });
+
+  it('steps a track past a deleted song, and stops at the ends', () => {
+    const album = createAlbum('Road', 1, { trackIds: ['a', 'gone', 'b', 'c'] })!;
+    const shown = ['a', 'b', 'c'];
+    expect(stepTrack(album, shown, 'b', -1).trackIds).toEqual(['b', 'a', 'gone', 'c']);
+    expect(stepTrack(album, shown, 'a', 1).trackIds).toEqual(['gone', 'b', 'a', 'c']);
+    expect(stepTrack(album, shown, 'a', -1)).toBe(album);
+    expect(stepTrack(album, shown, 'c', 1)).toBe(album);
+    expect(stepTrack(album, shown, 'zzz', 1)).toBe(album);
   });
 });

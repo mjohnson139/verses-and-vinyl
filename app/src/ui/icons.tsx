@@ -260,3 +260,16 @@ export function BackIcon({ color, size = 22 }: IconProps & { size?: number }) {
     </View>
   );
 }
+
+/** An album: a square sleeve with a record peeking out of its right side. */
+export function AlbumIcon({ color, size = 22 }: IconProps & { size?: number }) {
+  const u = size / 24;
+  const stroke = 2 * u;
+  return (
+    <View style={{ width: size, height: size }}>
+      <View style={{ position: 'absolute', left: 12 * u, top: 6 * u, width: 11 * u, height: 11 * u, borderRadius: 6 * u, borderWidth: stroke, borderColor: color }} />
+      <View style={{ position: 'absolute', left: 1.5 * u, top: 3.5 * u, width: 15 * u, height: 17 * u, borderRadius: 4 * u, borderWidth: stroke, borderColor: color, backgroundColor: '#FFFFFF' }} />
+      <View style={{ position: 'absolute', left: 6 * u, top: 10 * u, width: 6 * u, height: 4 * u, borderRadius: 2 * u, backgroundColor: color }} />
+    </View>
+  );
+}

@@ -1,0 +1,311 @@
+import { songsInView } from '@verses-and-vinyl/domain';
+import type { SongView } from '@verses-and-vinyl/domain';
+import { type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+
+// Albums (epic #136): a library of 500 songs and 30 albums, kept in the web build's file store.
+
+const NOW = Date.parse('2026-06-01T12:00:00Z');
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+const pad = (n: number) => String(n).padStart(3, '0');
+const title = (i: number) => `Song ${pad(i)}`;
+
+/** Song i was edited i * 1.5 hours ago; every 7th song was made in the last 5 days, the rest long ago. */
+function entry(i: number) {
+  return {
+    id: `s${pad(i)}`,
+    title: title(i),
+    updatedAt: NOW - i * 1.5 * HOUR,
+    createdAt: i % 7 === 0 ? NOW - (i % 5) * DAY - HOUR : NOW - 100 * DAY - i * HOUR,
+    firstLine: `Line ${i}`,
+    parts: 1,
+    chords: 0,
+  };
+}
+
+function songFile(e: ReturnType<typeof entry>) {
+  return {
+    id: e.id,
+    title: e.title,
+    sections: { v: { id: 'v', kind: 'verse', name: 'Verse 1', lines: [{ id: `${e.id}l`, text: e.firstLine, chords: [] }] } },
+    arrangement: [{ id: 'o1', sectionId: 'v' }],
+    key: '',
+    bpm: 0,
+    updatedAt: e.updatedAt,
+    schemaVersion: 1,
+  };
+}
+
+const COLORS = ['pink', 'violet', 'gold', 'green'];
+const ROAD = [5, 3, 9, 1].map((i) => `s${pad(i)}`);
+
+/** 30 albums. "Road songs" holds four songs in a set order; the others hold three. */
+function albumFiles(count: number): Record<string, string> {
+  return Object.fromEntries(
+    Array.from({ length: count }, (_, k) => {
+      const id = `a${pad(k + 1)}`;
+      const album = {
+        id,
+        name: k === 0 ? 'Road songs' : `Album ${pad(k + 1)}`,
+        color: COLORS[k % 4],
+        trackIds: k === 0 ? ROAD : [10 + k, 40 + k, 70 + k].map((i) => `s${pad(i)}`),
+        updatedAt: NOW,
+        schemaVersion: 1,
+      };
+      return [`/vv/albums/${id}.json`, JSON.stringify(album)];
+    }),
+  );
+}
+
+function library(songCount: number, albumCount: number) {
+  const entries = Array.from({ length: songCount }, (_, k) => entry(k + 1));
+  const files: Record<string, string> = { ...albumFiles(albumCount), '/vv/index.json': JSON.stringify(entries) };
+  for (const e of entries) files[`/vv/songs/${e.id}.json`] = JSON.stringify(songFile(e));
+  return { entries, files };
+}
+
+async function open(page: Page, files: Record<string, string>, rows: number | null) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.setFixedTime(NOW);
+  await page.addInitScript((seed) => {
+    if (!localStorage.getItem('verses-and-vinyl:files')) localStorage.setItem('verses-and-vinyl:files', JSON.stringify(seed));
+  }, files);
+  await page.goto('/');
+  await expect(page.getByTestId('library')).toBeVisible();
+  if (rows !== null) await expect(page.getByTestId('song-row').first()).toBeVisible();
+}
+
+/** The song titles in the list, top to bottom: scrolls the whole list, since rows far off screen are not drawn. */
+async function listedTitles(page: Page): Promise<string[]> {
+  const list = page.getByTestId('library');
+  const seen = new Map<string, number>();
+  await list.evaluate((el) => (el.scrollTop = 0));
+  let stuck = 0;
+  for (let guard = 0; guard < 600 && stuck < 4; guard++) {
+    await page.waitForTimeout(100);
+    // Rows are drawn in batches, not in order, so each one is placed by where it sits in the whole list.
+    const rows = await page.getByTestId('song-row').evaluateAll((els, top) => els.map((el) => [(el as HTMLElement).innerText.split('\n')[1]!, el.getBoundingClientRect().top + top] as [string, number]), await list.evaluate((el) => el.scrollTop - el.getBoundingClientRect().top));
+    // A row that is still being drawn has no text yet: skip it, a later pass reads it.
+    for (const [text, at] of rows) if (text) seen.set(text, at);
+    // The list grows as it draws more rows, so a scroll that goes nowhere is tried a few times before it counts as the end.
+    const moved = await list.evaluate((el) => {
+      const before = el.scrollTop;
+      el.scrollTop += 300;
+      return el.scrollTop !== before;
+    });
+    stuck = moved ? 0 : stuck + 1;
+    if (!moved) await page.waitForTimeout(150);
+  }
+  return [...seen].sort((a, b) => a[1] - b[1]).map(([text]) => text);
+}
+
+const trackTitles = (page: Page) => page.getByTestId('track-title').allInnerTexts();
+const roadTitles = () => ROAD.map((id) => title(Number(id.slice(1))));
+
+test.describe('with 500 songs and 30 albums', () => {
+  const { entries, files } = library(500, 30);
+
+  test.beforeEach(async ({ page }) => open(page, files, 500));
+
+  test('the chips show what songsInView gives, in the same order', async ({ page }) => {
+    test.setTimeout(90_000);
+    for (const [view, chip, label] of [
+      ['all', 'view-all', 'All songs'],
+      ['recent', 'view-recent', 'Recent'],
+      ['new', 'view-new', 'New'],
+    ] as [SongView, string, string][]) {
+      await page.getByTestId(chip).click();
+      await expect(page.getByTestId(chip)).toHaveAttribute('aria-selected', 'true');
+      await expect(page.getByText(label, { exact: true }).last()).toBeVisible();
+      const expected = songsInView(view, entries, NOW).map((e) => e.title);
+      expect(expected.length).toBeGreaterThan(0);
+      // Wait until the list shows this view's first song, so no row of the view before is read.
+      await expect(page.getByTestId('song-row').first()).toContainText(expected[0]!);
+      await expect(page.getByTestId('song-row').filter({ hasText: expected[0]! })).toHaveCount(1);
+      expect(await listedTitles(page)).toEqual(expected);
+    }
+    // The three views differ, so a chip that did nothing would fail above.
+    expect(songsInView('recent', entries, NOW).length).toBeLessThan(500);
+    expect(songsInView('new', entries, NOW).length).toBeLessThan(songsInView('recent', entries, NOW).length);
+  });
+
+  test('the album row shows 30 covers with their track counts', async ({ page }) => {
+    await expect(page.getByTestId('album-cover')).toHaveCount(30);
+    await expect(page.getByLabel('Open album Road songs')).toContainText('4 tracks');
+    await expect(page.getByLabel('Open album Album 002')).toContainText('3 tracks');
+  });
+
+  test('a tap on a cover opens the album with its tracks in order', async ({ page }) => {
+    await page.getByLabel('Open album Road songs').click();
+    await expect(page.getByTestId('album-title')).toHaveText('Road songs');
+    await expect(page.getByTestId('album-count')).toHaveText('4 tracks');
+    expect(await trackTitles(page)).toEqual(roadTitles());
+    // A song opens as usual, and Back from it returns to the album.
+    await page.getByTestId('track-open').nth(1).click();
+    await expect(page.getByTestId('song-title')).toHaveValue(title(3));
+    await page.getByTestId('back').click();
+    await expect(page.getByTestId('album-title')).toHaveText('Road songs');
+    await page.getByTestId('album-back').click();
+    await expect(page.getByTestId('album-cover')).toHaveCount(30);
+  });
+
+  test('Up and Down move a track, and the order is kept', async ({ page }) => {
+    await page.getByLabel('Open album Road songs').click();
+    const [a, b, c, d] = roadTitles();
+    await expect(page.getByTestId('track-up').first()).toBeDisabled();
+    await expect(page.getByTestId('track-down').last()).toBeDisabled();
+    await page.getByTestId('track-down').first().click();
+    await expect.poll(() => trackTitles(page)).toEqual([b, a, c, d]);
+    await expect(page.getByTestId('toast-undo')).toBeVisible();
+    await page.getByTestId('track-up').nth(3).click();
+    await expect.poll(() => trackTitles(page)).toEqual([b, a, d, c]);
+    // Undo puts the last move back.
+    await page.getByTestId('toast-undo').click();
+    await expect.poll(() => trackTitles(page)).toEqual([b, a, c, d]);
+    await page.getByTestId('track-down').first().click();
+    await expect.poll(() => trackTitles(page)).toEqual([a, b, c, d]);
+    await page.getByTestId('track-up').nth(2).click();
+    await expect.poll(() => trackTitles(page)).toEqual([a, c, b, d]);
+    await page.reload();
+    await page.getByLabel('Open album Road songs').click();
+    expect(await trackTitles(page)).toEqual([a, c, b, d]);
+  });
+
+  test('remove a track, then Undo brings it back', async ({ page }) => {
+    await page.getByLabel('Open album Road songs').click();
+    const [a, b, c, d] = roadTitles();
+    await page.getByLabel(`Remove ${b} from album`).click();
+    await expect(page.getByTestId('toast')).toContainText('Removed from Road songs');
+    await expect.poll(() => trackTitles(page)).toEqual([a, c, d]);
+    await page.getByTestId('toast-undo').click();
+    await expect.poll(() => trackTitles(page)).toEqual([a, b, c, d]);
+    // The song itself was never removed.
+    await page.getByTestId('album-back').click();
+    await expect(page.getByText('500 songs', { exact: false })).toBeVisible();
+  });
+
+  test('rename an album with Edit', async ({ page }) => {
+    await page.getByLabel('Open album Road songs').click();
+    await page.getByTestId('album-edit').click();
+    await page.getByTestId('album-name-input').fill('Tour songs');
+    await page.getByTestId('swatch-green').click();
+    await expect(page.getByTestId('swatch-green')).toHaveAttribute('aria-checked', 'true');
+    await page.getByTestId('album-edit-done').click();
+    await expect(page.getByTestId('album-title')).toHaveText('Tour songs');
+    await page.reload();
+    await expect(page.getByLabel('Open album Tour songs')).toBeVisible();
+    await expect(page.getByLabel('Open album Road songs')).toHaveCount(0);
+  });
+
+  test('delete an album: the songs stay, and Undo brings it back', async ({ page }) => {
+    await page.getByLabel('Open album Road songs').click();
+    await page.getByTestId('album-edit').click();
+    await page.getByTestId('album-delete').click();
+    await expect(page.getByTestId('album-delete-ask')).toContainText('Delete this album? The songs stay in My Songs.');
+    // Cancel keeps it.
+    await page.getByTestId('album-delete-cancel').click();
+    await expect(page.getByTestId('album-delete')).toBeVisible();
+    await page.getByTestId('album-delete').click();
+    await page.getByTestId('album-delete-confirm').click();
+    await expect(page.getByTestId('album-cover')).toHaveCount(29);
+    await expect(page.getByTestId('toast')).toContainText('Deleted Road songs');
+    await expect(page.getByText('500 songs', { exact: false })).toBeVisible();
+    await expect(page.getByTestId('song-row').first()).toContainText(title(1));
+    await page.getByTestId('toast-undo').click();
+    await expect(page.getByTestId('album-cover')).toHaveCount(30);
+    await page.reload();
+    await expect(page.getByTestId('album-cover')).toHaveCount(30);
+    await page.getByLabel('Open album Road songs').click();
+    expect(await trackTitles(page)).toEqual(roadTitles());
+  });
+
+  test('a deleted album stays deleted after a reload', async ({ page }) => {
+    await page.getByLabel('Open album Album 002').click();
+    await page.getByTestId('album-edit').click();
+    await page.getByTestId('album-delete').click();
+    await page.getByTestId('album-delete-confirm').click();
+    await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 10_000 });
+    await page.reload();
+    await expect(page.getByTestId('album-cover')).toHaveCount(29);
+    await expect(page.getByText('500 songs', { exact: false })).toBeVisible();
+  });
+});
+
+test.describe('with a few songs and no albums', () => {
+  const { files } = library(3, 0);
+
+  test.beforeEach(async ({ page }) => open(page, files, 3));
+
+  test('there is no album row until there is an album', async ({ page }) => {
+    await expect(page.getByTestId('albums-row')).toHaveCount(0);
+    await expect(page.getByTestId('view-all')).toBeVisible();
+  });
+
+  test('Recent and New say so when they are empty', async ({ page }) => {
+    // Only the fixed-clock songs are in range, so push the clock forward 30 days.
+    await page.clock.setFixedTime(NOW + 30 * DAY);
+    await page.reload();
+    await page.getByTestId('view-recent').click();
+    await expect(page.getByTestId('view-empty')).toHaveText('No songs edited in the last 14 days.');
+    await page.getByTestId('view-new').click();
+    await expect(page.getByTestId('view-empty')).toHaveText('No new songs in the last 14 days.');
+  });
+
+  test('Add to album from a song, with the helper off: New album, then the cover and the track', async ({ page }) => {
+    await page.getByTestId('song-row').first().click();
+    await expect(page.getByTestId('editor')).toBeVisible();
+    await page.getByTestId('add-to-album').click();
+    await expect(page.getByTestId('add-to-album-sheet')).toBeVisible();
+    await page.getByTestId('new-album').click();
+    await expect(page.getByTestId('new-album-add')).toBeDisabled();
+    await page.getByTestId('new-album-name').fill('Fresh start');
+    await page.getByTestId('new-album-add').click();
+    await expect(page.getByTestId('album-option')).toHaveCount(1);
+    await expect(page.getByTestId('album-option')).toHaveAttribute('aria-checked', 'true');
+    // The tick toggles, and each change is saved at once.
+    await page.getByTestId('album-option').click();
+    await expect(page.getByTestId('album-option')).toHaveAttribute('aria-checked', 'false');
+    await page.getByTestId('album-option').click();
+    await expect(page.getByTestId('album-option')).toHaveAttribute('aria-checked', 'true');
+    await page.getByTestId('add-to-album-done').click();
+    await expect(page.getByTestId('add-to-album-sheet')).toHaveCount(0);
+    await page.getByTestId('back').click();
+    await expect(page.getByTestId('album-cover')).toHaveCount(1);
+    await expect(page.getByLabel('Open album Fresh start')).toContainText('1 track');
+    await page.getByLabel('Open album Fresh start').click();
+    expect(await trackTitles(page)).toEqual([title(1)]);
+  });
+
+  test('a long-press on a song row opens Add to album', async ({ page }) => {
+    const row = page.getByTestId('song-row').nth(1).getByRole('button', { name: /^Open/ });
+    const box = (await row.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(800);
+    await page.mouse.up();
+    await expect(page.getByTestId('add-to-album-sheet')).toBeVisible();
+    await expect(page.getByTestId('editor')).toHaveCount(0);
+    // An empty album has the hint.
+    await page.getByTestId('new-album').click();
+    await page.getByTestId('new-album-name').fill('Long press');
+    await page.getByTestId('new-album-add').click();
+    await page.getByTestId('add-to-album-done').click();
+    await page.getByLabel('Open album Long press').click();
+    expect(await trackTitles(page)).toEqual([title(2)]);
+  });
+
+  test('an album with no songs says how to add some', async ({ page }) => {
+    await page.getByTestId('song-row').first().click();
+    await page.getByTestId('add-to-album').click();
+    await page.getByTestId('new-album').click();
+    await page.getByTestId('new-album-name').fill('Empty');
+    await page.getByTestId('new-album-add').click();
+    await page.getByTestId('album-option').click();
+    await page.getByTestId('add-to-album-done').click();
+    await page.getByTestId('back').click();
+    await page.getByLabel('Open album Empty').click();
+    await expect(page.getByTestId('album-empty')).toContainText('No songs yet. Long-press a song in My Songs, or use Add to album in a song.');
+  });
+});
