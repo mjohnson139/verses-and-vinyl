@@ -7,9 +7,8 @@
  * line and says what the screen should do next. Every edit returns a new
  * song, or the same object when nothing changed.
  */
-import { changeChordSymbol, charBoundaries, cleanSymbol, newId, placeChord, removeChord, updateLine } from '@verses-and-vinyl/domain';
+import { changeChordSymbol, charBoundaries, cleanSymbol, newId, nudgeTarget, placeChord, removeChord, updateLine } from '@verses-and-vinyl/domain';
 import type { ChordAnchor, ID, IdFactory, LyricLine, Song } from '@verses-and-vinyl/domain';
-import { tapStops } from './chordLayout';
 
 export interface LineRef {
   sectionId: ID;
@@ -82,26 +81,16 @@ export function findSelected(song: Song, sel: SelectedChord): { line: LyricLine;
   return line && chord ? { line, chord } : null;
 }
 
-/**
- * Where a nudge lands: the next letter a tap could also reach (`tapStops`), so
- * a chord never ends up inside an accented letter or a joined emoji, where no
- * tap could select it again. `undefined` at either end of the line.
- */
-function nudgeTarget(line: LyricLine, offset: number, dir: -1 | 1): number | undefined {
-  const stops = tapStops(line.text);
-  return dir > 0 ? stops.find((o) => o > offset) : stops.filter((o) => o < offset).pop();
-}
-
 /** Which way the chord can still move: false at the ends of the line. */
 export function canNudge(line: LyricLine, chord: ChordAnchor): { left: boolean; right: boolean } {
-  return { left: nudgeTarget(line, chord.offset, -1) !== undefined, right: nudgeTarget(line, chord.offset, 1) !== undefined };
+  return { left: nudgeTarget(line.text, chord.offset, -1) !== undefined, right: nudgeTarget(line.text, chord.offset, 1) !== undefined };
 }
 
 /** Slide the selected chord one letter (prototype `nudge`). A taken letter gives a message; an edge or a missing chord gives `null`. */
 export function nudgeSelected(song: Song, sel: SelectedChord, dir: -1 | 1): { song: Song } | { message: string } | null {
   const found = findSelected(song, sel);
   if (!found) return null;
-  const to = nudgeTarget(found.line, found.chord.offset, dir);
+  const to = nudgeTarget(found.line.text, found.chord.offset, dir);
   if (to === undefined) return null;
   if (found.line.chords.some((c) => c.id !== sel.chordId && c.offset === to)) return { message: NUDGE_BLOCKED };
   return {
