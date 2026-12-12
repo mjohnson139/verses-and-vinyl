@@ -5,7 +5,7 @@ import { AccessibilityInfo, Platform, Pressable, Share, StyleSheet, Switch, Text
 import type { TextStyle } from 'react-native';
 import { ChevronDownIcon } from '../ui/icons';
 import { TextField } from '../ui/TextField';
-import { color } from '../ui/theme';
+import { cardShadow, color, line, radius } from '../ui/theme';
 import { copyText } from './clipboard';
 import { stepKey } from './history';
 
@@ -194,15 +194,11 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: color.card,
-    borderWidth: 2,
-    borderColor: color.border,
-    borderRadius: 20,
+    borderWidth: line.width,
+    borderColor: line.color,
+    borderRadius: radius.card,
     padding: 14,
-    shadowColor: color.shadow,
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 2,
+    ...cardShadow,
   },
   sound: { ...noOutline, minHeight: 120, padding: 0, fontSize: 17, lineHeight: 25, fontWeight: '500', color: color.ink },
   dets: { flexDirection: 'row', gap: 12 },

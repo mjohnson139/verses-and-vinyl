@@ -99,3 +99,21 @@ test('R5: the row shows a bin, the first line, and parts, chords and time', asyn
   await expect(page.getByLabel('Delete Here and Now')).toBeVisible();
   await expect(page.getByTestId('dot-grid')).toHaveCount(1);
 });
+
+test('My Songs has Undo and Redo for deletes, after the toast has gone', async ({ page }) => {
+  await newSong(page, 'Here and Now', 'First line');
+  await page.getByTestId('back').click();
+  const row = page.getByTestId('song-row');
+  await expect(page.getByTestId('undo-delete')).toBeDisabled();
+  await page.getByLabel('Delete Here and Now').click();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 10_000 });
+
+  await page.getByTestId('undo-delete').click();
+  await expect(row).toContainText('Here and Now');
+  await page.getByTestId('redo-delete').click();
+  await expect(row).toHaveCount(0);
+  await page.getByTestId('undo-delete').click();
+  await page.reload();
+  await expect(row).toContainText('Here and Now');
+});

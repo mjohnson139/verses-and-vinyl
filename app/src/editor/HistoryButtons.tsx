@@ -6,14 +6,18 @@ interface Props {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
+  /** What is undone, for the labels and test ids: My Songs says "Undo delete" (both can be on screen on a tablet). */
+  what?: string;
 }
 
-/** The Undo and Redo buttons in the editor header (prototype `shellHTML`, `.ib`), faded when there is nothing to undo or redo. */
-export function HistoryButtons({ canUndo, canRedo, onUndo, onRedo }: Props) {
+/** The Undo and Redo buttons in the editor header and on My Songs (prototype `shellHTML`, `.ib`), faded when there is nothing to undo or redo. */
+export function HistoryButtons({ canUndo, canRedo, onUndo, onRedo, what }: Props) {
+  const suffix = what ? ` ${what}` : '';
+  const id = what ? `-${what}` : '';
   return (
     <View style={styles.row}>
-      <IconButton label="Undo" testID="undo" enabled={canUndo} onPress={onUndo} />
-      <IconButton label="Redo" testID="redo" enabled={canRedo} onPress={onRedo} mirrored />
+      <IconButton label={`Undo${suffix}`} testID={`undo${id}`} enabled={canUndo} onPress={onUndo} />
+      <IconButton label={`Redo${suffix}`} testID={`redo${id}`} enabled={canRedo} onPress={onRedo} mirrored />
     </View>
   );
 }

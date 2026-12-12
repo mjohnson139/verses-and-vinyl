@@ -62,7 +62,7 @@ import { useKeyboardShown } from '../ui/useKeyboardShown';
 import type { Rect } from '../ui/popoverLayout';
 import { DotGrid } from '../ui/DotGrid';
 import { BackIcon, SparkIcon } from '../ui/icons';
-import { COLUMN, color } from '../ui/theme';
+import { COLUMN, cardShadow, color, line, radius } from '../ui/theme';
 
 interface Props {
   initial: Song;
@@ -772,7 +772,7 @@ const noOutline = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as Tex
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.page },
   column: { width: '100%', maxWidth: COLUMN, alignSelf: 'center' },
-  hdr: { paddingTop: 10, paddingBottom: 12, borderBottomWidth: 2, borderBottomColor: color.border },
+  hdr: { paddingTop: 10, paddingBottom: 12, borderBottomWidth: line.width, borderBottomColor: line.color },
   padded: { paddingHorizontal: 16 },
   // The gap under the top row folds away with the rest.
   more: { paddingTop: 10 },
@@ -807,16 +807,12 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: 14, lineHeight: 20, color: color.muted, textAlign: 'center' },
   card: {
     backgroundColor: color.card,
-    borderWidth: 2,
-    borderColor: color.border,
-    borderRadius: 20,
+    borderWidth: line.width,
+    borderColor: line.color,
+    borderRadius: radius.card,
     paddingHorizontal: 14,
     paddingTop: 10,
     paddingBottom: 12,
-    shadowColor: color.shadow,
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 2,
+    ...cardShadow,
   },
 });
