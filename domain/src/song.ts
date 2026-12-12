@@ -117,9 +117,36 @@ export function repeatChorus(song: Song, makeId: IdFactory = newId): { song: Son
 
 /** Replaces a section's lines. Unknown section ids leave the song as it is. */
 export function updateLines(song: Song, sectionId: ID, fn: (lines: LyricLine[]) => LyricLine[]): Song {
-  const section = song.sections[sectionId];
-  if (!section) return song;
+  if (!Object.hasOwn(song.sections, sectionId)) return song;
+  const section = song.sections[sectionId]!;
   return { ...song, sections: { ...song.sections, [sectionId]: { ...section, lines: fn(section.lines) } } };
+}
+
+/** The longest section name kept, in code points. */
+export const SECTION_NAME_MAX = 40;
+
+/** Renames a section: trimmed, cut to 40 code points. An empty name, an unknown section or no change leaves the song as it is. */
+export function renameSection(song: Song, sectionId: ID, name: string): Song {
+  const section = Object.hasOwn(song.sections, sectionId) ? song.sections[sectionId] : undefined;
+  const clean = Array.from(name.trim()).slice(0, SECTION_NAME_MAX).join('').trim();
+  if (!section || !clean || clean === section.name) return song;
+  return { ...song, sections: { ...song.sections, [sectionId]: { ...section, name: clean } } };
+}
+
+/**
+ * Adds a line to a section: after `afterLineId`, or at the end when it is
+ * undefined. Text with line breaks makes several lines. Returns the id of the
+ * last new line, or null when the section or the line is missing.
+ */
+export function addLine(song: Song, sectionId: ID, afterLineId: ID | undefined, text = '', makeId: IdFactory = newId): { song: Song; lineId: ID } | null {
+  if (!Object.hasOwn(song.sections, sectionId)) return null;
+  const lines = song.sections[sectionId]!.lines;
+  const i = afterLineId === undefined ? lines.length - 1 : lines.findIndex((l) => l.id === afterLineId);
+  if (afterLineId !== undefined && i < 0) return null;
+  const line = emptyLine(makeId);
+  const inserted = updateLines(song, sectionId, (ls) => [...ls.slice(0, i + 1), line, ...ls.slice(i + 1)]);
+  const edited = text ? editLineText(inserted, sectionId, line.id, text, makeId) : { song: inserted, lastLineId: line.id };
+  return { song: edited.song, lineId: edited.lastLineId };
 }
 
 /** Replaces one line with zero or more lines. */

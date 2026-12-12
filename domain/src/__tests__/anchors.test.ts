@@ -9,6 +9,8 @@ import {
   retargetChords,
   setLineText,
   splitLine,
+  nudgeTarget,
+  tapStops,
 } from '../anchors';
 import { at, counter, line } from './fixtures';
 
@@ -292,5 +294,23 @@ describe('nudge', () => {
 
   it('reports a missing chord', () => {
     expect(nudgeChord(demo(), 'nope', 1)).toEqual({ ok: false, reason: 'missing' });
+  });
+});
+
+describe('tapStops', () => {
+  it('skips the parts of a character', () => {
+    expect(tapStops('a❤️b')).toEqual([0, 1, 3, 4]);
+    expect(tapStops('éx')).toEqual([0, 2, 3]);
+    expect(tapStops('👍🏽!')).toEqual([0, 4, 5]);
+    expect(tapStops('👩‍🎤')).toEqual([0, 5]);
+  });
+});
+
+describe('nudgeTarget', () => {
+  it('steps over the parts of a character and stops at the ends', () => {
+    expect(nudgeTarget('a❤️b', 1, 1)).toBe(3);
+    expect(nudgeTarget('a❤️b', 3, -1)).toBe(1);
+    expect(nudgeTarget('ab', 0, -1)).toBeUndefined();
+    expect(nudgeTarget('ab', 2, 1)).toBeUndefined();
   });
 });
