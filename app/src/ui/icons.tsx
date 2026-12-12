@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { PixelRatio, StyleSheet, View } from 'react-native';
 
 /*
  * Prototype icons (`I.plus`, `I.rep`, `I.link`) drawn with views, as the app
@@ -97,17 +97,20 @@ export function DotsIcon({ color, size = 20 }: IconProps & { size?: number }) {
   );
 }
 
-/** A bin with a lid and handle (prototype `trash`), the bin a rounded box. */
+/** A bin with a lid and handle (prototype `trash`): a rounded lid bar, a small handle, a body with two ribs. */
 export function TrashIcon({ color, size = 20 }: IconProps & { size?: number }) {
   const u = size / 24;
-  const stroke = 2.4 * u;
+  const stroke = 2 * u;
+  const bar = { position: 'absolute', backgroundColor: color, borderRadius: stroke / 2 } as const;
   return (
-    <View style={{ width: size, height: size }}>
-      <View style={{ position: 'absolute', left: 3 * u, top: 6 * u - stroke / 2, width: 18 * u, height: stroke, borderRadius: stroke / 2, backgroundColor: color }} />
-      <View style={{ position: 'absolute', left: 8 * u, top: 4 * u, width: 8 * u, height: 2 * u + stroke / 2, borderWidth: stroke, borderBottomWidth: 0, borderColor: color }} />
+    <View style={{ width: size, height: size }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[bar, { left: 3.5 * u, top: 6 * u - stroke / 2, width: 17 * u, height: stroke }]} />
+      <View style={{ position: 'absolute', left: 9 * u, top: 3 * u, width: 6 * u, height: 3 * u + stroke / 2, borderWidth: stroke, borderBottomWidth: 0, borderColor: color, borderTopLeftRadius: 1.5 * u, borderTopRightRadius: 1.5 * u }} />
       <View
-        style={{ position: 'absolute', left: 5.5 * u, top: 6 * u, width: 13 * u, height: 14 * u, borderWidth: stroke, borderTopWidth: 0, borderBottomLeftRadius: 2 * u, borderBottomRightRadius: 2 * u, borderColor: color }}
+        style={{ position: 'absolute', left: 5.5 * u, top: 7 * u, width: 13 * u, height: 14 * u, borderWidth: stroke, borderTopWidth: 0, borderBottomLeftRadius: 3 * u, borderBottomRightRadius: 3 * u, borderColor: color }}
       />
+      <View style={[bar, { left: 10 * u - stroke / 2, top: 10 * u, width: stroke, height: 7 * u }]} />
+      <View style={[bar, { left: 14 * u - stroke / 2, top: 10 * u, width: stroke, height: 7 * u }]} />
     </View>
   );
 }
@@ -176,7 +179,8 @@ const CURVE = 0.55;
 
 /** A four-point star with curved sides: |x/r|^0.55 + |y/r|^0.55 = 1, cut into 1px-high rows. */
 function Star({ color, u, cx, cy, r }: { color: string; u: number; cx: number; cy: number; r: number }) {
-  const rows = Math.max(3, Math.round(2 * r * u));
+  // One row per device pixel, so the curved sides stay smooth on a 3x screen.
+  const rows = Math.max(3, Math.round(2 * r * u * PixelRatio.get()));
   const rowHeight = (2 * r * u) / rows;
   return (
     <>
@@ -186,7 +190,7 @@ function Star({ color, u, cx, cy, r }: { color: string; u: number; cx: number; c
         return (
           <View
             key={i}
-            style={{ position: 'absolute', left: cx * u - half, top: (cy - r) * u + i * rowHeight, width: 2 * half, height: rowHeight + 0.4, backgroundColor: color }}
+            style={{ position: 'absolute', left: cx * u - half, top: (cy - r) * u + i * rowHeight, width: 2 * half, height: rowHeight + 0.2, backgroundColor: color }}
           />
         );
       })}

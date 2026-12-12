@@ -213,12 +213,13 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
               </Pressable>
               <Pressable
                 style={({ pressed }) => [styles.del, pressed && styles.delPressed]}
+                hitSlop={8}
                 onPress={() => onDelete(item.id)}
                 testID="delete-song"
                 accessibilityRole="button"
                 accessibilityLabel={`Delete ${title}`}
               >
-                <TrashIcon color={color.danger} size={19} />
+                <TrashIcon color={color.muted} size={18} />
               </Pressable>
             </View>
           );
@@ -348,6 +349,7 @@ const styles = StyleSheet.create({
   lbl: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: color.muted, marginBottom: 6 },
   card: {
     flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: color.card,
     borderWidth: 2,
     borderColor: color.border,
@@ -367,8 +369,9 @@ const styles = StyleSheet.create({
   t1: { fontSize: 18, fontWeight: '800', color: color.ink },
   t2: { fontSize: 14, color: color.muted },
   t3: { fontSize: 12, color: color.meta },
-  del: { width: 52, borderLeftWidth: 2, borderLeftColor: color.border, alignItems: 'center', justifyContent: 'center' },
-  delPressed: { backgroundColor: color.pressed },
+  // A small round button inside the card, not a column of its own (owner, 2026-12-12: the column was "a sore thumb").
+  del: { alignSelf: 'center', width: 38, height: 38, marginRight: 12, borderRadius: 19, backgroundColor: color.chip, alignItems: 'center', justifyContent: 'center' },
+  delPressed: { backgroundColor: color.chorusBg },
   foot: { paddingTop: 10, gap: 6, borderTopWidth: 2, borderTopColor: color.border, backgroundColor: color.page },
   build: { fontSize: 11, color: color.faint, textAlign: 'center' },
   install: { color: color.pink, fontWeight: '800' },

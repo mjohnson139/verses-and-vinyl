@@ -8,7 +8,7 @@ const { stiffness, damping, mass } = spring.pop;
 const ENTERING = FadeInDown.withInitialValues({ opacity: 0, transform: [{ translateY: 12 }] }).springify().stiffness(stiffness).damping(damping).mass(mass);
 const EXITING = FadeOut.duration(duration.quick).easing(easing.exit);
 
-/** The dark pill at the bottom of the library, with an optional Undo (prototype `paintToast`). */
+/** A white pill like the song cards, with an optional Undo (prototype `paintToast`, in the app's card look: owner, 2026-12-12). */
 /**
  * `bottom` lifts it above something fixed at the bottom of the screen (the Chords edit sheet and hint); `top` pins it
  * near the top instead (over the Arrange sheet's scrim, prototype `.toast`).
@@ -35,18 +35,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     minHeight: 42,
-    backgroundColor: color.ink,
+    backgroundColor: color.card,
+    borderWidth: 2,
+    borderColor: color.border,
     paddingVertical: 4,
     paddingLeft: 16,
     paddingRight: 4,
     borderRadius: 999,
+    // The cards' hard shadow, and a soft one so it lifts off the song under it.
     shadowColor: color.ink,
-    shadowOpacity: 0.25,
-    shadowRadius: 18,
+    shadowOpacity: 0.1,
+    shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
     elevation: 6,
   },
-  text: { color: '#fff', fontWeight: '700', fontSize: 14 },
-  undo: { height: 34, paddingHorizontal: 14, borderRadius: 999, backgroundColor: color.undo, justifyContent: 'center' },
-  undoText: { color: color.ink, fontWeight: '800', fontSize: 13 },
+  text: { flexShrink: 1, color: color.ink, fontWeight: '700', fontSize: 14 },
+  undo: { height: 34, paddingHorizontal: 14, borderRadius: 999, backgroundColor: color.chorusBg, justifyContent: 'center' },
+  undoText: { color: color.chorusInk, fontWeight: '800', fontSize: 13 },
 });
