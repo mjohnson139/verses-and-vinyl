@@ -77,7 +77,7 @@ function Segment({ progress, index, label, Icon, iconSize }: { progress: SharedV
   const off = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.abs(progress.get() - index)) }));
   return (
     <View style={styles.inner}>
-      <View style={{ width: iconSize, height: iconSize }}>
+      <View style={{ width: iconSize, height: iconSize }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Animated.View style={[StyleSheet.absoluteFill, off]}>
           <Icon color={color.segInk} size={iconSize} />
         </Animated.View>

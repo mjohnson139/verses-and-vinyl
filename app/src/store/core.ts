@@ -88,7 +88,11 @@ function isEntryList(x: unknown): x is SongEntry[] {
         e !== null &&
         typeof (e as SongEntry).id === 'string' &&
         typeof (e as SongEntry).title === 'string' &&
-        typeof (e as SongEntry).updatedAt === 'number',
+        typeof (e as SongEntry).updatedAt === 'number' &&
+        // The row summary is optional (an older app wrote none), but never of the wrong type.
+        ['undefined', 'string'].includes(typeof (e as SongEntry).firstLine) &&
+        ['undefined', 'number'].includes(typeof (e as SongEntry).parts) &&
+        ['undefined', 'number'].includes(typeof (e as SongEntry).chords),
     )
   );
 }
@@ -254,7 +258,7 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
       const { song, healed } = readSong(id);
       anyHealed ||= healed;
       if (song) {
-        out.push({ ...songEntry(song), text: JSON.stringify(song) });
+        out.push({ id: song.id, title: song.title, updatedAt: song.updatedAt, text: JSON.stringify(song) });
         continue;
       }
       const text = fs.readText(songPath(id));

@@ -13,6 +13,7 @@ import {
   splitLineAt,
   touch,
   updateLine,
+  cutText,
   songSummary,
   summaryText,
 } from '../song';
@@ -206,5 +207,13 @@ describe('songSummary', () => {
   it('says one part and one chord without an s', () => {
     expect(summaryText({ parts: 1, chords: 1 })).toBe('1 part · 1 chord');
     expect(summaryText({ parts: 4, chords: 0 })).toBe('4 parts · 0 chords');
+  });
+});
+
+describe('cutText', () => {
+  it('never cuts through an emoji', () => {
+    expect(cutText('ab😀', 3)).toBe('ab');
+    expect(cutText('ab😀', 4)).toBe('ab😀');
+    expect(cutText('abc', 2)).toBe('ab');
   });
 });

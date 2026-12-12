@@ -188,6 +188,13 @@ describe('quarantine', () => {
     expect(JSON.parse(t.files.get(`${ROOT}/index.json`)!)).toEqual([{ id: 'a', title: 'A', updatedAt: 1, ...BLANK }]);
   });
 
+  it('rebuilds an index whose row summary has the wrong type', async () => {
+    const t = setup();
+    await t.store.saveSong(makeSong('a', 'A', 1));
+    t.files.set(`${ROOT}/index.json`, JSON.stringify([{ id: 'a', title: 'A', updatedAt: 1, parts: 'x' }]));
+    expect(await t.open().listSongs()).toEqual([{ id: 'a', title: 'A', updatedAt: 1, ...BLANK }]);
+  });
+
   it('gives null with neither, and the rest of the library still lists', async () => {
     const t = setup();
     await t.store.saveSong(makeSong('a', 'A', 1));

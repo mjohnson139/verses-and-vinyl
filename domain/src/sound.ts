@@ -8,6 +8,7 @@
  * words a line has. No AI, nothing leaves the device.
  */
 import { parseKey } from './details';
+import { cutText } from './song';
 import type { Song } from './types';
 
 /** The most a sound can hold, as in the prototype and `stored.ts`. */
@@ -19,7 +20,7 @@ export const SOUND_MAX = 600;
  * nothing changes. Never stamps updatedAt (the caller does).
  */
 export function setSound<S extends Pick<Song, 'sound'>>(song: S, text: string): S {
-  const next = text.slice(0, SOUND_MAX);
+  const next = cutText(text, SOUND_MAX);
   return (song.sound ?? '') === next ? song : { ...song, sound: next };
 }
 

@@ -162,8 +162,9 @@ export function GearIcon({ color, size = 22 }: IconProps & { size?: number }) {
  */
 export function SparkIcon({ color, size = 22 }: IconProps & { size?: number }) {
   const u = size / 24;
+  // Decoration only: hidden from VoiceOver and TalkBack.
   return (
-    <View style={{ width: size, height: size }}>
+    <View style={{ width: size, height: size }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Star color={color} u={u} cx={10} cy={14} r={9.5} />
       <Star color={color} u={u} cx={19} cy={5} r={4.5} />
       <Star color={color} u={u} cx={3.5} cy={20.5} r={3} />

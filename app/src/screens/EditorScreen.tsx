@@ -605,6 +605,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
               ) : null}
               {!helperReview && mode === 'sound' ? (
                 <SoundPanel
+                  editable={!helperReview}
                   song={song}
                   onChange={(edit, key) => commit(edit(latest.current), key)}
                   onOpenKey={() => {
