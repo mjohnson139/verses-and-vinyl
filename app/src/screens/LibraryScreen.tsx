@@ -206,7 +206,7 @@ export function LibraryScreen({ entries, loaded, status, now, onNew, onOpen, onD
                       {item.firstLine || 'No lyrics yet'}
                     </Text>
                   ) : null}
-                  <Text style={styles.t3} testID="song-meta">
+                  <Text style={styles.t3} numberOfLines={1} testID="song-meta">
                     {rowMeta(item, now)}
                   </Text>
                 </View>
