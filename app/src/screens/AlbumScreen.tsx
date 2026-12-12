@@ -8,10 +8,30 @@ import {
   setAlbumColor,
 } from "@verses-and-vinyl/domain";
 import type { Album, AlbumColor, ID } from "@verses-and-vinyl/domain";
-import { useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import type { LayoutChangeEvent, StyleProp, ViewStyle } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import type { SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
+import { dropIndex, moveShownTrack, rowShift, stepOfAction } from "../library/dragReorder";
 import { AlbumCover } from "../library/AlbumCover";
 import {
   ago,
@@ -21,7 +41,8 @@ import {
 } from "../library/library";
 import type { SongEntry } from "../store";
 import { DotGrid } from "../ui/DotGrid";
-import { BackIcon, ChevronDownIcon, ChevronUpIcon } from "../ui/icons";
+import { BackIcon } from "../ui/icons";
+import { haptic } from "../ui/haptics";
 import { Sheet } from "../ui/Sheet";
 import { TextField } from "../ui/TextField";
 import { COLUMN, color } from "../ui/theme";
@@ -48,7 +69,41 @@ const COLOR_NAMES: Record<AlbumColor, string> = {
   green: "Green",
 };
 
-/** One album: its cover, name and tracks in order. Up and Down reorder, like Arrange (no drag: works with a screen reader). */
+const ROW_H = 72;
+const GAP = 10;
+/** Rows are the same height, so the drop place follows from the drag distance. */
+const PITCH = ROW_H + GAP;
+const LONG_PRESS_MS = 350;
+
+/** What the rows share while one is dragged: its place (-1 for none) and how far it has moved. */
+interface Drag {
+  active: SharedValue<number>;
+  dy: SharedValue<number>;
+}
+const DragContext = createContext<Drag | null>(null);
+
+/** The list cell: the dragged row's cell goes above the others. */
+function Cell({
+  index,
+  style,
+  onLayout,
+  children,
+}: {
+  index: number;
+  style?: StyleProp<ViewStyle>;
+  onLayout?: (e: LayoutChangeEvent) => void;
+  children?: ReactNode;
+}) {
+  const drag = useContext(DragContext)!;
+  const lift = useAnimatedStyle(() => ({ zIndex: drag.active.get() === index ? 10 : 0 }));
+  return (
+    <Animated.View style={[style, lift]} onLayout={onLayout}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/** One album: its cover, name and tracks in order. Drag the grip (or long-press a row) to reorder; a screen reader uses Move up and Move down. */
 export function AlbumScreen({
   album,
   entries,
@@ -79,11 +134,30 @@ export function AlbumScreen({
     setAsking(false);
   };
   const pick = (c: AlbumColor) => onChange(setAlbumColor(album, c));
-  const move = (song: SongEntry, dir: -1 | 1) =>
+  const step = (song: SongEntry, dir: -1 | 1) =>
     onChange(
       stepTrack(album, shownIds, song.id, dir),
       `Moved “${displayTitle(song)}”`,
     );
+  const dropTrack = (from: number, to: number) => {
+    const song = tracks[from];
+    if (song)
+      onChange(
+        moveShownTrack(album, shownIds, from, to),
+        `Moved “${displayTitle(song)}”`,
+      );
+  };
+  // One row at a time is dragged. The list scrolls only while no row is.
+  const active = useSharedValue(-1);
+  const dy = useSharedValue(0);
+  const drag = useMemo<Drag>(() => ({ active, dy }), [active, dy]);
+  const [dragging, setDragging] = useState(false);
+  // The new order is on screen: the rows stop sliding.
+  const order = shownIds.join(",");
+  useLayoutEffect(() => {
+    active.set(-1);
+    dy.set(0);
+  }, [order, active, dy]);
   const remove = (song: SongEntry) =>
     onChange(removeFromAlbum(album, song.id), `Removed from ${album.name}`);
 
@@ -139,9 +213,12 @@ export function AlbumScreen({
           </Pressable>
         </View>
       </View>
+      <DragContext.Provider value={drag}>
       <FlatList
         testID="album-tracks"
         style={styles.list}
+        scrollEnabled={!dragging}
+        CellRendererComponent={Cell}
         contentContainerStyle={[
           styles.column,
           styles.listInner,
@@ -150,7 +227,7 @@ export function AlbumScreen({
         data={tracks}
         keyExtractor={(t) => t.id}
         ListHeaderComponent={header}
-        ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+        ItemSeparatorComponent={() => <View style={{ height: GAP }} />}
         ListEmptyComponent={
           <View style={styles.empty} testID="album-empty">
             <Text style={styles.emptyText}>
@@ -159,61 +236,23 @@ export function AlbumScreen({
             </Text>
           </View>
         }
-        renderItem={({ item, index }) => {
-          const title = displayTitle(item);
-          return (
-            <View
-              style={[styles.row, item.id === openId && styles.rowOn]}
-              testID="track-row"
-            >
-              <Text
-                style={styles.num}
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-              >
-                {index + 1}
-              </Text>
-              <Pressable
-                style={styles.open}
-                onPress={() => onOpenSong(item.id)}
-                accessibilityRole="button"
-                accessibilityLabel={`Open ${title}`}
-                testID="track-open"
-              >
-                <Text style={styles.t1} numberOfLines={1} testID="track-title">
-                  {title}
-                </Text>
-                <Text style={styles.t2} numberOfLines={1}>
-                  Edited {ago(item.updatedAt, now)}
-                </Text>
-              </Pressable>
-              <IconButton
-                label={`Move ${title} up`}
-                disabled={index === 0}
-                onPress={() => move(item, -1)}
-                testID="track-up"
-              >
-                <ChevronUpIcon color={color.ink} size={22} />
-              </IconButton>
-              <IconButton
-                label={`Move ${title} down`}
-                disabled={index === tracks.length - 1}
-                onPress={() => move(item, 1)}
-                testID="track-down"
-              >
-                <ChevronDownIcon color={color.ink} size={22} />
-              </IconButton>
-              <IconButton
-                label={`Remove ${title} from album`}
-                onPress={() => remove(item)}
-                testID="track-remove"
-              >
-                <Text style={styles.x}>✕</Text>
-              </IconButton>
-            </View>
-          );
-        }}
+        renderItem={({ item, index }) => (
+          <TrackRow
+            item={item}
+            index={index}
+            count={tracks.length}
+            now={now}
+            on={item.id === openId}
+            drag={drag}
+            onOpenSong={onOpenSong}
+            onRemove={remove}
+            onStep={step}
+            onDrop={dropTrack}
+            onDragging={setDragging}
+          />
+        )}
       />
+      </DragContext.Provider>
       {notice ? (
         <Toast
           text={notice.text}
@@ -316,31 +355,222 @@ export function AlbumScreen({
   );
 }
 
+interface RowProps {
+  item: SongEntry;
+  index: number;
+  count: number;
+  now: number;
+  on: boolean;
+  drag: Drag;
+  onOpenSong: (id: ID) => void;
+  onRemove: (song: SongEntry) => void;
+  onStep: (song: SongEntry, dir: -1 | 1) => void;
+  onDrop: (from: number, to: number) => void;
+  onDragging: (dragging: boolean) => void;
+}
+
+interface PanParts {
+  index: number;
+  count: number;
+  reduced: boolean;
+  drag: Drag;
+  mode: SharedValue<number>;
+  pickUp: () => void;
+  drop: (from: number, to: number) => void;
+  cancel: () => void;
+}
+
+/** The drag of one row. kind 1 starts at once (the grip); kind 2 after a long-press (the row). */
+function makePan(kind: 1 | 2, p: PanParts) {
+  const { index, count, reduced, mode, pickUp, drop, cancel } = p;
+  const { active, dy } = p.drag;
+  const pan = Gesture.Pan()
+    .onStart(() => {
+      "worklet";
+      if (mode.get() !== 0 || active.get() !== -1) return;
+      mode.set(kind);
+      active.set(index);
+      dy.set(0);
+      scheduleOnRN(pickUp);
+    })
+    .onUpdate((e) => {
+      "worklet";
+      if (mode.get() === kind) dy.set(e.translationY);
+    })
+    .onEnd(() => {
+      "worklet";
+      if (mode.get() !== kind) return;
+      const to = dropIndex(index, dy.get(), PITCH, count);
+      const settle = (to - index) * PITCH;
+      if (reduced) {
+        dy.set(settle);
+        scheduleOnRN(drop, index, to);
+      } else {
+        dy.set(
+          withTiming(settle, { duration: 120 }, () => {
+            scheduleOnRN(drop, index, to);
+          }),
+        );
+      }
+    })
+    .onFinalize((_e, success) => {
+      "worklet";
+      if (!success && mode.get() === kind) scheduleOnRN(cancel);
+    });
+  return kind === 1 ? pan.minDistance(0) : pan.activateAfterLongPress(LONG_PRESS_MS);
+}
+
+/** One track. The grip drags at once; a long-press anywhere on the row drags too. */
+function TrackRow({
+  item,
+  index,
+  count,
+  now,
+  on,
+  drag,
+  onOpenSong,
+  onRemove,
+  onStep,
+  onDrop,
+  onDragging,
+}: RowProps) {
+  const title = displayTitle(item);
+  const reduced = useReducedMotion();
+  const { active, dy } = drag;
+  // Who holds the drag: 0 nobody, 1 the grip, 2 a long-press. The two gestures never both drag.
+  const mode = useSharedValue(0);
+  const latest = useRef({ onDrop, onDragging });
+  useEffect(() => {
+    latest.current = { onDrop, onDragging };
+  });
+
+  const pickUp = useCallback(() => {
+    haptic.land();
+    latest.current.onDragging(true);
+  }, []);
+  const drop = useCallback((from: number, to: number) => {
+    haptic.land();
+    latest.current.onDragging(false);
+    mode.set(0);
+    if (from === to) {
+      active.set(-1);
+      dy.set(0);
+    } else latest.current.onDrop(from, to);
+  }, [mode, active, dy]);
+  const cancel = useCallback(() => {
+    latest.current.onDragging(false);
+    mode.set(0);
+    active.set(-1);
+    dy.set(0);
+  }, [mode, active, dy]);
+
+  const pans = { index, count, reduced, drag, mode, pickUp, drop, cancel };
+  // The rule takes the shared values for refs; they are read only inside the gesture.
+  // eslint-disable-next-line react-hooks/exhaustive-deps, react-hooks/refs
+  const gripPan = useMemo(() => makePan(1, pans), [index, count, reduced, pickUp, drop, cancel]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps, react-hooks/refs
+  const rowPan = useMemo(() => makePan(2, pans), [index, count, reduced, pickUp, drop, cancel]);
+
+  const slide = useAnimatedStyle(() => {
+    const from = active.get();
+    if (from === index)
+      return { transform: [{ translateY: dy.get() }, { scale: 1.02 }], shadowOpacity: 0.2, elevation: 6 };
+    const shift =
+      from < 0 ? 0 : rowShift(index, from, dropIndex(from, dy.get(), PITCH, count), PITCH);
+    return {
+      transform: [{ translateY: from < 0 || reduced ? shift : withTiming(shift, { duration: 140 }) }],
+      shadowOpacity: 0,
+      elevation: 0,
+    };
+  });
+
+  return (
+    <GestureDetector gesture={rowPan}>
+      <Animated.View
+        style={[styles.row, on && styles.rowOn, slide]}
+        testID="track-row"
+      >
+        <Text
+          style={styles.num}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {index + 1}
+        </Text>
+        <Pressable
+          style={styles.open}
+          onPress={() => onOpenSong(item.id)}
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${title}`}
+          testID="track-open"
+        >
+          <Text style={styles.t1} numberOfLines={1} testID="track-title">
+            {title}
+          </Text>
+          <Text style={styles.t2} numberOfLines={1}>
+            Edited {ago(item.updatedAt, now)}
+          </Text>
+        </Pressable>
+        <GestureDetector gesture={gripPan}>
+          <View
+            style={styles.icon}
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={`Reorder ${title}`}
+            accessibilityHint="Drag to move. Or use the actions Move up and Move down."
+            accessibilityActions={[
+              { name: "moveUp", label: "Move up" },
+              { name: "moveDown", label: "Move down" },
+            ]}
+            onAccessibilityAction={(e) => {
+              const dir = stepOfAction(e.nativeEvent.actionName);
+              if (dir) onStep(item, dir);
+            }}
+            testID="track-handle"
+          >
+            <Grip />
+          </View>
+        </GestureDetector>
+        <IconButton
+          label={`Remove ${title} from album`}
+          onPress={() => onRemove(item)}
+          testID="track-remove"
+        >
+          <Text style={styles.x}>✕</Text>
+        </IconButton>
+      </Animated.View>
+    </GestureDetector>
+  );
+}
+
+/** Three short lines: the grip of a row you can drag. */
+function Grip() {
+  return (
+    <View style={styles.grip}>
+      <View style={styles.gripLine} />
+      <View style={styles.gripLine} />
+      <View style={styles.gripLine} />
+    </View>
+  );
+}
+
 function IconButton({
   label,
-  disabled = false,
   onPress,
   testID,
   children,
 }: {
   label: string;
-  disabled?: boolean;
   onPress: () => void;
   testID: string;
   children: ReactNode;
 }) {
   return (
     <Pressable
-      style={({ pressed }) => [
-        styles.icon,
-        pressed && styles.pressedEdit,
-        disabled && styles.off,
-      ]}
-      disabled={disabled}
+      style={({ pressed }) => [styles.icon, pressed && styles.pressedEdit]}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled }}
       testID={testID}
     >
       {children}
@@ -430,6 +660,10 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   row: {
+    height: ROW_H,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 8,
     flexDirection: "row",
     alignItems: "center",
     gap: 2,
@@ -453,7 +687,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  off: { opacity: 0.35 },
+  grip: { gap: 4, alignItems: "center" },
+  gripLine: { width: 18, height: 3, borderRadius: 2, backgroundColor: color.muted },
   x: { fontSize: 16, fontWeight: "800", color: color.muted },
   sheet: {
     backgroundColor: color.card,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY_MS, allSongs, newSongs, recentSongs, songsInView } from '../views';
+import { DAY_MS, allSongs, newSongs, recentSongs, singleSongs, songsInView } from '../views';
 
 /** Epic #136 R2: Recent and New with a fixed clock. */
 const NOW = Date.UTC(2026, 11, 12, 12);
@@ -30,5 +30,19 @@ describe('views', () => {
     expect(songsInView('new', entries, NOW)).toEqual(newSongs(entries, NOW));
     expect(songsInView('all', entries, NOW)).toEqual(allSongs(entries));
     expect(entries).toEqual(copy);
+  });
+  it('Singles: songs on no album, newest edit first; a deleted id on an album hurts nothing', () => {
+    const albums = [{ trackIds: ['today', 'gone'] }, { trackIds: ['today', 'old'] }];
+    expect(ids(singleSongs(entries, albums))).toEqual(['ahead', 'legacy', 'week', 'edge', 'past']);
+    expect(ids(songsInView('singles', entries, NOW, albums))).toEqual(['ahead', 'legacy', 'week', 'edge', 'past']);
+  });
+  it('Singles: with no albums it is every song; with every song on an album it is empty', () => {
+    expect(ids(songsInView('singles', entries, NOW))).toEqual(ids(allSongs(entries)));
+    expect(songsInView('singles', entries, NOW, [{ trackIds: entries.map((x) => x.id) }])).toEqual([]);
+  });
+  it('All and Recent ignore albums', () => {
+    const albums = [{ trackIds: ['today'] }];
+    expect(songsInView('all', entries, NOW, albums)).toEqual(allSongs(entries));
+    expect(songsInView('recent', entries, NOW, albums)).toEqual(recentSongs(entries, NOW));
   });
 });

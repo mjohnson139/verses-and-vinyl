@@ -57,7 +57,7 @@ export default function App() {
   const [redoable, setRedoable] = useState<Song[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [albums, setAlbums] = useState<Album[]>([]);
-  const [view, setView] = useState<SongView>('all');
+  const [view, setView] = useState<SongView>('singles');
   // The album screen takes the place of My Songs; on a phone Back from a song returns to it because this stays set.
   const [openAlbumId, setOpenAlbumId] = useState<ID | null>(null);
   // Add to album: the song it is for stays set while the sheet closes.

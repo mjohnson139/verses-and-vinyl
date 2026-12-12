@@ -1,15 +1,16 @@
 /**
- * The fixed views of My Songs (epic #136): All songs, Recent and New.
+ * The fixed views of My Songs (epic #136): Singles, Recent, New and All.
  * Pure: the clock is passed in. Entries are the library index rows.
  */
+import type { Album } from './albums';
 import type { ID } from './types';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const RECENT_DAYS = 14;
 export const NEW_DAYS = 14;
 
-export type SongView = 'all' | 'recent' | 'new';
-export const SONG_VIEWS: readonly SongView[] = ['all', 'recent', 'new'];
+export type SongView = 'singles' | 'recent' | 'new' | 'all';
+export const SONG_VIEWS: readonly SongView[] = ['singles', 'recent', 'new', 'all'];
 
 export interface ViewEntry {
   id: ID;
@@ -38,6 +39,13 @@ export function newSongs<E extends ViewEntry>(entries: readonly E[], now: number
   return [...entries].filter((e) => madeAt(e) >= from).sort(byTime(madeAt));
 }
 
-export function songsInView<E extends ViewEntry>(view: SongView, entries: readonly E[], now: number): E[] {
+/** Songs on no album (an id in no album's trackIds), newest edit first. With no albums this is every song. */
+export function singleSongs<E extends ViewEntry>(entries: readonly E[], albums: readonly Pick<Album, 'trackIds'>[]): E[] {
+  const onAlbum = new Set(albums.flatMap((a) => a.trackIds));
+  return allSongs(entries.filter((e) => !onAlbum.has(e.id)));
+}
+
+export function songsInView<E extends ViewEntry>(view: SongView, entries: readonly E[], now: number, albums: readonly Pick<Album, 'trackIds'>[] = []): E[] {
+  if (view === 'singles') return singleSongs(entries, albums);
   return view === 'recent' ? recentSongs(entries, now) : view === 'new' ? newSongs(entries, now) : allSongs(entries);
 }

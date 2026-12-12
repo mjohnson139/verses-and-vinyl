@@ -56,10 +56,11 @@ interface Props {
 const NOTE_MS = 3000;
 /** Below this title-row width, the large title is smaller and has no spark. */
 const NARROW_HEAD = 400;
-const VIEWS: { view: SongView; label: string; empty: string }[] = [
-  { view: 'all', label: 'All songs', empty: '' },
-  { view: 'recent', label: 'Recent', empty: 'No songs edited in the last 14 days.' },
-  { view: 'new', label: 'New', empty: 'No new songs in the last 14 days.' },
+const VIEWS: { view: SongView; chip: string; label: string; empty: string }[] = [
+  { view: 'singles', chip: 'Singles', label: 'Singles', empty: 'Every song is on an album. Tap All to see them all.' },
+  { view: 'recent', chip: 'Recent', label: 'Recent', empty: 'No songs edited in the last 14 days.' },
+  { view: 'new', chip: 'New', label: 'New', empty: 'No new songs in the last 14 days.' },
+  { view: 'all', chip: 'All', label: 'All songs', empty: '' },
 ];
 /** How far the list scrolls before the large title is fully small (about the subtitle's height). */
 const COLLAPSE = 56;
@@ -145,7 +146,7 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onAd
   const [headWidth, setHeadWidth] = useState(COLUMN);
   const compact = headWidth < NARROW_HEAD;
   // The list and the album row are worked out when their inputs change, not for each row.
-  const shown = useMemo(() => songsInView(view, entries, now), [view, entries, now]);
+  const shown = useMemo(() => songsInView(view, entries, now, albums), [view, entries, now, albums]);
   const covers = useMemo(() => sortAlbums(albums).map((album) => ({ album, count: albumTracks(album, entries).length })), [albums, entries]);
   const viewInfo = VIEWS.find((v) => v.view === view) ?? VIEWS[0]!;
   const titleBar = (
@@ -194,7 +195,7 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onAd
             accessibilityState={{ selected: v.view === view }}
             aria-selected={v.view === view}
           >
-            <Text style={[styles.chipText, v.view === view && styles.chipTextOn]}>{v.label}</Text>
+            <Text style={[styles.chipText, v.view === view && styles.chipTextOn]}>{v.chip}</Text>
           </Pressable>
         ))}
       </View>
