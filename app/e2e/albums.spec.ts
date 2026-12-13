@@ -216,10 +216,24 @@ test.describe('with 500 songs and 30 albums', () => {
     await expect(page.getByTestId('albums-screen')).toBeVisible();
     await page.getByTestId('albums-cell').first().click();
     await expect(page.getByTestId('album-title')).toBeVisible();
+    // On iOS the list under the album went back to the top (owner, 2026-12-13). Do that here, then see that Back undoes it.
+    await list.evaluate((el) => (el.scrollTop = 0));
     await page.getByTestId('album-back').click();
     await expect(page.getByTestId('album-title')).toHaveCount(0);
     await page.getByTestId('back').click();
     await expect(page.getByTestId('albums-screen')).toHaveCount(0);
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(120);
+  });
+
+  test('Back from an album opened from the covers keeps the place in My Songs', async ({ page }) => {
+    const list = page.getByTestId('library');
+    await list.evaluate((el) => (el.scrollTop = 120));
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(120);
+    await page.getByTestId('album-cover').first().dispatchEvent('click');
+    await expect(page.getByTestId('album-title')).toBeVisible();
+    await list.evaluate((el) => (el.scrollTop = 0));
+    await page.getByTestId('album-back').click();
+    await expect(page.getByTestId('album-title')).toHaveCount(0);
     await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(120);
   });
 

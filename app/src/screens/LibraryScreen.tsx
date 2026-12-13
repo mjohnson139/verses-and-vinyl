@@ -1,7 +1,7 @@
 import { albumTracks, displayTitle, sortAlbums, songsInView } from '@verses-and-vinyl/domain';
 import type { Album, ID, SongView } from '@verses-and-vinyl/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { readBuildInfo } from '../build/buildInfo';
@@ -54,6 +54,8 @@ interface Props {
   onOpenSettings: () => void;
   /** A toast from the app (a deleted song with Undo, a share note). Drawn here, above the fixed version line. */
   notice?: { text: string; onUndo?: () => void } | null;
+  /** True while the Albums screen or an album covers My Songs: the list keeps its scroll offset for when it shows again. */
+  covered?: boolean;
   /** Undo and Redo of deletes, in the title row as in the editor (owner, 2026-12-12). */
   history?: { canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void };
   /** Opens the Ask sheet, with the box pre-filled when given text (epic #137, #148). Only called when the helper is on. */
@@ -79,7 +81,7 @@ const TOAST_GAP = 12;
 const MENU_TOP = 76;
 
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
-export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOpenAlbums, onAddToAlbum, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice, history, onAsk }: Props) {
+export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOpenAlbums, onAddToAlbum, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice, history, onAsk, covered = false }: Props) {
   // The helper's entry points: nothing renders unless the switch is on and a key is saved.
   const helperOn = useHelperEnabled() && !!onAsk;
   const insets = useSafeAreaInsets();
@@ -97,6 +99,23 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOp
   const titleStyle = useAnimatedStyle(() => ({
     transform: [{ scale: reduced ? 1 : interpolate(scrollY.value, [0, COLLAPSE], [1, SMALL_TITLE], Extrapolation.CLAMP) }],
   }));
+  // A screen over My Songs (Albums, an album) must not move it. On the web the list keeps its place by itself; on iOS
+  // the owner saw it go back (2026-12-13), so keep the offset when a screen covers it and put it back when it leaves.
+  const list = useRef<FlatList<SongEntry>>(null);
+  const keptOffset = useRef<number | null>(null);
+  useEffect(() => {
+    if (covered) {
+      keptOffset.current = scrollY.value;
+      return;
+    }
+    const offset = keptOffset.current;
+    keptOffset.current = null;
+    if (offset === null) return;
+    const frame = requestAnimationFrame(() => {
+      if (Math.abs(scrollY.value - offset) > 1) list.current?.scrollToOffset({ offset, animated: false });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [covered, scrollY]);
   const [footHeight, setFootHeight] = useState(0);
   // For a moment after the long-press, the footer says what the check found.
   const [note, setNote] = useState<string | null>(null);
@@ -254,6 +273,7 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOp
       <DotGrid />
       {titleBar}
       <Animated.FlatList
+        ref={list}
         testID="library"
         style={styles.list}
         onScroll={onScroll}
