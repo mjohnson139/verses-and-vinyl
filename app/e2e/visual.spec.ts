@@ -289,6 +289,12 @@ for (const { name, width, height } of sizes) {
         await shot(page, `library-albums-${name}`);
       });
 
+      test('albums screen', async ({ page }) => {
+        await page.getByTestId('albums-see-all').click();
+        await expect(page.getByTestId('albums-cell')).toHaveCount(2);
+        await shot(page, `albums-${name}`);
+      });
+
       test('album screen', async ({ page }) => {
         await page.getByLabel('Open album Road songs').click();
         await expect(page.getByTestId('track-row')).toHaveCount(2);

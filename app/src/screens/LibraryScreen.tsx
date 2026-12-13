@@ -29,6 +29,8 @@ interface Props {
   onView: (view: SongView) => void;
   /** A tap on an album cover. */
   onOpenAlbum: (id: ID) => void;
+  /** The Albums header or See all: opens the screen with every album. */
+  onOpenAlbums: () => void;
   /** A long-press on a song row: opens Add to album. */
   onAddToAlbum: (id: ID) => void;
   loaded: boolean;
@@ -77,7 +79,7 @@ const TOAST_GAP = 12;
 const MENU_TOP = 76;
 
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
-export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onAddToAlbum, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice, history, onAsk }: Props) {
+export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOpenAlbums, onAddToAlbum, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice, history, onAsk }: Props) {
   // The helper's entry points: nothing renders unless the switch is on and a key is saved.
   const helperOn = useHelperEnabled() && !!onAsk;
   const insets = useSafeAreaInsets();
@@ -217,8 +219,15 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onAd
         </View>
       </Pressable>
       {covers.length || helperOn ? (
-        <View testID="albums-row">
-          <Text style={styles.lbl}>Albums</Text>
+        <View style={styles.albums} testID="albums-row">
+          <Pressable style={styles.albumsHead} onPress={onOpenAlbums} disabled={!covers.length} testID="albums-header" accessibilityRole="button" accessibilityLabel={`Albums, ${covers.length}. See all`}>
+            <Text style={styles.albumsTitle}>{covers.length ? `Albums · ${covers.length}` : 'Albums'}</Text>
+            {covers.length ? (
+              <Pressable onPress={onOpenAlbums} testID="albums-see-all" accessibilityRole="button" accessibilityLabel="See all albums" hitSlop={8}>
+                <Text style={styles.seeAll}>See all</Text>
+              </Pressable>
+            ) : null}
+          </Pressable>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.covers} contentContainerStyle={styles.coversInner}>
             {covers.map(({ album, count }) => (
               <Pressable key={album.id} onPress={() => onOpenAlbum(album.id)} testID="album-cover" accessibilityRole="button" accessibilityLabel={`Open album ${album.name}`} accessibilityHint={trackCountLabel(count)}>
@@ -413,8 +422,21 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: color.pink, borderColor: color.pink },
   chipText: { fontSize: 14, fontWeight: '800', color: color.ink },
   chipTextOn: { color: color.onAccent },
-  covers: { marginHorizontal: -18, marginBottom: 26 },
-  coversInner: { paddingHorizontal: 18, paddingTop: 4, gap: 14 },
+  albums: {
+    backgroundColor: color.card,
+    borderWidth: line.width,
+    borderColor: line.color,
+    borderRadius: radius.card,
+    marginBottom: 26,
+    paddingVertical: 14,
+    overflow: 'hidden',
+    ...cardShadow,
+  },
+  albumsHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, minHeight: 32, marginBottom: 10 },
+  albumsTitle: { fontSize: 16, fontWeight: '800', color: color.ink },
+  seeAll: { fontSize: 14, fontWeight: '800', color: color.pink },
+  covers: {},
+  coversInner: { paddingHorizontal: 14, gap: 14 },
   // Same size as an album cover (96), drawn as an empty sleeve: dashed, with a spark.
   askCover: { width: 96, height: 96, borderRadius: 13.44, borderWidth: 2, borderStyle: 'dashed', borderColor: color.emptyBorder, backgroundColor: color.card, padding: 9, justifyContent: 'space-between' },
   askCoverText: { fontSize: 13, lineHeight: 16, fontWeight: '800', color: color.pink },
