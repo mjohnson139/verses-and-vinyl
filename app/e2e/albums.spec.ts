@@ -208,6 +208,21 @@ test.describe('with 500 songs and 30 albums', () => {
     await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(before);
   });
 
+  test('Album, Back, Back from the Albums screen keeps the place in My Songs', async ({ page }) => {
+    const list = page.getByTestId('library');
+    await list.evaluate((el) => (el.scrollTop = 120));
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(120);
+    await page.getByTestId('albums-see-all').dispatchEvent('click');
+    await expect(page.getByTestId('albums-screen')).toBeVisible();
+    await page.getByTestId('albums-cell').first().click();
+    await expect(page.getByTestId('album-title')).toBeVisible();
+    await page.getByTestId('album-back').click();
+    await expect(page.getByTestId('album-title')).toHaveCount(0);
+    await page.getByTestId('back').click();
+    await expect(page.getByTestId('albums-screen')).toHaveCount(0);
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(120);
+  });
+
   /** Press the grip of one track, drag it `rows` rows down (up when negative) in small steps, and let go. */
   async function dragTrack(page: Page, from: number, rows: number, via: 'grip' | 'row' = 'grip') {
     const handle = page.getByTestId('track-handle').nth(from);

@@ -69,11 +69,13 @@ Titles read like the commit that will close them, scope optional: `feat(backup):
      4. Make sure the footer shows <hash>.
 
      Test (rubric rows <Rn, Rm>):
-     5. <one action>. Pass: <what you see when it is correct>. (R<n>)
-     6. <one action>. Pass: <...>. (R<m>)
+     - [ ] <one action>. Pass: <what you see when it is correct>. (R<n>)
+     - [ ] <one action>. Pass: <...>. (R<m>)
 
-     For each step from 5, reply "pass" or "fail".
+     Tick each box that passes. For a step that fails, tell me what you saw.
      ```
+
+     Write each test step as a checkbox (`- [ ]`), so that the owner can tick it off (owner, 2026-12-13). Use checkboxes in the "Test on a device" section of a PR body too.
    - **Publish by hand only when the workflow is down** (owner, 2026-12-09: "Only to preview"; 2026-12-11: automatic). The workflow now finds builds sent with `eas upload` from the owner's Mac, so a local build no longer blocks it. If GitHub Actions can't run at all, a session on the `verses-and-vinyl` environment may publish the preview lock's holder: `EXPO_TOKEN=proxy-injected npm run update:preview -- --platform ios --message "PR #<n>: <title> (<short sha>)"` in `app/`, never a bare `eas update`, and never to `main`. First compare the commit's runtime version with the build the owner runs (`npx expo-updates runtimeversion:resolve`). Put the update group id in the PR.
    - **Production is the owner's.** The owner alone starts `production` builds, `eas submit`, and any change to EAS credentials, secrets or channels. Updates are on only when `APP_VARIANT` is `main` or `preview` (`app/app.config.ts`); every other build, production included, has no update URL, so there is no update channel real users get; turning one on is an owner decision that changes `PRIVACY.md`.
    - Builds spend the owner's EAS quota: one build per platform per PR unless a failed build needs a retry, and never a build just to see whether it works.
