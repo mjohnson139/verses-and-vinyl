@@ -25,7 +25,7 @@ export function AddToAlbumButton({ onPress }: { onPress: () => void }) {
       accessibilityLabel="Add to album"
       accessibilityHint="Pick the albums for this song"
     >
-      <AddToAlbumIcon color={color.ink} size={24} />
+      <AddToAlbumIcon color={color.ink} sleeve={color.pink} page={color.page} size={24} />
     </Pressable>
   );
 }

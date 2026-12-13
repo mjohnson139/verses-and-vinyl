@@ -261,16 +261,21 @@ export function BackIcon({ color, size = 22 }: IconProps & { size?: number }) {
   );
 }
 
-/** Add to album: a vinyl record (rim, groove, label) with a filled plus badge on its lower right. */
-export function AddToAlbumIcon({ color, size = 22 }: IconProps & { size?: number }) {
+/**
+ * Add to album: a small copy of the album covers on My Songs (a pink sleeve with the record inside, cut off at the
+ * right edge) with a plus badge on its lower right. Its colours are fixed (owner, 2026-12-13: option B), so `color`
+ * sets only the badge.
+ */
+export function AddToAlbumIcon({ color, size = 22, sleeve = '#D6246A', page = '#FFF6F9' }: IconProps & { size?: number; sleeve?: string; page?: string }) {
   const u = size / 24;
   const bar = 2 * u;
   return (
     <View style={{ width: size, height: size }}>
-      <View style={{ position: 'absolute', left: 1 * u, top: 1 * u, width: 18 * u, height: 18 * u, borderRadius: 9 * u, borderWidth: 2 * u, borderColor: color }} />
-      <View style={{ position: 'absolute', left: 5 * u, top: 5 * u, width: 10 * u, height: 10 * u, borderRadius: 5 * u, borderWidth: 1.2 * u, borderColor: color, opacity: 0.55 }} />
-      <View style={{ position: 'absolute', left: 8 * u, top: 8 * u, width: 4 * u, height: 4 * u, borderRadius: 2 * u, backgroundColor: color }} />
-      <View style={{ position: 'absolute', left: 13 * u, top: 13 * u, width: 11 * u, height: 11 * u, borderRadius: 5.5 * u, backgroundColor: color, borderWidth: 1.5 * u, borderColor: '#FFFFFF' }} />
+      <View style={{ position: 'absolute', left: 0, top: 1 * u, width: 20 * u, height: 20 * u, borderRadius: 4 * u, backgroundColor: sleeve, overflow: 'hidden' }}>
+        <View style={{ position: 'absolute', left: 8 * u, top: 1 * u, width: 16 * u, height: 16 * u, borderRadius: 8 * u, backgroundColor: color }} />
+        <View style={{ position: 'absolute', left: 14.5 * u, top: 7.5 * u, width: 3 * u, height: 3 * u, borderRadius: 1.5 * u, backgroundColor: sleeve }} />
+      </View>
+      <View style={{ position: 'absolute', left: 13 * u, top: 13 * u, width: 11 * u, height: 11 * u, borderRadius: 5.5 * u, backgroundColor: color, borderWidth: 1.5 * u, borderColor: page }} />
       <View style={{ position: 'absolute', left: 15.5 * u, top: 18.5 * u - bar / 2, width: 6 * u, height: bar, borderRadius: bar / 2, backgroundColor: '#FFFFFF' }} />
       <View style={{ position: 'absolute', left: 18.5 * u - bar / 2, top: 15.5 * u, width: bar, height: 6 * u, borderRadius: bar / 2, backgroundColor: '#FFFFFF' }} />
     </View>
