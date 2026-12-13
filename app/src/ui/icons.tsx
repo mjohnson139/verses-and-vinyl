@@ -261,15 +261,18 @@ export function BackIcon({ color, size = 22 }: IconProps & { size?: number }) {
   );
 }
 
-/** An album: a square sleeve with a record peeking out of its right side. */
-export function AlbumIcon({ color, size = 22 }: IconProps & { size?: number }) {
+/** Add to album: a vinyl record (rim, groove, label) with a filled plus badge on its lower right. */
+export function AddToAlbumIcon({ color, size = 22 }: IconProps & { size?: number }) {
   const u = size / 24;
-  const stroke = 2 * u;
+  const bar = 2 * u;
   return (
     <View style={{ width: size, height: size }}>
-      <View style={{ position: 'absolute', left: 12 * u, top: 6 * u, width: 11 * u, height: 11 * u, borderRadius: 6 * u, borderWidth: stroke, borderColor: color }} />
-      <View style={{ position: 'absolute', left: 1.5 * u, top: 3.5 * u, width: 15 * u, height: 17 * u, borderRadius: 4 * u, borderWidth: stroke, borderColor: color, backgroundColor: '#FFFFFF' }} />
-      <View style={{ position: 'absolute', left: 6 * u, top: 10 * u, width: 6 * u, height: 4 * u, borderRadius: 2 * u, backgroundColor: color }} />
+      <View style={{ position: 'absolute', left: 1 * u, top: 1 * u, width: 18 * u, height: 18 * u, borderRadius: 9 * u, borderWidth: 2 * u, borderColor: color }} />
+      <View style={{ position: 'absolute', left: 5 * u, top: 5 * u, width: 10 * u, height: 10 * u, borderRadius: 5 * u, borderWidth: 1.2 * u, borderColor: color, opacity: 0.55 }} />
+      <View style={{ position: 'absolute', left: 8 * u, top: 8 * u, width: 4 * u, height: 4 * u, borderRadius: 2 * u, backgroundColor: color }} />
+      <View style={{ position: 'absolute', left: 13 * u, top: 13 * u, width: 11 * u, height: 11 * u, borderRadius: 5.5 * u, backgroundColor: color, borderWidth: 1.5 * u, borderColor: '#FFFFFF' }} />
+      <View style={{ position: 'absolute', left: 15.5 * u, top: 18.5 * u - bar / 2, width: 6 * u, height: bar, borderRadius: bar / 2, backgroundColor: '#FFFFFF' }} />
+      <View style={{ position: 'absolute', left: 18.5 * u - bar / 2, top: 15.5 * u, width: bar, height: 6 * u, borderRadius: bar / 2, backgroundColor: '#FFFFFF' }} />
     </View>
   );
 }
