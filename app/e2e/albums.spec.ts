@@ -200,7 +200,8 @@ test.describe('with 500 songs and 30 albums', () => {
     // A small offset: the header stays in view, so the tap does not scroll the list itself.
     await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(120);
     const before = await list.evaluate((el) => el.scrollTop);
-    await page.getByTestId('albums-see-all').click();
+    // A click event, not Playwright's click: its scroll-into-view moves the list before the tap (a finger does not).
+    await page.getByTestId('albums-see-all').dispatchEvent('click');
     await expect(page.getByTestId('albums-screen')).toBeVisible();
     await page.getByTestId('back').click();
     await expect(page.getByTestId('albums-screen')).toHaveCount(0);
