@@ -648,7 +648,7 @@ export default function App() {
                   <View style={styles.root} {...hidden}>
                     {/* `open` changes only when the app itself replaces the song (a helper change, an Undo), never per keystroke:
                         a keystroke would remount the editor and lose the cursor. */}
-                    <EditorScreen key={`${open.id}:${open.updatedAt}`} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} hideBack={split} column={columnFor(layout)} onAddToAlbum={() => addToAlbum(open.id)} onAsk={() => openAsk()} />
+                    <EditorScreen key={`${open.id}:${open.updatedAt}`} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} hideBack={split} column={columnFor(layout)} onAddToAlbum={() => addToAlbum(open.id)} />
                   </View>
                 ) : split ? (
                   <View style={[styles.root, styles.none]} testID="no-song-open" {...hidden}>

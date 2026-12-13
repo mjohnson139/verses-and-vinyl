@@ -138,6 +138,16 @@ test('the Ask cover pre-fills the box, and an ask makes an album that Undo takes
   // No request to another host is checked here: the host guard in `fixtures.ts` fails any test that makes one.
 });
 
+test('inside a song only the song helper shows; the app-wide Ask is on My Songs (owner, 2026-12-13)', async ({ page }) => {
+  await openApp(page, roadAlbum);
+  await turnHelperOn(page);
+  await expect(page.getByTestId('ask-open')).toHaveCount(1);
+  await page.getByTestId('song-row').first().click();
+  await expect(page.getByTestId('editor')).toBeVisible();
+  await expect(page.getByTestId('helper-button')).toHaveCount(1);
+  await expect(page.getByTestId('ask-open-editor')).toHaveCount(0);
+});
+
 test('the album survives a reload after Apply', async ({ page }) => {
   await openApp(page, roadAlbum);
   await turnHelperOn(page);
@@ -165,12 +175,15 @@ test('a rename shows in the open editor, and words typed before it survive a rel
   await expect(page.getByTestId('editor')).toBeVisible();
   // Typed just now: still waiting for the autosave when the ask starts.
   await page.getByTestId('lyric-line').first().fill('Typed before the ask');
-  await page.getByTestId('ask-open-editor').click();
+  // The app-wide Ask lives outside a song (owner, 2026-12-13): go back to My Songs to ask.
+  await page.getByTestId('back').click();
+  await page.getByTestId('ask-open').click();
   await page.getByTestId('ask-input').fill('Rename this song to Paper Moons');
   await page.getByTestId('ask-send').click();
   await expect(page.getByTestId('ask-row')).toHaveCount(1);
   await page.getByTestId('ask-apply').click();
   await expect(page.getByTestId('ask-sheet')).toHaveCount(0);
+  await page.getByTestId('song-row').filter({ hasText: 'Paper Moons' }).click();
   await expect(page.getByTestId('song-title')).toHaveValue('Paper Moons');
   await expect(page.getByTestId('lyric-line').first()).toHaveValue('Typed before the ask');
 
