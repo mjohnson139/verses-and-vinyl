@@ -7,9 +7,9 @@
  * line and says what the screen should do next. Every edit returns a new
  * song, or the same object when nothing changed.
  */
-import { changeChordSymbol, charBoundaries, cleanSymbol, newId, placeChord, removeChord, updateLine } from '@verses-and-vinyl/domain';
+import { charBoundaries, cleanSymbol, nudgeTarget } from '@verses-and-vinyl/domain';
 import type { ChordAnchor, ID, IdFactory, LyricLine, Song } from '@verses-and-vinyl/domain';
-import { tapStops } from './chordLayout';
+import { runSongAction } from '../store/actions';
 
 export interface LineRef {
   sectionId: ID;
@@ -58,21 +58,23 @@ export function tapLetter(song: Song, ref: LineRef, offset: number): ChordFocus 
 }
 
 /**
- * Place the picked symbol (prototype `place`). Swapping keeps the chord's id
- * and place; otherwise a new chord goes on the letter, replacing one already
+ * Place the picked symbol (prototype `place`): the catalog's `placeChord`, or `changeChord` when swapping.
+ * Swapping keeps the chord's id and place; otherwise a new chord goes on the letter, replacing one already
  * there. `null` for an empty symbol or a line that is gone.
  */
-export function placeFromPicker(song: Song, picker: PickerState, symbol: string, makeId: IdFactory = newId): { song: Song; chordId: ID } | null {
+export function placeFromPicker(song: Song, picker: PickerState, symbol: string, makeId?: IdFactory): { song: Song; chordId: ID } | null {
   const line = findLine(song, picker);
-  if (!line || !cleanSymbol(symbol)) return null;
+  const clean = cleanSymbol(symbol);
+  if (!line || !clean) return null;
   const { replace } = picker;
+  const ref = { sectionId: picker.sectionId, lineId: picker.lineId };
   if (replace !== undefined) {
     if (!line.chords.some((c) => c.id === replace)) return null;
-    return { song: updateLine(song, picker.sectionId, picker.lineId, (l) => changeChordSymbol(l, replace, symbol)), chordId: replace };
+    return { song: runSongAction(song, 'changeChord', { ...ref, chordId: replace, symbol: clean }), chordId: replace };
   }
-  const placed = placeChord(line, picker.offset, symbol, makeId);
-  if (placed.chordId === null) return null;
-  return { song: updateLine(song, picker.sectionId, picker.lineId, () => placed.line), chordId: placed.chordId };
+  const next = runSongAction(song, 'placeChord', { ...ref, offset: picker.offset, symbol: clean }, { makeId });
+  const chordId = findLine(next, picker)?.chords.find((c) => c.offset === picker.offset)?.id;
+  return chordId === undefined ? null : { song: next, chordId };
 }
 
 /** The selected chord and its line (prototype `findSel`), or `null` if either is gone. */
@@ -82,34 +84,19 @@ export function findSelected(song: Song, sel: SelectedChord): { line: LyricLine;
   return line && chord ? { line, chord } : null;
 }
 
-/**
- * Where a nudge lands: the next letter a tap could also reach (`tapStops`), so
- * a chord never ends up inside an accented letter or a joined emoji, where no
- * tap could select it again. `undefined` at either end of the line.
- */
-function nudgeTarget(line: LyricLine, offset: number, dir: -1 | 1): number | undefined {
-  const stops = tapStops(line.text);
-  return dir > 0 ? stops.find((o) => o > offset) : stops.filter((o) => o < offset).pop();
-}
-
 /** Which way the chord can still move: false at the ends of the line. */
 export function canNudge(line: LyricLine, chord: ChordAnchor): { left: boolean; right: boolean } {
-  return { left: nudgeTarget(line, chord.offset, -1) !== undefined, right: nudgeTarget(line, chord.offset, 1) !== undefined };
+  return { left: nudgeTarget(line.text, chord.offset, -1) !== undefined, right: nudgeTarget(line.text, chord.offset, 1) !== undefined };
 }
 
 /** Slide the selected chord one letter (prototype `nudge`). A taken letter gives a message; an edge or a missing chord gives `null`. */
 export function nudgeSelected(song: Song, sel: SelectedChord, dir: -1 | 1): { song: Song } | { message: string } | null {
   const found = findSelected(song, sel);
   if (!found) return null;
-  const to = nudgeTarget(found.line, found.chord.offset, dir);
+  const to = nudgeTarget(found.line.text, found.chord.offset, dir);
   if (to === undefined) return null;
   if (found.line.chords.some((c) => c.id !== sel.chordId && c.offset === to)) return { message: NUDGE_BLOCKED };
-  return {
-    song: updateLine(song, sel.sectionId, sel.lineId, (l) => ({
-      ...l,
-      chords: l.chords.map((c) => (c.id === sel.chordId ? { ...c, offset: to } : c)).sort((a, b) => a.offset - b.offset),
-    })),
-  };
+  return { song: runSongAction(song, 'nudgeChord', { sectionId: sel.sectionId, lineId: sel.lineId, chordId: sel.chordId, dir }) };
 }
 
 /** Delete the selected chord (prototype `removeChord`), keeping what Undo needs. */
@@ -117,18 +104,24 @@ export function removeSelected(song: Song, sel: SelectedChord): { song: Song; re
   const found = findSelected(song, sel);
   if (!found) return null;
   return {
-    song: updateLine(song, sel.sectionId, sel.lineId, (l) => removeChord(l, sel.chordId)),
+    song: runSongAction(song, 'removeChord', { sectionId: sel.sectionId, lineId: sel.lineId, chordId: sel.chordId }),
     removed: { sectionId: sel.sectionId, lineId: sel.lineId, chord: found.chord },
   };
 }
 
-/** Undo of a delete: the same chord (same id) goes back, if its line is there and its letter is free. Otherwise the song, untouched. */
-export function restoreChord(song: Song, removed: RemovedChord): Song {
+/**
+ * Undo of a delete: the chord goes back on its letter, if its line is there and the letter is free. It is a
+ * new change like any other, so it goes through the catalog's `placeChord` and gets a new id. Otherwise the song, untouched.
+ */
+export function restoreChord(song: Song, removed: RemovedChord, makeId?: IdFactory): Song {
   const line = findLine(song, removed);
   const { chord } = removed;
   if (!line || chord.offset > line.text.length || !charBoundaries(line.text).includes(chord.offset)) return song;
   if (line.chords.some((c) => c.offset === chord.offset || c.id === chord.id)) return song;
-  return updateLine(song, removed.sectionId, removed.lineId, (l) => ({ ...l, chords: l.chords.concat([chord]).sort((a, b) => a.offset - b.offset) }));
+  // A chord from an older file may be too long or hold brackets: it comes back cleaned, not lost.
+  const symbol = cleanSymbol(chord.symbol);
+  if (!symbol) return song;
+  return runSongAction(song, 'placeChord', { sectionId: removed.sectionId, lineId: removed.lineId, offset: chord.offset, symbol }, { makeId });
 }
 
 /**

@@ -11,7 +11,7 @@
  * visual line before the chord (`measureRows`). Decided in #33
  * (`docs/solutions/spikes/chords-over-wrapped-lyrics.md`).
  */
-import { charBoundaries } from '@verses-and-vinyl/domain';
+import { charBoundaries, tapStops } from '@verses-and-vinyl/domain';
 import type { ChordAnchor } from '@verses-and-vinyl/domain';
 
 /** One visual line, as `onTextLayout` reports it on iOS and Android (and the web stand-in does). */
@@ -168,19 +168,6 @@ export function offsetAtPoint(text: string, lines: readonly TextLine[], xs: Read
     else break;
   }
   return hit;
-}
-
-/** Code points that only change the character before them: combining marks, variation selectors, skin tones, a joiner. */
-const JOINS_BEFORE = /^(?:\p{M}|\u200D|[\u{1F3FB}-\u{1F3FF}])/u;
-
-/**
- * The offsets a tap can land on: every code point boundary (`charBoundaries`)
- * except those inside a visible character, so a tap on ❤️ (a heart and a
- * variation selector) or on a joined emoji lands on its start, never between
- * its parts. The end of the line is always one.
- */
-export function tapStops(text: string): number[] {
-  return charBoundaries(text).filter((o) => o === 0 || o === text.length || !(JOINS_BEFORE.test(text.slice(o, o + 2)) || text[o - 1] === '\u200D'));
 }
 
 /**

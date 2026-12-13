@@ -1,4 +1,4 @@
-import { setInstrumental, setSound, soundBrief, soundPrompt, SOUND_MAX, typeBpm } from '@verses-and-vinyl/domain';
+import { soundBrief, soundPrompt, SOUND_MAX } from '@verses-and-vinyl/domain';
 import type { Song } from '@verses-and-vinyl/domain';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
@@ -6,8 +6,10 @@ import type { TextStyle } from 'react-native';
 import { ChevronDownIcon } from '../ui/icons';
 import { TextField } from '../ui/TextField';
 import { cardShadow, color, line, radius } from '../ui/theme';
+import { runSongAction } from '../store/actions';
 import { copyText } from './clipboard';
 import { stepKey } from './history';
+import { setTempoFromText } from './tempo';
 
 interface Props {
   song: Song;
@@ -68,7 +70,7 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
             testID="sound-input"
             style={styles.sound}
             value={song.sound ?? ''}
-            onChangeText={(text) => onChange((latest) => setSound(latest, text), stepKey.sound)}
+            onChangeText={(text) => onChange((latest) => runSongAction(latest, 'setSound', { sound: text }), stepKey.sound)}
             placeholder="Describe the sound: genre, instruments, mood, production…"
             placeholderTextColor={color.faint}
             accessibilityLabel="Sound description"
@@ -94,7 +96,7 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
                 value={draft}
                 onChangeText={(text) => {
                   setDraft(text);
-                  onChange((latest) => typeBpm(latest, text), stepKey.tempo);
+                  onChange((latest) => setTempoFromText(latest, text), stepKey.tempo);
                 }}
                 onFocus={() => setFocused(true)}
                 onBlur={() => {
@@ -132,7 +134,7 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
               testID="sound-instrumental"
               value={!!song.instrumental}
               disabled={!editable}
-              onValueChange={(on) => onChange((latest) => setInstrumental(latest, on), stepKey.instrumental)}
+              onValueChange={(on) => onChange((latest) => runSongAction(latest, 'setInstrumental', { on }), stepKey.instrumental)}
               trackColor={{ false: color.switchOff, true: color.lyricsThumb }}
               ios_backgroundColor={color.switchOff}
               thumbColor="#FFFFFF"

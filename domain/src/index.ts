@@ -17,3 +17,4 @@ export * from './docsExport';
 export * from './albums';
 export * from './views';
 export * as songHelper from './songHelper';
+export * from './actions';

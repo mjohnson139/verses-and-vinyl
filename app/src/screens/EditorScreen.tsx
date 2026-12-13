@@ -1,4 +1,5 @@
-import { buildReview, checkpoint, makeVersion, touch } from '@verses-and-vinyl/domain';
+import { SONG_TITLE_MAX, buildReview, checkpoint, makeVersion, touch } from '@verses-and-vinyl/domain';
+import { onActionRejected, runSongAction } from '../store/actions';
 import type { ID, Review, Song, Version } from '@verses-and-vinyl/domain';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TextStyle } from 'react-native';
@@ -39,7 +40,7 @@ import { SoundPanel } from '../editor/SoundPanel';
 import { SongDetails } from '../editor/SongDetails';
 import { LineField } from '../editor/LineField';
 import type { LineFieldHandle } from '../editor/LineField';
-import { backspace, enter, typeText, withEditableLines } from '../editor/lineEdit';
+import { backspace, cutToLimit, enter, typeText, withEditableLines } from '../editor/lineEdit';
 import type { LineEdit } from '../editor/lineEdit';
 import { canNudge, findSelected, letterContext, nudgeSelected, placeFromPicker, removeSelected, scrollForTap, tapLetter, undoRemoval, usedChords } from '../editor/chordMode';
 import type { PickerState, RemovedChord, SelectedChord } from '../editor/chordMode';
@@ -179,6 +180,10 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
     if (latest.current.updatedAt !== initial.updatedAt) void keepEdits(latest.current, now()).catch(() => undefined);
     onBack(latest.current);
   };
+  // The title as typed: `renameSong` trims it, so a trailing space would vanish before the next letter. It shows
+  // while it still means the stored title; an Undo or a restore shows the stored one.
+  const [titleDraft, setTitleDraft] = useState(song.title);
+  const titleShown = titleDraft.trim() === song.title ? titleDraft : song.title;
   const [mode, setMode] = useState<EditorMode>('lyrics');
   // The Key & tempo sheet: opened by the pills under the title, or by the Key field on the Sound tab.
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -240,6 +245,8 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
     setToast(next);
     toastTimer.current = setTimeout(() => setToast(null), next.removed || next.history ? TOAST_UNDO_MS : TOAST_MS);
   };
+  // A change the catalog refused (a bug, not a mistake of the songwriter's): say so, never fail quietly.
+  useEffect(() => onActionRejected((text) => flash({ text })), []);
   const hideToast = () => {
     clearTimeout(toastTimer.current);
     setToast(null);
@@ -543,8 +550,13 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
               <TextInput
                 testID="song-title"
                 style={styles.title}
-                value={song.title}
-                onChangeText={(title) => commit({ ...latest.current, title }, stepKey.title)}
+                value={titleShown}
+                maxLength={SONG_TITLE_MAX}
+                onChangeText={(typed) => {
+                  const title = cutToLimit(typed, SONG_TITLE_MAX);
+                  setTitleDraft(title);
+                  commit(runSongAction(latest.current, 'renameSong', { title }), stepKey.title);
+                }}
                 placeholder="Name your song"
                 placeholderTextColor={color.faint}
                 accessibilityLabel="Song title"

@@ -1,5 +1,5 @@
-import { createSong, isBlankSong } from '@verses-and-vinyl/domain';
-import type { Album, ID, Song, SongView } from '@verses-and-vinyl/domain';
+import { isBlankSong } from '@verses-and-vinyl/domain';
+import type { AppState as ActionState, Album, ID, Song, SongView } from '@verses-and-vinyl/domain';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -20,12 +20,16 @@ import type { IncomingFile } from './src/library/restore';
 import { shareFile } from './src/library/shareFile';
 import type { SaveStatus } from './src/library/autosave';
 import { openAfterDelete } from './src/library/pane';
+import { undoCall, readyToRun } from './src/library/albumUndo';
+import type { AlbumCall } from './src/library/albumUndo';
 import { deletedToast, leaveAction, removeEntry, sameEntries, upsertEntry } from './src/library/library';
 import { AlbumScreen } from './src/screens/AlbumScreen';
 import { EditorScreen } from './src/screens/EditorScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { store } from './src/store';
+import { libraryState, onActionRejected, runAction, tryRunAction } from './src/store/actions';
+import { commitState } from './src/store/commitState';
 import { deviceFs, storeRoot } from './src/store/deviceFs';
 import type { SongEntry } from './src/store';
 import { LIST_WIDTH, columnFor, layoutFor } from './src/ui/layout';
@@ -35,8 +39,15 @@ const TOAST_MS = 4500;
 /** How many deleted songs Undo on My Songs can bring back. */
 const UNDO_LIMIT = 20;
 
+/** Where a deleted song was on an album, so Undo puts it back there. */
+interface Placed {
+  albumId: ID;
+  at: number;
+}
+
 interface Deleted {
   song: Song;
+  placed: Placed[];
   text: string;
 }
 
@@ -53,7 +64,7 @@ export default function App() {
   const [deleted, setDeleted] = useState<Deleted | null>(null);
   // Undo and Redo on My Songs (owner, 2026-12-12: "Undo redo?"): deleted songs to bring back, newest last, and
   // songs brought back that Redo deletes again. A new delete clears Redo. Kept in memory only, until the app closes.
-  const [undoable, setUndoable] = useState<Song[]>([]);
+  const [undoable, setUndoable] = useState<{ song: Song; placed: Placed[] }[]>([]);
   const [redoable, setRedoable] = useState<Song[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [albums, setAlbums] = useState<Album[]>([]);
@@ -248,6 +259,18 @@ export default function App() {
   );
   useIncomingFiles(onShared);
 
+  // A change the catalog refused from My Songs or an album: say so. The editor shows its own toast.
+  useEffect(
+    () =>
+      onActionRejected((text) => {
+        if (editing.current) return;
+        clearTimeout(shareTimer.current);
+        setShareNote(text);
+        shareTimer.current = setTimeout(() => setShareNote(null), TOAST_MS);
+      }),
+    [],
+  );
+
   // Android back in Settings goes back to My Songs.
   useEffect(() => {
     if (!settingsOpen) return;
@@ -286,40 +309,70 @@ export default function App() {
     if (d) toastTimer.current = setTimeout(() => setDeleted(null), TOAST_MS);
   };
 
-  // An album change: stamp it, show it, save it. `undoText` adds a toast whose Undo saves the album as it was.
-  const saveAlbumChange = (next: Album) => {
-    const stamped = { ...next, updatedAt: Date.now() };
+  const setAlbumList = (next: Album[]) => {
     // The ref now, not after the render: a second change in the same frame must see this one.
-    albumsRef.current = [...albumsRef.current.filter((a) => a.id !== stamped.id), stamped];
-    setAlbums((list) => [...list.filter((a) => a.id !== stamped.id), stamped]);
-    store.saveAlbum(stamped).catch(() => setStatus('error'));
+    albumsRef.current = next;
+    setAlbums(next);
   };
-  const showAlbumToast = (text: string, undoTo: Album) => {
+  // After a write that failed: the list on screen goes back to what the store holds.
+  const resyncAlbums = () => {
+    store.listAlbums().then(setAlbumList, () => undefined);
+  };
+  // The state the actions check ids against: the songs in the list, and the open one (a new song is not in the list yet).
+  const listState = (): ActionState => {
+    const entries = entriesRef.current;
+    const song = editing.current;
+    return libraryState(song && !entries.some((e) => e.id === song.id) ? [...entries, song] : entries, albumsRef.current);
+  };
+  // Every change goes through the catalog; what changed is written by `commitState`.
+  const write = (before: ActionState, after: ActionState) => {
+    void commitState(store, before, after).catch(() => {
+      setStatus('error');
+      resyncAlbums();
+    });
+  };
+  const showAlbumToast = (text: string, undo: AlbumCall) => {
     clearTimeout(toastTimer.current);
     setDeleted(null);
     const onUndo = () => {
       showToast(null);
-      saveAlbumChange(undoTo);
+      const before = listState();
+      const call = readyToRun(undo, before);
+      if (!call) return;
+      const result = runAction(before, call.name, call.input, call.ctx);
+      if (!result.ok) return;
+      setAlbumList(result.state.albums);
+      write(before, result.state);
     };
     setAlbumToast({ text, onUndo });
     toastTimer.current = setTimeout(() => setAlbumToast(null), TOAST_MS);
   };
-  const changeAlbum = (next: Album, undoText?: string) => {
-    const before = albumsRef.current.find((a) => a.id === next.id);
-    saveAlbumChange(next);
-    if (undoText && before) showAlbumToast(undoText, before);
+  // An album change. `undoText` adds a toast whose Undo runs the action that reverses it.
+  const runAlbumAction = (name: string, call: object, undoText?: string) => {
+    const input = call as { albumId?: ID; songId?: ID };
+    const before = listState();
+    const result = runAction(before, name, call);
+    if (!result.ok) return;
+    const undo = undoText && input.albumId ? undoCall(before, name, { albumId: input.albumId, songId: input.songId }) : null;
+    setAlbumList(result.state.albums);
+    write(before, result.state);
+    if (undoText && undo) showAlbumToast(undoText, undo);
     // A change with no Undo (rename, colour, a tick) ends an older Undo, which would put back the album from before it.
     else if (albumToast) {
       clearTimeout(toastTimer.current);
       setAlbumToast(null);
     }
   };
-  // Songs are not touched: the file becomes a tombstone, and Undo writes the album over it.
+  // Songs are not touched: the file becomes a tombstone, and Undo makes the album again.
   const removeAlbum = (album: Album) => {
-    setAlbums((list) => list.filter((a) => a.id !== album.id));
+    const before = listState();
+    const result = runAction(before, 'deleteAlbum', { albumId: album.id });
+    if (!result.ok) return;
+    const undo = undoCall(before, 'deleteAlbum', { albumId: album.id });
+    setAlbumList(result.state.albums);
     setOpenAlbumId(null);
-    store.deleteAlbum(album.id).catch(() => setStatus('error'));
-    showAlbumToast(`Deleted ${album.name}`, album);
+    write(before, result.state);
+    if (undo) showAlbumToast(`Deleted ${album.name}`, undo);
   };
   const addToAlbum = (id: ID) => {
     setAddToId(id);
@@ -338,7 +391,10 @@ export default function App() {
   const onNew = async () => {
     showToast(null);
     await leaveOpen();
-    edit(createSong(Date.now()));
+    // Not saved yet: the autosave writes it with its first word, and a blank one is dropped on leaving.
+    const made = runAction({ songs: [], albums: [] }, 'newSong', {});
+    const song = made.ok ? made.state.songs[0] : undefined;
+    if (song) edit(song);
   };
   const onOpen = async (id: ID) => {
     if (split && editing.current?.id === id) return;
@@ -360,7 +416,31 @@ export default function App() {
     try {
       const song = autosave.latest(id) ?? (await store.loadSong(id));
       await autosave.discard(id);
-      await store.deleteSong(id);
+      // A song with no file is still a row in the list: its entry stands in, for the action to find it.
+      const subject = song ?? libraryState(entriesRef.current.filter((e) => e.id === id), []).songs[0];
+      // Read now, after the waits above: an album changed meanwhile must not be written over.
+      const albumsBefore = albumsRef.current;
+      const before: ActionState = { songs: subject ? [subject] : [], albums: albumsBefore };
+      const result = tryRunAction(before, 'deleteSong', { songId: id });
+      if (result.ok) {
+        // The action also takes the song off its albums: the places are kept for Undo.
+        const placed = albumsBefore.flatMap((a) => (a.trackIds.includes(id) ? [{ albumId: a.id, at: a.trackIds.indexOf(id) }] : []));
+        // The list now, before the writes: a second change in the same frame must see it.
+        setAlbumList(result.state.albums);
+        try {
+          await commitState(store, before, result.state);
+        } catch (e) {
+          resyncAlbums();
+          throw e;
+        }
+        if (song) {
+          if (!fromRedo) showToast({ song, placed, text: deletedToast(song) });
+          setUndoable((list) => [...list.filter((e) => e.song.id !== song.id), { song, placed }].slice(-UNDO_LIMIT));
+        }
+      } else {
+        // The action could not find the song, but the row must still go: write the tombstone.
+        await store.deleteSong(id);
+      }
       // The helper's chat lives only as long as the song.
       removeChat(deviceFs, storeRoot, id);
       setEntries((list) => removeEntry(list, id));
@@ -368,23 +448,34 @@ export default function App() {
         editing.current = null;
         setOpen(null);
       }
-      if (song) {
-        if (!fromRedo) showToast({ song, text: deletedToast(song) });
-        setUndoable((list) => [...list.filter((s) => s.id !== song.id), song].slice(-UNDO_LIMIT));
-      }
       if (!fromRedo) setRedoable([]);
     } catch {
       setStatus('error');
     }
   };
   const onUndo = async () => {
-    const song = deleted?.song ?? undoable[undoable.length - 1];
-    if (!song) return;
+    const entry = deleted ?? undoable[undoable.length - 1];
+    if (!entry) return;
+    const { song, placed } = entry;
     edits.current++;
     try {
-      await store.saveSong(song);
+      // The song comes back with its places on the albums that still exist.
+      const albums = albumsRef.current;
+      const before: ActionState = { songs: [], albums };
+      let after: ActionState = { songs: [song], albums };
+      for (const p of placed) {
+        const put = runAction(after, 'addToAlbum', { albumId: p.albumId, songIds: [song.id], at: p.at });
+        if (put.ok) after = put.state;
+      }
+      setAlbumList(after.albums);
+      try {
+        await commitState(store, before, after);
+      } catch (e) {
+        resyncAlbums();
+        throw e;
+      }
       showToast(null);
-      setUndoable((list) => list.filter((s) => s.id !== song.id));
+      setUndoable((list) => list.filter((e) => e.song.id !== song.id));
       setRedoable((list) => [...list, song]);
       setEntries((list) => upsertEntry(list, song));
     } catch {
@@ -428,7 +519,7 @@ export default function App() {
                 {split || !open ? (
                   <View style={split ? styles.listPane : styles.root} {...hidden}>
                     {openAlbum ? (
-                      <AlbumScreen album={openAlbum} entries={entries} now={now} openId={split ? open?.id : null} notice={notice} onBack={() => setOpenAlbumId(null)} onOpenSong={onOpen} onChange={changeAlbum} onDelete={() => removeAlbum(openAlbum)} />
+                      <AlbumScreen album={openAlbum} entries={entries} now={now} openId={split ? open?.id : null} notice={notice} onBack={() => setOpenAlbumId(null)} onOpenSong={onOpen} onAction={runAlbumAction} onDelete={() => removeAlbum(openAlbum)} />
                     ) : (
                       <LibraryScreen albums={albums} view={view} onView={setView} onOpenAlbum={setOpenAlbumId} onAddToAlbum={addToAlbum} entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={notice} history={{ canUndo: undoable.length > 0, canRedo: redoable.length > 0, onUndo, onRedo }} />
                     )}
@@ -451,7 +542,7 @@ export default function App() {
                 ) : null}
               </View>
             </LayoutAnimationConfig>
-            <AddToAlbumSheet visible={addOpen} songId={addToId} albums={albums} onChange={changeAlbum} onClose={() => setAddOpen(false)} />
+            <AddToAlbumSheet visible={addOpen} songId={addToId} albums={albums} onAction={runAlbumAction} onClose={() => setAddOpen(false)} />
             <StatusBar style="dark" />
           </SafeAreaView>
         </SafeAreaProvider>

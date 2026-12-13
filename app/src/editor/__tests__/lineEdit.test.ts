@@ -1,5 +1,5 @@
 import type { IdFactory, LyricLine, Song } from '@verses-and-vinyl/domain';
-import { backspace, enter, typeText, typedBreakAt, withEditableLines } from '../lineEdit';
+import { backspace, cutToLimit, enter, typeText, typedBreakAt, withEditableLines } from '../lineEdit';
 
 function counter(prefix = 'n'): IdFactory {
   let n = 0;
@@ -99,7 +99,19 @@ describe('backspace', () => {
   });
 });
 
+describe('cutToLimit', () => {
+  it('keeps a short text and cuts a long one by code points', () => {
+    expect(cutToLimit('abc', 3)).toBe('abc');
+    expect(cutToLimit('a\u{1F3B5}b\u{1F3B5}', 3)).toBe('a\u{1F3B5}b');
+  });
+});
+
 describe('typeText', () => {
+  it('cuts a paste over the limit instead of dropping it', () => {
+    const { song: s } = typeText(song(), 'v', 'b', 'x'.repeat(100_050), counter());
+    expect(texts(s)[1]).toHaveLength(100_000);
+  });
+
   it('plain typing keeps the field caret and moves chords with their letters', () => {
     const { song: s, caret, key } = typeText(song(), 'v', 'a', 'oh hello world', counter());
     expect(key).toBe('type:a');

@@ -1,5 +1,6 @@
-import { deleteOccurrence, moveOccurrence } from '@verses-and-vinyl/domain';
+import { occurrenceCount } from '@verses-and-vinyl/domain';
 import type { ID, SectionKind, Song } from '@verses-and-vinyl/domain';
+import { runSongAction } from '../store/actions';
 import { playCounts } from './sections';
 
 export const ARRANGE_TITLE = 'Arrange song';
@@ -55,7 +56,7 @@ export function arrangeButtonLabel(name: string): string {
 
 /** Prototype `moveOcc`: the moved part stays highlighted. At either end the song is the same object. */
 export function moveAt(song: Song, occurrenceId: ID, dir: -1 | 1): { song: Song; focusId: ID } {
-  return { song: moveOccurrence(song, occurrenceId, dir), focusId: occurrenceId };
+  return { song: runSongAction(song, 'moveSection', { occurrenceId, delta: dir }), focusId: occurrenceId };
 }
 
 export function deleteMessage(name: string, othersLeft: number): string {
@@ -64,7 +65,11 @@ export function deleteMessage(name: string, othersLeft: number): string {
 
 /** Prototype `deleteOcc`: the next part (or the new last one) is highlighted. null for an unknown id. */
 export function deleteAt(song: Song, occurrenceId: ID): { song: Song; focusId: ID | null; message: string } | null {
-  const r = deleteOccurrence(song, occurrenceId);
-  if (!r) return null;
-  return { song: r.song, focusId: r.focusId, message: deleteMessage(r.section?.name ?? 'section', r.othersLeft) };
+  const idx = song.arrangement.findIndex((o) => o.id === occurrenceId);
+  const occ = song.arrangement[idx];
+  if (!occ) return null;
+  const next = runSongAction(song, 'removeSection', { occurrenceId });
+  const rest = next.arrangement;
+  const focusId = rest.length ? (rest[Math.min(idx, rest.length - 1)]?.id ?? null) : null;
+  return { song: next, focusId, message: deleteMessage(song.sections[occ.sectionId]?.name ?? 'section', occurrenceCount(song, occ.sectionId) - 1) };
 }

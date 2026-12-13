@@ -131,10 +131,18 @@ describe('remove and restore', () => {
     expect(findSelected(song, sel)?.chord.symbol).toBe('G');
     expect(findSelected(song, { ...sel, chordId: 'zz' })).toBeNull();
   });
-  it('gives back the same chord, so the line is deep-equal to before', () => {
+  it('puts the chord back on its letter (as a new chord: a placeChord action)', () => {
     const r = removeSelected(song, sel)!;
     expect(chordsOf(r.song)).toHaveLength(1);
-    expect(restoreChord(r.song, r.removed).sections).toEqual(song.sections);
+    const back = restoreChord(r.song, r.removed, counter());
+    expect(back.sections.v!.lines[0]!.chords.map((c) => [c.id, c.symbol, c.offset])).toEqual([['new1', 'G', 0], ['c2', 'D', 6]]);
+  });
+  it('brings back a legacy long or bracketed symbol, cleaned', () => {
+    const r = removeSelected(song, sel)!;
+    const long = restoreChord(r.song, { ...r.removed, chord: { id: 'c1', symbol: 'Gmaj7add9sus4b5', offset: 0 } }, counter());
+    expect(long.sections.v!.lines[0]!.chords.find((c) => c.offset === 0)!.symbol).toBe('Gmaj7add9sus');
+    const bracketed = restoreChord(r.song, { ...r.removed, chord: { id: 'c1', symbol: '[Am]', offset: 0 } }, counter());
+    expect(bracketed.sections.v!.lines[0]!.chords.find((c) => c.offset === 0)!.symbol).toBe('Am');
   });
   it('returns the same song when the line is gone or the letter is taken', () => {
     const r = removeSelected(song, sel)!;
@@ -154,7 +162,8 @@ describe('undoRemoval', () => {
   const song = songOf([lineOf('l1', 'hello world', [['c1', 'G', 0]])]);
   const removed = removeSelected(song, { ...ref, chordId: 'c1' })!;
   it('puts the chord back', () => {
-    expect((undoRemoval(removed.song, removed.removed) as { song: Song }).song.sections).toEqual(song.sections);
+    const back = (undoRemoval(removed.song, removed.removed) as { song: Song }).song;
+    expect(back.sections.v!.lines[0]!.chords.map((c) => [c.symbol, c.offset])).toEqual([['G', 0]]);
   });
   it('says so when another chord took the letter', () => {
     const taken = placeFromPicker(removed.song, { ...ref, offset: 0 }, 'C', counter())!.song;

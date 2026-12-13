@@ -1,5 +1,5 @@
 import { createAlbum, createSong } from '@verses-and-vinyl/domain';
-import { ago, albumCover, coverLetter, coverStyle, deletedToast, leaveAction, librarySubtitle, removeEntry, rowMeta, sameEntries, stepTrack, trackCountLabel, upsertEntry } from '../library';
+import { ago, albumCover, coverLetter, coverStyle, deletedToast, leaveAction, librarySubtitle, removeEntry, rowMeta, sameEntries, stepMove, trackCountLabel, upsertEntry } from '../library';
 
 const e = (id: string, updatedAt: number, title = id) => ({ id, title, updatedAt });
 
@@ -103,10 +103,10 @@ describe('albums in the library', () => {
   it('steps a track past a deleted song, and stops at the ends', () => {
     const album = createAlbum('Road', 1, { trackIds: ['a', 'gone', 'b', 'c'] })!;
     const shown = ['a', 'b', 'c'];
-    expect(stepTrack(album, shown, 'b', -1).trackIds).toEqual(['b', 'a', 'gone', 'c']);
-    expect(stepTrack(album, shown, 'a', 1).trackIds).toEqual(['gone', 'b', 'a', 'c']);
-    expect(stepTrack(album, shown, 'a', -1)).toBe(album);
-    expect(stepTrack(album, shown, 'c', 1)).toBe(album);
-    expect(stepTrack(album, shown, 'zzz', 1)).toBe(album);
+    expect(stepMove(album, shown, 'b', -1)).toEqual({ songId: 'b', to: 0 });
+    expect(stepMove(album, shown, 'a', 1)).toEqual({ songId: 'a', to: 2 });
+    expect(stepMove(album, shown, 'a', -1)).toBeNull();
+    expect(stepMove(album, shown, 'c', 1)).toBeNull();
+    expect(stepMove(album, shown, 'zzz', 1)).toBeNull();
   });
 });

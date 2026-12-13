@@ -13,7 +13,6 @@ import {
   offsetAtPoint,
   offsetXs,
   placeChords,
-  tapStops,
   usableLines,
 } from '../chordLayout';
 import type { TextLine } from '../chordLayout';
@@ -140,15 +139,6 @@ describe('offsetAtPoint', () => {
     const hits = new Set<number>();
     for (let x = 0; x < 120; x += 3) hits.add(offsetAtPoint(t, l, all, x, 30)!);
     expect([...hits].sort((a, b) => a - b)).toEqual([0, 1, 2, 4, 5, 7, 8, 9]);
-  });
-});
-
-describe('tapStops', () => {
-  it('skips the parts of a character', () => {
-    expect(tapStops('a❤️b')).toEqual([0, 1, 3, 4]);
-    expect(tapStops('éx')).toEqual([0, 2, 3]);
-    expect(tapStops('👍🏽!')).toEqual([0, 4, 5]);
-    expect(tapStops('👩‍🎤')).toEqual([0, 5]);
   });
 });
 

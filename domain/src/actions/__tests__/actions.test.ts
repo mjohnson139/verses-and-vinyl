@@ -1,0 +1,266 @@
+import type { Album } from '../../albums';
+import { counter, paperPlanets } from '../../__tests__/fixtures';
+import type { Song } from '../../types';
+import { runCatalogAction, type AppState } from '..';
+
+const NOW = 5000;
+const album = (id: string, trackIds: string[]): Album => ({ id, name: id, color: 'pink', trackIds, updatedAt: 1, schemaVersion: 1 });
+const other = (): Song => ({ ...paperPlanets(), id: 's2', title: 'Other' });
+const demo = (): AppState => ({ songs: [{ ...paperPlanets(), id: 's1' }, other()], albums: [album('a1', ['s1', 's2']), album('a2', ['s2'])] });
+const ctx = () => ({ now: NOW, makeId: counter('n') });
+
+function run(state: AppState, name: string, raw: unknown): AppState {
+  const r = runCatalogAction(state, name, raw, ctx());
+  if (!r.ok) throw new Error(r.reason);
+  return r.state;
+}
+function reject(state: AppState, name: string, raw: unknown): string {
+  const r = runCatalogAction(state, name, raw, ctx());
+  if (r.ok) throw new Error('expected a reject');
+  return r.reason;
+}
+const song = (st: AppState, id = 's1') => st.songs.find((s) => s.id === id)!;
+const L = { songId: 's1', sectionId: 'v1', lineId: 'v1a' };
+
+describe('runCatalogAction', () => {
+  it('rejects an unknown action', () => {
+    expect(reject(demo(), 'nope', {})).toMatch(/no action called "nope"/i);
+    expect(reject(demo(), '__proto__', {})).toMatch(/no action/i);
+  });
+});
+
+describe('song actions', () => {
+  it('newSong appends a song with the options', () => {
+    const st = run(demo(), 'newSong', { title: '  Hi ', key: 'E minor', bpm: 100, sound: 'warm' });
+    const s = st.songs[2]!;
+    expect(s).toMatchObject({ id: 'n3', title: 'Hi', key: 'E minor', bpm: 100, sound: 'warm', updatedAt: NOW });
+    expect(st.songs.slice(0, 2)).toEqual(demo().songs);
+    expect(reject(demo(), 'newSong', { bpm: 10 })).toMatch(/bpm: must be at least 30/);
+  });
+
+  it('renameSong changes the title and stamps the song only', () => {
+    const before = demo();
+    const st = run(before, 'renameSong', { songId: 's1', title: ' New ' });
+    expect(song(st).title).toBe('New');
+    expect(song(st).updatedAt).toBe(NOW);
+    expect(st.songs[1]).toBe(before.songs[1]);
+    expect(st.albums).toBe(before.albums);
+    expect(reject(before, 'renameSong', { songId: 'x', title: 'a' })).toBe('No song with id "x".');
+  });
+
+  it('keeps the state when nothing changes', () => {
+    const before = demo();
+    expect(run(before, 'renameSong', { songId: 's1', title: 'Paper Planets' })).toBe(before);
+  });
+
+  it('deleteSong removes the song and takes it off every album', () => {
+    const before = demo();
+    const st = run(before, 'deleteSong', { songId: 's2' });
+    expect(st.songs.map((s) => s.id)).toEqual(['s1']);
+    expect(st.albums.map((a) => a.trackIds)).toEqual([['s1'], []]);
+    expect(st.albums.every((a) => a.updatedAt === NOW)).toBe(true);
+    const st2 = run(before, 'deleteSong', { songId: 's1' });
+    expect(st2.albums[1]).toBe(before.albums[1]);
+    expect(reject(before, 'deleteSong', { songId: 'x' })).toMatch(/No song/);
+  });
+
+  it('setKey, setTempo, setSound and setInstrumental', () => {
+    let st = run(demo(), 'setKey', { songId: 's1', key: 'C major' });
+    st = run(st, 'setTempo', { songId: 's1', bpm: null });
+    st = run(st, 'setSound', { songId: 's1', sound: 'dreamy' });
+    st = run(st, 'setInstrumental', { songId: 's1', on: true });
+    expect(song(st)).toMatchObject({ key: 'C major', bpm: null, sound: 'dreamy', instrumental: true, updatedAt: NOW });
+    expect(reject(demo(), 'setKey', { songId: 's1', key: 'H major' })).toMatch(/key: must be one of/);
+    expect(reject(demo(), 'setTempo', { songId: 's1', bpm: 301 })).toMatch(/at most 300/);
+  });
+
+  it('addSection and repeatChorus add to the play order', () => {
+    let st = run(demo(), 'addSection', { songId: 's1', kind: 'bridge', name: ' Mid ' });
+    expect(song(st).arrangement).toHaveLength(5);
+    const sec = Object.values(song(st).sections).find((s) => s.kind === 'bridge')!;
+    expect(sec.name).toBe('Mid');
+    st = run(st, 'repeatChorus', { songId: 's1' });
+    expect(song(st).arrangement.at(-1)!.sectionId).toBe('ch');
+    expect(reject(demo(), 'addSection', { songId: 's1', kind: 'solo' })).toMatch(/kind: must be one of/);
+  });
+
+  it('moveSection moves one place and rejects at the ends', () => {
+    const st = run(demo(), 'moveSection', { songId: 's1', occurrenceId: 'o2', delta: -1 });
+    expect(song(st).arrangement.map((o) => o.id)).toEqual(['o2', 'o1', 'o3', 'o4']);
+    expect(song(st).updatedAt).toBe(NOW);
+    expect(reject(demo(), 'moveSection', { songId: 's1', occurrenceId: 'o1', delta: -1 })).toMatch(/already first/);
+    expect(reject(demo(), 'moveSection', { songId: 's1', occurrenceId: 'o4', delta: 1 })).toMatch(/already last/);
+  });
+
+  it('removeSection takes one place out of the play order', () => {
+    const st = run(demo(), 'removeSection', { songId: 's1', occurrenceId: 'o4' });
+    expect(song(st).arrangement.map((o) => o.id)).toEqual(['o1', 'o2', 'o3']);
+    expect(reject(demo(), 'removeSection', { songId: 's1', occurrenceId: 'zz' })).toMatch(/No section in the play order/);
+  });
+
+  it('unlinkSection gives a repeated section its own copy', () => {
+    const st = run(demo(), 'unlinkSection', { songId: 's1', occurrenceId: 'o4' });
+    expect(song(st).arrangement[3]!.sectionId).not.toBe('ch');
+    expect(reject(demo(), 'unlinkSection', { songId: 's1', occurrenceId: 'o1' })).toMatch(/plays only once/);
+  });
+
+  it('renameSection trims and rejects an empty name', () => {
+    const st = run(demo(), 'renameSection', { songId: 's1', sectionId: 'v2', name: ' Verse Two ' });
+    expect(song(st).sections.v2!.name).toBe('Verse Two');
+    expect(reject(demo(), 'renameSection', { songId: 's1', sectionId: 'v2', name: '  ' })).toMatch(/empty/);
+    expect(reject(demo(), 'renameSection', { songId: 's1', sectionId: 'constructor', name: 'a' })).toMatch(/No section/);
+  });
+
+  it('setLineText keeps chords on their letters and a newline makes more lines', () => {
+    const st = run(demo(), 'setLineText', { ...L, text: 'Streetlights hum\nlike a radio song' });
+    expect(song(st).sections.v1!.lines.map((l) => l.text)).toEqual(['Streetlights hum', 'like a radio song', "I've been humming it all night long"]);
+    expect(reject(demo(), 'setLineText', { ...L, lineId: 'zz', text: 'a' })).toMatch(/No line/);
+  });
+
+  it('addLine adds after a line or at the end', () => {
+    let st = run(demo(), 'addLine', { songId: 's1', sectionId: 'v1', afterLineId: 'v1a', text: 'mid' });
+    expect(song(st).sections.v1!.lines.map((l) => l.text)[1]).toBe('mid');
+    st = run(st, 'addLine', { songId: 's1', sectionId: 'v1' });
+    expect(song(st).sections.v1!.lines).toHaveLength(4);
+    expect(reject(demo(), 'addLine', { songId: 's1', sectionId: 'v1', afterLineId: 'zz' })).toMatch(/No line/);
+  });
+
+  it('splitLine and joinLine', () => {
+    let st = run(demo(), 'splitLine', { ...L, at: 10 });
+    expect(song(st).sections.v1!.lines.map((l) => l.text).slice(0, 2)).toEqual(['Streetligh', 'ts hum like a radio song']);
+    st = run(st, 'joinLine', { songId: 's1', sectionId: 'v1', lineId: song(st).sections.v1!.lines[1]!.id });
+    expect(song(st).sections.v1!.lines[0]!.text).toBe('Streetlights hum like a radio song');
+    expect(reject(demo(), 'splitLine', { ...L, at: 999 })).toMatch(/at: must be the start of a letter/);
+    expect(reject(demo(), 'joinLine', L)).toMatch(/first line/);
+  });
+
+  it('placeChord, changeChord, nudgeChord and removeChord', () => {
+    let st = run(demo(), 'placeChord', { ...L, offset: 3, symbol: ' F#m ' });
+    const chords = () => song(st).sections.v1!.lines[0]!.chords;
+    expect(chords().find((c) => c.offset === 3)!.symbol).toBe('F#m');
+    const id = chords().find((c) => c.offset === 3)!.id;
+    st = run(st, 'changeChord', { ...L, chordId: id, symbol: 'A' });
+    expect(chords().find((c) => c.id === id)!.symbol).toBe('A');
+    st = run(st, 'nudgeChord', { ...L, chordId: id, dir: 1 });
+    expect(chords().find((c) => c.id === id)!.offset).toBe(4);
+    st = run(st, 'removeChord', { ...L, chordId: id });
+    expect(chords().some((c) => c.id === id)).toBe(false);
+    expect(song(st).updatedAt).toBe(NOW);
+    expect(reject(demo(), 'placeChord', { ...L, offset: 3, symbol: '[]' })).toMatch(/symbol/);
+    expect(reject(demo(), 'placeChord', { ...L, offset: 999, symbol: 'G' })).toMatch(/offset/);
+    expect(reject(demo(), 'changeChord', { ...L, chordId: 'zz', symbol: 'G' })).toMatch(/No chord/);
+  });
+
+  it('nudgeChord says why it cannot move', () => {
+    expect(reject(demo(), 'nudgeChord', { ...L, chordId: 'v1ac1', dir: -1 })).toMatch(/end of the line/);
+  });
+});
+
+describe('no change keeps ===', () => {
+  const same = (name: string, raw: unknown, before = demo()) => expect(run(before, name, raw)).toBe(before);
+
+  it('song actions', () => {
+    same('renameSong', { songId: 's1', title: 'Paper Planets' });
+    same('setKey', { songId: 's1', key: song(demo()).key ?? '' });
+    same('setTempo', { songId: 's1', bpm: song(demo()).bpm ?? null });
+    same('setSound', { songId: 's1', sound: song(demo()).sound ?? '' });
+    same('setInstrumental', { songId: 's1', on: !!song(demo()).instrumental });
+    same('renameSection', { songId: 's1', sectionId: 'v2', name: song(demo()).sections.v2!.name });
+    same('setLineText', { ...L, text: song(demo()).sections.v1!.lines[0]!.text });
+    const first = song(demo()).sections.v1!.lines[0]!.chords[0]!;
+    same('placeChord', { ...L, offset: first.offset, symbol: first.symbol });
+    same('changeChord', { ...L, chordId: first.id, symbol: first.symbol });
+  });
+
+  it('album actions', () => {
+    same('renameAlbum', { albumId: 'a1', name: 'a1' });
+    same('setAlbumColor', { albumId: 'a1', color: 'pink' });
+    same('addToAlbum', { albumId: 'a1', songIds: ['s1', 's2'] });
+    same('moveTrack', { albumId: 'a1', songId: 's1', to: 0 });
+  });
+
+  it('actions that always change something never come back as ===', () => {
+    const before = demo();
+    expect(run(before, 'newSong', {})).not.toBe(before);
+    expect(run(before, 'repeatChorus', { songId: 's1' })).not.toBe(before);
+    expect(run(before, 'addLine', { songId: 's1', sectionId: 'v1' })).not.toBe(before);
+    expect(run(before, 'removeChord', { ...L, chordId: 'v1ac1' })).not.toBe(before);
+  });
+});
+
+describe('chord and split places', () => {
+  const emoji = (): AppState => {
+    const st = demo();
+    const s = song(st);
+    s.sections.v1!.lines[0] = { id: 'v1a', text: 'a❤️e\u0301 👩‍🎤!', chords: [] };
+    return st;
+  };
+  it('refuses a place inside a letter, as a tap cannot reach it', () => {
+    for (const offset of [2, 4, 8]) expect(reject(emoji(), 'placeChord', { ...L, offset, symbol: 'G' })).toMatch(/start of a letter/);
+    for (const at of [2, 4, 8]) expect(reject(emoji(), 'splitLine', { ...L, at })).toMatch(/start of a letter/);
+    expect(song(run(emoji(), 'placeChord', { ...L, offset: 1, symbol: 'G' })).sections.v1!.lines[0]!.chords[0]!.offset).toBe(1);
+  });
+  it('nudges over the parts of a letter', () => {
+    let st = run(emoji(), 'placeChord', { ...L, offset: 1, symbol: 'G' });
+    const id = song(st).sections.v1!.lines[0]!.chords[0]!.id;
+    st = run(st, 'nudgeChord', { ...L, chordId: id, dir: 1 });
+    expect(song(st).sections.v1!.lines[0]!.chords[0]!.offset).toBe(3);
+  });
+  it('refuses a symbol that cleaning would shorten', () => {
+    expect(reject(demo(), 'placeChord', { ...L, offset: 3, symbol: 'G[m]' })).toMatch(/symbol/);
+    expect(reject(demo(), 'changeChord', { ...L, chordId: 'v1ac1', symbol: 'G[m]' })).toMatch(/symbol/);
+    expect(reject(demo(), 'placeChord', { ...L, offset: 3, symbol: 'Gmaj7add9sus4b5' })).toMatch(/symbol/);
+    expect(reject(demo(), 'placeChord', { ...L, offset: 3, symbol: '   ' })).toMatch(/symbol/);
+  });
+});
+
+describe('album actions', () => {
+  it('createAlbum appends an album with the next colour', () => {
+    const st = run(demo(), 'createAlbum', { name: '  Road  songs ', songIds: ['s2', 's1'] });
+    expect(st.albums[2]).toMatchObject({ id: 'n1', name: 'Road songs', color: 'violet', trackIds: ['s2', 's1'], updatedAt: NOW });
+    expect(reject(demo(), 'createAlbum', { name: ' ' })).toMatch(/empty/);
+    expect(reject(demo(), 'createAlbum', { name: 'x', songIds: ['zz'] })).toMatch(/No song/);
+  });
+
+  it('renameAlbum and setAlbumColor stamp only that album', () => {
+    const before = demo();
+    let st = run(before, 'renameAlbum', { albumId: 'a1', name: 'Best' });
+    st = run(st, 'setAlbumColor', { albumId: 'a1', color: 'gold' });
+    expect(st.albums[0]).toMatchObject({ name: 'Best', color: 'gold', updatedAt: NOW });
+    expect(st.albums[1]).toBe(before.albums[1]);
+    expect(st.songs).toBe(before.songs);
+    expect(reject(before, 'renameAlbum', { albumId: 'zz', name: 'a' })).toMatch(/No album/);
+    expect(reject(before, 'setAlbumColor', { albumId: 'a1', color: 'red' })).toMatch(/color: must be one of/);
+  });
+
+  it('addToAlbum adds at the end or at a position, skipping songs already there', () => {
+    const base: AppState = { ...demo(), albums: [album('a1', ['s2'])] };
+    expect(run(base, 'addToAlbum', { albumId: 'a1', songIds: ['s1', 's2'] }).albums[0]!.trackIds).toEqual(['s2', 's1']);
+    expect(run(base, 'addToAlbum', { albumId: 'a1', songIds: ['s1'], at: 0 }).albums[0]!.trackIds).toEqual(['s1', 's2']);
+    const three: AppState = { songs: [...demo().songs, { ...other(), id: 's3' }], albums: [album('a1', ['s2'])] };
+    expect(run(three, 'addToAlbum', { albumId: 'a1', songIds: ['s1', 's3'], at: 0 }).albums[0]!.trackIds).toEqual(['s1', 's3', 's2']);
+    expect(run(base, 'addToAlbum', { albumId: 'a1', songIds: ['s2'] })).toBe(base);
+    expect(reject(base, 'addToAlbum', { albumId: 'a1', songIds: [] })).toMatch(/at least 1/);
+    expect(reject(base, 'addToAlbum', { albumId: 'a1', songIds: ['zz'] })).toMatch(/No song/);
+  });
+
+  it('removeFromAlbum keeps the song', () => {
+    const st = run(demo(), 'removeFromAlbum', { albumId: 'a1', songId: 's1' });
+    expect(st.albums[0]).toMatchObject({ trackIds: ['s2'], updatedAt: NOW });
+    expect(st.songs).toHaveLength(2);
+    expect(reject(demo(), 'removeFromAlbum', { albumId: 'a2', songId: 's1' })).toMatch(/not on that album/);
+  });
+
+  it('moveTrack moves a song to a track position', () => {
+    const st = run(demo(), 'moveTrack', { albumId: 'a1', songId: 's2', to: 0 });
+    expect(st.albums[0]).toMatchObject({ trackIds: ['s2', 's1'], updatedAt: NOW });
+    expect(reject(demo(), 'moveTrack', { albumId: 'a1', songId: 's2', to: -1 })).toMatch(/at least 0/);
+  });
+
+  it('deleteAlbum removes the album and keeps the songs', () => {
+    const before = demo();
+    const st = run(before, 'deleteAlbum', { albumId: 'a1' });
+    expect(st.albums.map((a) => a.id)).toEqual(['a2']);
+    expect(st.songs).toBe(before.songs);
+  });
+});

@@ -4,7 +4,7 @@
  * heading. Ported from the prototype's `goLibrary`, `deleteSong`,
  * `undoDelete`, `ago` and `libSub`.
  */
-import { ALBUM_COLORS, displayTitle, isBlankSong, moveTrack, summaryText } from '@verses-and-vinyl/domain';
+import { ALBUM_COLORS, displayTitle, isBlankSong, summaryText } from '@verses-and-vinyl/domain';
 import type { Album, AlbumColor, ID, Song } from '@verses-and-vinyl/domain';
 import { songEntry } from '../store/core';
 import type { SongEntry } from '../store';
@@ -98,12 +98,13 @@ export function trackCountLabel(count: number): string {
 }
 
 /**
- * Moves a song one place up or down among the tracks that show. A deleted song's id can sit between two
- * shown tracks; the song moves past it, so each press changes what the songwriter sees.
+ * Where a song goes to move one place up or down among the tracks that show (the input of `moveTrack`). A deleted
+ * song's id can sit between two shown tracks; the song moves past it, so each press changes what the songwriter sees.
+ * null at either end of the shown tracks.
  */
-export function stepTrack(album: Album, shownIds: readonly ID[], songId: ID, dir: -1 | 1): Album {
+export function stepMove(album: Album, shownIds: readonly ID[], songId: ID, dir: -1 | 1): { songId: ID; to: number } | null {
   const at = shownIds.indexOf(songId);
   const neighbour = shownIds[at + dir];
-  if (at < 0 || neighbour === undefined) return album;
-  return moveTrack(album, album.trackIds.indexOf(songId), album.trackIds.indexOf(neighbour));
+  if (at < 0 || neighbour === undefined) return null;
+  return { songId, to: album.trackIds.indexOf(neighbour) };
 }

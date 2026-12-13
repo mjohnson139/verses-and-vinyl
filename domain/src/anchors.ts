@@ -38,6 +38,29 @@ export function charBoundaries(text: string): number[] {
   return out;
 }
 
+/** Code points that only change the character before them: combining marks, variation selectors, skin tones, a joiner. */
+const JOINS_BEFORE = /^(?:\p{M}|\u200D|[\u{1F3FB}-\u{1F3FF}])/u;
+
+/**
+ * The offsets a tap can land on: every code point boundary (`charBoundaries`)
+ * except those inside a visible character, so a tap on a heart with a variation
+ * selector, or on a joined emoji, lands on its start, never between its parts.
+ * The end of the line is always one.
+ */
+export function tapStops(text: string): number[] {
+  return charBoundaries(text).filter((o) => o === 0 || o === text.length || !(JOINS_BEFORE.test(text.slice(o, o + 2)) || text[o - 1] === '\u200D'));
+}
+
+/**
+ * Where a nudge lands: the next tap stop left (-1) or right (1) of `offset`,
+ * so a chord never ends up where no tap could select it. `undefined` at either
+ * end of the line.
+ */
+export function nudgeTarget(text: string, offset: number, dir: -1 | 1): number | undefined {
+  const stops = tapStops(text);
+  return dir > 0 ? stops.find((o) => o > offset) : stops.filter((o) => o < offset).pop();
+}
+
 /** Cleans a chord symbol: trimmed, no square brackets, at most 12 characters. */
 export function cleanSymbol(symbol: string): string {
   return symbol.replace(/[[\]]/g, '').trim().slice(0, MAX_CHORD_SYMBOL);
@@ -196,9 +219,7 @@ export type NudgeResult = { ok: true; line: LyricLine } | { ok: false; reason: '
 export function nudgeChord(line: LyricLine, chordId: string, dir: -1 | 1): NudgeResult {
   const chord = line.chords.find((h) => h.id === chordId);
   if (!chord) return { ok: false, reason: 'missing' };
-  const b = charBoundaries(line.text);
-  const i = b.indexOf(snap(line.text, chord.offset));
-  const to = i < 0 ? undefined : b[i + dir];
+  const to = nudgeTarget(line.text, chord.offset, dir);
   if (to === undefined) return { ok: false, reason: 'edge' };
   if (line.chords.some((h) => h.id !== chordId && h.offset === to)) return { ok: false, reason: 'occupied' };
   return { ok: true, line: { ...line, chords: line.chords.map((h) => (h.id === chordId ? { ...h, offset: to } : h)).sort(byOffset) } };
