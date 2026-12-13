@@ -17,6 +17,11 @@ export interface ChatRequest {
   /** Most the reply may use. The provider has its own default for the chat. */
   maxTokens?: number;
   signal?: AbortSignal;
+  /**
+   * A provider that can stream calls this for each piece of reply text, in order, and still returns the whole
+   * result. A provider that cannot stream ignores it. Callers that pass nothing see no change.
+   */
+  onText?: (delta: string) => void;
 }
 
 export type ProviderErrorCode = 'rate_limited' | 'too_long' | 'bad_key' | 'offline' | 'overloaded' | 'refused' | 'timeout' | 'failed';
@@ -27,8 +32,14 @@ export interface ChatProvider {
   send(req: ChatRequest): Promise<ProviderResult>;
 }
 
+/** A scripted reply that streams: `deltas` go to `onText` one by one, and the result is their join (or `result`). */
+export interface StreamStep<R> {
+  deltas: string[];
+  result?: R;
+}
+
 /** A provider that returns scripted replies in order, for tests and e2e. It records each request. */
-export function fakeProvider(script: (ProviderResult | string | ((req: ChatRequest) => ProviderResult | string))[]): ChatProvider & { requests: ChatRequest[] } {
+export function fakeProvider(script: (ProviderResult | string | StreamStep<ProviderResult> | ((req: ChatRequest) => ProviderResult | string))[]): ChatProvider & { requests: ChatRequest[] } {
   const requests: ChatRequest[] = [];
   let next = 0;
   return {
@@ -36,6 +47,10 @@ export function fakeProvider(script: (ProviderResult | string | ((req: ChatReque
     async send(req) {
       requests.push(req);
       const step = script[Math.min(next++, script.length - 1)];
+      if (typeof step === 'object' && 'deltas' in step) {
+        step.deltas.forEach((d) => req.onText?.(d));
+        return step.result ?? { ok: true, text: step.deltas.join('') };
+      }
       const out = typeof step === 'function' ? step(req) : step;
       return typeof out === 'string' ? { ok: true, text: out } : out;
     },
@@ -78,6 +93,8 @@ export interface ToolTurnRequest {
   tools: ToolDef[];
   maxTokens?: number;
   signal?: AbortSignal;
+  /** As on `ChatRequest`. Text only: a tool call is returned whole, never in pieces. */
+  onText?: (delta: string) => void;
 }
 
 export type ToolTurnResult =
@@ -90,15 +107,19 @@ export interface ToolProvider {
 
 /** A tool provider that returns scripted replies in order (the last one repeats). It records each request. */
 export function fakeToolProvider(
-  script: (ToolTurnResult | ((req: ToolTurnRequest) => ToolTurnResult))[],
+  script: (ToolTurnResult | StreamStep<ToolTurnResult> | ((req: ToolTurnRequest) => ToolTurnResult))[],
 ): ToolProvider & { requests: ToolTurnRequest[] } {
   const requests: ToolTurnRequest[] = [];
   let next = 0;
   return {
     requests,
     async sendTools(req) {
-      requests.push(structuredClone({ ...req, signal: undefined }));
+      requests.push(structuredClone({ ...req, signal: undefined, onText: undefined }));
       const step = script[Math.min(next++, script.length - 1)]!;
+      if (typeof step === 'object' && 'deltas' in step) {
+        step.deltas.forEach((d) => req.onText?.(d));
+        return step.result ?? toolEnd(step.deltas.join(''));
+      }
       return typeof step === 'function' ? step(req) : step;
     },
   };

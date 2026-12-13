@@ -1,7 +1,7 @@
 import { createSong, type Song } from '@verses-and-vinyl/domain';
 import { describe, expect, it } from 'vitest';
 import { fakeProvider, type ProviderErrorCode } from '../chatProvider';
-import { CHANGED_MESSAGE, EMPTY_ASK_MESSAGE, ERROR_COPY, initialChat, sendChat } from '../songChat';
+import { CHANGED_MESSAGE, EMPTY_ASK_MESSAGE, ERROR_COPY, initialChat, partialSummary, sendChat } from '../songChat';
 
 let n = 0;
 const song: Song = { ...createSong(1, () => `id${n++}`), id: 's1' };
@@ -91,5 +91,27 @@ describe('sendChat', () => {
     const same = JSON.stringify({ summary: 'It already works.', song: { title: song.title, sections: [], arrangement: [] } });
     const out = await run(fakeProvider([same]));
     expect(out.status).toEqual({ kind: 'review', summary: 'It already works.', review: null });
+  });
+});
+
+describe('streaming the summary', () => {
+  it('shows only the summary words as they arrive, then ends with the same review', async () => {
+    const cut = [draft.slice(0, 5), draft.slice(5, 22), draft.slice(22, 40), draft.slice(40)];
+    const seen: string[] = [];
+    const streamed = await sendChat(initialChat(), 'a song about the drive home', { provider: fakeProvider([{ deltas: cut }]), getSong: () => song, onSummary: (s) => seen.push(s) });
+    expect(seen.length).toBe(4);
+    expect(seen[0]).toBe('');
+    expect(seen.at(-1)).toBe('Wrote a first verse and chorus.');
+    for (let i = 1; i < seen.length; i++) expect(seen[i]!.startsWith(seen[i - 1]!)).toBe(true);
+    expect(streamed.status).toMatchObject({ kind: 'review', summary: 'Wrote a first verse and chorus.' });
+    expect(streamed.turns).toEqual((await run(fakeProvider([draft]), 'a song about the drive home')).turns);
+  });
+
+  it('reads escapes and waits for half an escape', () => {
+    expect(partialSummary('{"summary":"Say \\"hi\\" now\\nok')).toBe('Say "hi" now\nok');
+    expect(partialSummary('{"summary":"a\\')).toBe('a');
+    expect(partialSummary('{"summary":"caf\\u00e')).toBe('caf');
+    expect(partialSummary('{"summary":"caf\\u00e9"')).toBe('café');
+    expect(partialSummary('{"sum')).toBe('');
   });
 });

@@ -38,11 +38,11 @@ export interface AskDeps {
   makeId: IdFactory;
 }
 
-export async function runAskFlow(deps: AskDeps, ask: string, signal: AbortSignal): Promise<AskOutcome> {
+export async function runAskFlow(deps: AskDeps, ask: string, signal: AbortSignal, onText?: (textSoFar: string) => void): Promise<AskOutcome> {
   try {
     const { state, unreadable } = await deps.loadState();
     if (signal.aborted) return { kind: 'stopped' };
-    const result = await askHelper({ ask, state, unreadable, provider: deps.provider, now: deps.now(), makeId: deps.makeId, signal, createdAt: deps.createdAt() });
+    const result = await askHelper({ ask, state, unreadable, provider: deps.provider, now: deps.now(), makeId: deps.makeId, signal, onText, createdAt: deps.createdAt() });
     if (signal.aborted) return { kind: 'stopped' };
     if (!result.ok) return result.code === 'aborted' ? { kind: 'stopped' } : { kind: 'error', message: errorText(result.code) };
     const { state: current } = await deps.loadState();

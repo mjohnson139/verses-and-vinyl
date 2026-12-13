@@ -45,6 +45,8 @@ export function HelperSheet({ open, songId, getSong, lastLineId, onClose, onRevi
   const [ask, setAsk] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The helper's summary as it arrives. Empty until the first words. */
+  const [live, setLive] = useState('');
   const abort = useRef<AbortController | null>(null);
   const turnsRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const [tab, setTab] = useState<HelperTab>('ask');
@@ -63,9 +65,11 @@ export function HelperSheet({ open, songId, getSong, lastLineId, onClose, onRevi
     const base = getSong();
     setSending(true);
     setError(null);
-    const next = await sendChat(chat, ask, { provider: getChatProvider(), getSong, signal: controller.signal });
+    setLive('');
+    const next = await sendChat(chat, ask, { provider: getChatProvider(), getSong, signal: controller.signal, onSummary: (s) => !controller.signal.aborted && setLive(s) });
     abort.current = null;
     setSending(false);
+    setLive('');
     // Cancelled: the answer is dropped.
     if (controller.signal.aborted) return;
     if (next.status.kind === 'error') return setError(next.status.message);
@@ -116,6 +120,11 @@ export function HelperSheet({ open, songId, getSong, lastLineId, onClose, onRevi
               <Text style={[styles.bubbleText, t.role === 'user' && styles.mineText]}>{t.text}</Text>
             </View>
           ))}
+          {sending && live ? (
+            <View style={[styles.bubble, styles.theirs]} testID="helper-live">
+              <Text style={styles.bubbleText}>{live}</Text>
+            </View>
+          ) : null}
           {sending ? (
             <View style={styles.working} testID="helper-working">
               <ActivityIndicator size="small" color={color.muted} />

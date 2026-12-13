@@ -39,6 +39,37 @@ function parseReply(text: string): unknown {
 }
 
 /**
+ * The words of `"summary"` in a reply that is still arriving (the reply is JSON, so the rest is not shown).
+ * Returns '' until the summary starts. A half-written escape at the end waits for its next letter.
+ */
+export function partialSummary(text: string): string {
+  const m = text.match(/"summary"\s*:\s*"/);
+  if (!m) return '';
+  const body = text.slice(m.index! + m[0].length);
+  let out = '';
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i]!;
+    if (c === '"') break;
+    if (c !== '\\') {
+      out += c;
+      continue;
+    }
+    const n = body[i + 1];
+    if (n === undefined) break;
+    if (n === 'u') {
+      const hex = body.slice(i + 2, i + 6);
+      if (!/^[0-9a-fA-F]{4}$/.test(hex)) break;
+      out += String.fromCharCode(parseInt(hex, 16));
+      i += 5;
+    } else {
+      out += ({ n: '\n', t: '\t', r: '\r', b: '\b', f: '\f' } as Record<string, string>)[n] ?? n;
+      i += 1;
+    }
+  }
+  return out;
+}
+
+/**
  * One request. `getSong` reads the live song, so a change made while the
  * helper works is noticed. Never throws; the result is the next chat state.
  * `onStatus` lets a screen show "sending" while the call is out.
@@ -46,7 +77,7 @@ function parseReply(text: string): unknown {
 export async function sendChat(
   state: ChatState,
   ask: string,
-  deps: { provider: ChatProvider; getSong: () => Song; signal?: AbortSignal; onStatus?: (s: ChatStatus) => void },
+  deps: { provider: ChatProvider; getSong: () => Song; signal?: AbortSignal; onStatus?: (s: ChatStatus) => void; /** The summary so far, each time more of it arrives. */ onSummary?: (summarySoFar: string) => void },
 ): Promise<ChatState> {
   const text = ask.trim();
   const fail = (message: string): ChatState => ({ turns: state.turns, status: { kind: 'error', message } });
@@ -55,7 +86,14 @@ export async function sendChat(
   const base = deps.getSong();
   deps.onStatus?.({ kind: 'sending' });
   const { system, messages } = buildChatRequest(base, state.turns, text);
-  const result = await deps.provider.send({ system, messages, signal: deps.signal });
+  let raw = '';
+  const onText = deps.onSummary
+    ? (delta: string) => {
+        raw += delta;
+        deps.onSummary!(partialSummary(raw));
+      }
+    : undefined;
+  const result = await deps.provider.send({ system, messages, signal: deps.signal, onText });
   if (!result.ok) return fail(ERROR_COPY[result.code]);
 
   let parsed: songHelper.ParseResult;

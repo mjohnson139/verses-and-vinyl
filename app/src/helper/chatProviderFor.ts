@@ -1,3 +1,4 @@
+import { fetch as expoFetch } from 'expo/fetch';
 import { Platform } from 'react-native';
 import { anthropicProvider } from './anthropicProvider';
 import type { ChatProvider, ToolProvider } from './chatProvider';
@@ -10,5 +11,7 @@ import { deviceKeyStore } from './deviceKeyStore';
 export function getChatProvider(): ChatProvider & ToolProvider {
   const injected = (globalThis as { __VV_E2E_PROVIDER__?: ChatProvider & ToolProvider }).__VV_E2E_PROVIDER__;
   if (Platform.OS === 'web' && injected) return injected;
-  return anthropicProvider(deviceKeyStore);
+  // Native: `expo/fetch` streams the response body (SDK 58); the global fetch there is already it, so this makes it explicit.
+  // Web keeps the browser's fetch.
+  return anthropicProvider(deviceKeyStore, undefined, Platform.OS === 'web' ? undefined : (expoFetch as unknown as typeof fetch));
 }

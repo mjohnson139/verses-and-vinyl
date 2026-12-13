@@ -20,7 +20,7 @@ interface Props {
   prefill: AskPrefill;
   onClose: () => void;
   /** Runs the ask. The signal aborts it (Stop). */
-  onAsk: (ask: string, signal: AbortSignal) => Promise<AskOutcome>;
+  onAsk: (ask: string, signal: AbortSignal, onText: (textSoFar: string) => void) => Promise<AskOutcome>;
   /** Applies the kept rows. null when something was applied (the sheet then closes), else the line to show. */
   onApply: (review: AskReview, rows: ProposalRow[]) => Promise<string | null>;
 }
@@ -40,6 +40,8 @@ export function AskSheet({ open, prefill, onClose, onAsk, onApply }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [keeps, setKeeps] = useState<Record<string, boolean>>({});
   const [applying, setApplying] = useState(false);
+  /** The helper's words as they arrive, while it works. */
+  const [live, setLive] = useState('');
   // Set at once, before any await, so a quick second tap finds them. `abort` is also the "an ask is running" flag.
   const abort = useRef<AbortController | null>(null);
   const applyBusy = useRef(false);
@@ -93,7 +95,10 @@ export function AskSheet({ open, prefill, onClose, onAsk, onApply }: Props) {
     abort.current = controller;
     setError(null);
     setPhase({ kind: 'working' });
-    const outcome = await onAsk(asked, controller.signal);
+    setLive('');
+    const outcome = await onAsk(asked, controller.signal, (t) => {
+      if (abort.current === controller) setLive(t);
+    });
     // The sheet was closed or opened again meanwhile: this answer belongs to an old ask.
     if (abort.current !== controller) return;
     abort.current = null;
@@ -105,7 +110,15 @@ export function AskSheet({ open, prefill, onClose, onAsk, onApply }: Props) {
     setKeeps(initialKeeps(outcome.review.rows));
     setPhase({ kind: 'review', review: outcome.review });
   };
-  const stop = () => abort.current?.abort();
+  // Stop ends the ask at once, whatever the provider does with the abort: the box comes back and the words that
+  // arrived go. The ask's own ending then finds it is no longer the current one and does nothing.
+  const stop = () => {
+    if (!abort.current) return;
+    abort.current.abort();
+    abort.current = null;
+    setLive('');
+    setPhase({ kind: 'prompt' });
+  };
   const close = () => {
     stop();
     onClose();
@@ -238,6 +251,13 @@ export function AskSheet({ open, prefill, onClose, onAsk, onApply }: Props) {
                   ))}
                 </View>
               )}
+              {phase.kind === 'working' && live ? (
+                <View style={styles.bubble}>
+                  <Text style={styles.bubbleText} testID="ask-live">
+                    {live}
+                  </Text>
+                </View>
+              ) : null}
               {phase.kind === 'working' ? (
                 <View style={styles.working} testID="ask-working">
                   <ActivityIndicator size="small" color={color.muted} />

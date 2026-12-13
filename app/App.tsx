@@ -591,8 +591,8 @@ export default function App() {
     setAskPrefill((p) => ({ id: p.id + 1, text }));
     setAskOpen(true);
   };
-  const onAskRun = (ask: string, signal: AbortSignal) =>
-    runAskFlow({ provider: getChatProvider(), loadState: loadFullState, createdAt: createdAtById, now: Date.now, makeId: newId }, ask, signal);
+  const onAskRun = (ask: string, signal: AbortSignal, onText: (textSoFar: string) => void) =>
+    runAskFlow({ provider: getChatProvider(), loadState: loadFullState, createdAt: createdAtById, now: Date.now, makeId: newId }, ask, signal, onText);
   // Apply: the kept rows run on the library as it is now, are written once, and become one step of Undo.
   const askApplying = useRef(false);
   const onAskApply = async (review: AskReview, rows: ProposalRow[]): Promise<string | null> => {
