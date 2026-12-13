@@ -109,6 +109,14 @@ async function listedTitles(page: Page): Promise<string[]> {
 const trackTitles = (page: Page) => page.getByTestId('track-title').allInnerTexts();
 const roadTitles = () => ROAD.map((id) => title(Number(id.slice(1))));
 
+/** Scroll My Songs to `y` and wait two frames, so the app has seen the scroll event (a finger's scroll ends long before its next tap). */
+async function scrollLibrary(page: Page, y: number) {
+  const list = page.getByTestId('library');
+  await list.evaluate((el, to) => (el.scrollTop = to), y);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(y);
+}
+
 test.describe('with 500 songs and 30 albums', () => {
   const { entries, files } = library(500, 30);
   const albums = albumList(30);
@@ -210,8 +218,7 @@ test.describe('with 500 songs and 30 albums', () => {
 
   test('Album, Back, Back from the Albums screen keeps the place in My Songs', async ({ page }) => {
     const list = page.getByTestId('library');
-    await list.evaluate((el) => (el.scrollTop = 120));
-    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(120);
+    await scrollLibrary(page, 120);
     await page.getByTestId('albums-see-all').dispatchEvent('click');
     await expect(page.getByTestId('albums-screen')).toBeVisible();
     await page.getByTestId('albums-cell').first().click();
@@ -227,8 +234,7 @@ test.describe('with 500 songs and 30 albums', () => {
 
   test('Back from an album opened from the covers keeps the place in My Songs', async ({ page }) => {
     const list = page.getByTestId('library');
-    await list.evaluate((el) => (el.scrollTop = 120));
-    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(120);
+    await scrollLibrary(page, 120);
     await page.getByTestId('album-cover').first().dispatchEvent('click');
     await expect(page.getByTestId('album-title')).toBeVisible();
     await list.evaluate((el) => (el.scrollTop = 0));

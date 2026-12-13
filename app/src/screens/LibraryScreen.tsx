@@ -111,9 +111,8 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOp
     const offset = keptOffset.current;
     keptOffset.current = null;
     if (offset === null) return;
-    const frame = requestAnimationFrame(() => {
-      if (Math.abs(scrollY.value - offset) > 1) list.current?.scrollToOffset({ offset, animated: false });
-    });
+    // Always scroll: the shared value can lag behind the list, and a scroll to the same offset does nothing.
+    const frame = requestAnimationFrame(() => list.current?.scrollToOffset({ offset, animated: false }));
     return () => cancelAnimationFrame(frame);
   }, [covered, scrollY]);
   const [footHeight, setFootHeight] = useState(0);
