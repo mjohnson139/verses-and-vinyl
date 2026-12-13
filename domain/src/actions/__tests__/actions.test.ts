@@ -38,6 +38,66 @@ describe('song actions', () => {
     expect(reject(demo(), 'newSong', { bpm: 10 })).toMatch(/bpm: must be at least 30/);
   });
 
+  describe('newSong with sections', () => {
+    const lineTexts = (st: AppState, i = 2) => Object.values(st.songs[i]!.sections).map((s) => s.lines.map((l) => [l.text, l.chords.map((c) => `${c.symbol}@${c.offset}`)]));
+    const names = (st: AppState) => st.songs[2]!.arrangement.map((o) => st.songs[2]!.sections[o.sectionId]!.name);
+
+    it('builds the song from the sections in order, with no spare empty verse', () => {
+      const st = run(demo(), 'newSong', {
+        title: 'Road dust', key: 'D major', bpm: 76, sound: 'folk, slow',
+        sections: [
+          { kind: 'verse', lines: ['G', 'C', 'Em', 'D'].map((symbol) => ({ chords: [{ symbol }] })) },
+          { kind: 'chorus', name: 'Chorus' },
+          { kind: 'chorus', name: 'Chorus' },
+        ],
+      });
+      expect(st.songs[2]).toMatchObject({ title: 'Road dust', key: 'D major', bpm: 76, sound: 'folk, slow' });
+      expect(names(st)).toEqual(['Verse 1', 'Chorus', 'Chorus']);
+      expect(lineTexts(st)[0]).toEqual([['', ['G@0']], ['', ['C@0']], ['', ['Em@0']], ['', ['D@0']]]);
+      expect(lineTexts(st)[1]).toEqual([['', []]]);
+    });
+
+    it('puts several chords of an empty line on lines of their own, in order', () => {
+      const st = run(demo(), 'newSong', { sections: [{ kind: 'verse', lines: [{ chords: [{ symbol: 'G' }, { symbol: 'C' }, { symbol: 'D' }] }] }] });
+      expect(lineTexts(st)[0]).toEqual([['', ['G@0']], ['', ['C@0']], ['', ['D@0']]]);
+    });
+
+    it('puts a chord at "at", and spreads the others over free letters', () => {
+      const st = run(demo(), 'newSong', {
+        sections: [{ kind: 'verse', lines: [{ text: 'abcd', chords: [{ symbol: 'G', at: 2 }] }, { text: 'abcd', chords: [{ symbol: 'G' }, { symbol: 'C' }] }, { text: '🎵x', chords: [{ symbol: 'Em', at: 2 }] }] }] },
+      );
+      expect(lineTexts(st)[0]).toEqual([['abcd', ['G@2']], ['abcd', ['G@0', 'C@2']], ['🎵x', ['Em@2']]]);
+    });
+
+    it('rejects a chord that is not on a tap stop, two on one letter, too many for the line and a line break', () => {
+      const bad = (lines: unknown[]) => reject(demo(), 'newSong', { sections: [{ kind: 'verse', lines }] });
+      expect(bad([{ text: '🎵x', chords: [{ symbol: 'G', at: 1 }] }])).toMatch(/start of a letter/);
+      expect(bad([{ text: 'abc', chords: [{ symbol: 'G', at: 9 }] }])).toMatch(/start of a letter/);
+      expect(bad([{ text: 'abc', chords: [{ symbol: 'G', at: 1 }, { symbol: 'C', at: 1 }] }])).toMatch(/two chords/);
+      expect(bad([{ text: 'a', chords: [{ symbol: 'G' }, { symbol: 'C' }, { symbol: 'D' }] }])).toMatch(/more chords than places/);
+      expect(bad([{ chords: [{ symbol: 'G', at: 0 }, { symbol: 'C' }] }])).toMatch(/more chords than places/);
+      expect(bad([{ text: 'a\nb' }])).toMatch(/one line/);
+      expect(bad([{ chords: [{ symbol: '[G]x'.repeat(5) }] }])).toMatch(/symbol/);
+    });
+
+    it('keeps the limits: 20 sections, 16 lines, 12 chords', () => {
+      const sec = { kind: 'verse' };
+      expect(run(demo(), 'newSong', { sections: Array.from({ length: 20 }, () => sec) }).songs[2]!.arrangement).toHaveLength(20);
+      expect(reject(demo(), 'newSong', { sections: Array.from({ length: 21 }, () => sec) })).toMatch(/at most 20/);
+      expect(reject(demo(), 'newSong', { sections: [{ kind: 'verse', lines: Array.from({ length: 17 }, () => ({})) }] })).toMatch(/at most 16/);
+      expect(reject(demo(), 'newSong', { sections: [{ kind: 'verse', lines: [{ chords: Array.from({ length: 13 }, () => ({ symbol: 'G' })) }] }] })).toMatch(/at most 12/);
+      expect(reject(demo(), 'newSong', { sections: [{ kind: 'riff' }] })).toMatch(/kind/);
+    });
+
+    it('leaves the input as it was and the default song when sections is empty', () => {
+      const raw = { sections: [{ kind: 'verse', lines: [{ chords: [{ symbol: ' G ' }] }] }] };
+      const copy = structuredClone(raw);
+      run(demo(), 'newSong', raw);
+      expect(raw).toEqual(copy);
+      expect(names(run(demo(), 'newSong', { sections: [] }))).toEqual(['Verse 1']);
+    });
+  });
+
   it('renameSong changes the title and stamps the song only', () => {
     const before = demo();
     const st = run(before, 'renameSong', { songId: 's1', title: ' New ' });

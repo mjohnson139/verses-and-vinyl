@@ -41,6 +41,13 @@ const JUNK: unknown[] = [null, undefined, 0, -1, 1.5, NaN, Infinity, '', 'x', 'x
 const randomJunk = (r: Rand): unknown => (r() < 0.2 ? { [pick(r, ['songId', 'albumId', 'name', 'at', '__proto__'])]: pick(r, JUNK) } : pick(r, JUNK));
 
 const NAMES = ['G', 'Em7', '[]', '  ', 'Bb', 'x'.repeat(30)];
+const newChord = (r: Rand) => ({ symbol: pick(r, NAMES), ...(r() < 0.4 ? { at: int(r, -1, 8) } : {}) });
+const newSections = (r: Rand) =>
+  Array.from({ length: int(r, 0, 3) }, () => ({
+    kind: pick(r, ['verse', 'chorus', 'bridge', 'solo']),
+    ...(r() < 0.5 ? { name: pick(r, ['Hook', '  ']) } : {}),
+    lines: Array.from({ length: int(r, 0, 3) }, () => ({ ...(r() < 0.6 ? { text: pick(r, TEXTS) } : {}), chords: Array.from({ length: int(r, 0, 4) }, () => newChord(r)) })),
+  }));
 const TEXTS = ['', 'new words', 'two\nlines', 'a\r\nb', '🎵 emoji 🎵', 'x'.repeat(50)];
 
 /** An input that is the right shape, with ids that may not exist and values that may be wrong. */
@@ -55,7 +62,7 @@ function shaped(r: Rand, name: string, state: AppState): Record<string, unknown>
     bpm: () => pick(r, [null, 29, 30, 120, 300, 301, 99.5]), sound: () => pick(r, TEXTS), on: () => r() < 0.5, kind: () => pick(r, ['verse', 'chorus', 'bridge', 'solo']),
     name: () => pick(r, ['Road', '  ', 'x'.repeat(100), 'Pre-chorus']), delta: () => pick(r, [-1, 1, 0, 2]), dir: () => pick(r, [-1, 1, 0]),
     text: () => pick(r, TEXTS), at: () => int(r, -2, 60), offset: () => int(r, -2, 60), symbol: () => pick(r, NAMES), color: () => pick(r, ['pink', 'gold', 'red']),
-    songIds: () => Array.from({ length: int(r, 0, 3) }, () => any(id.songs)), to: () => int(r, -2, 5),
+    sections: () => newSections(r), songIds: () => Array.from({ length: int(r, 0, 3) }, () => any(id.songs)), to: () => int(r, -2, 5),
   };
   const props = Object.keys(CATALOG.find((a) => a.name === name)!.input.properties ?? {});
   const out: Record<string, unknown> = {};
@@ -78,7 +85,7 @@ function valid(r: Rand, name: string, state: AppState): Record<string, unknown> 
   const A = { albumId: album?.id };
   const spot = pick(r, charBoundaries(line.text));
   const by: Record<string, Record<string, unknown>> = {
-    newSong: { title: pick(r, TEXTS), key: 'D major', bpm: 90 },
+    newSong: { title: pick(r, TEXTS), key: 'D major', bpm: 90, sections: [{ kind: 'verse', lines: [{ chords: [{ symbol: 'G' }, { symbol: 'C' }] }, { text: 'la la', chords: [{ symbol: 'Em' }] }] }] },
     renameSong: { songId: song.id, title: pick(r, TEXTS) }, deleteSong: { songId: song.id }, setKey: { songId: song.id, key: pick(r, ['', 'A minor']) },
     setTempo: { songId: song.id, bpm: pick(r, [null, 60]) }, setSound: { songId: song.id, sound: pick(r, TEXTS) }, setInstrumental: { songId: song.id, on: r() < 0.5 },
     addSection: { songId: song.id, kind: pick(r, ['verse', 'chorus', 'bridge', 'custom']), name: pick(r, ['', 'Mid']) }, repeatChorus: { songId: song.id },

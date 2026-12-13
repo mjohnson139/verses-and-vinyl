@@ -80,6 +80,7 @@ interface Props {
   onAddToAlbum: () => void;
   /** The song column's largest width (pt). */
   column?: number;
+  /** Opens the Ask sheet: the helper for the app (albums, new songs), not for this song. */
 }
 
 const now = () => Date.now();
