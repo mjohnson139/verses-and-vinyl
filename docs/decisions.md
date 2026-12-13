@@ -244,6 +244,9 @@ The action catalog (#145) has one `deleteSong` action. It deletes the song and t
 ### 2026-12-12: The helper's changes that remove words start as Skip
 The helper's review list (#147) starts some rows as Skip, not Keep. These are deletes, a change to a line that already has words (`setLineText`), and removing a chord. The songwriter owns every word. A change that takes words away must be a choice, not a default. The songwriter can still turn each row on before they tap Apply. Adding lines, chords, titles and other changes start as Keep. Owner may override on #3.
 
+### 2026-12-13: The app-wide Ask shows only outside a song
+The owner tested the Ask helper on an iPhone. Two AI buttons in the song editor felt odd. So the app-wide Ask shows only on My Songs and its album row. Inside a song, only the song helper shows. The owner also asked for replies that stream in as they arrive (#158).
+
 ## In force by default (open on #3)
 
 Each has a default the work proceeds on. Answer on #3 and the answer moves up into "Decided".
