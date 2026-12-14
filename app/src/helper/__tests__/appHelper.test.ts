@@ -38,6 +38,14 @@ describe('the 12 asks (R6, scripted)', () => {
 });
 
 describe('askHelper', () => {
+  it('passes the text of each turn as it arrives, starting again on a new turn', async () => {
+    const provider = fakeToolProvider([{ deltas: ['Look', 'ing.'], result: toolUse([{ name: 'listAlbums', input: {} }], 'Looking.') }, { deltas: ['All ', 'done.'], result: toolEnd('All done.') }]);
+    const seen: string[] = [];
+    const out = await askHelper({ ask: 'x', state: { songs: [], albums: [] }, provider, now: 1, makeId: () => 'id', onText: (t) => seen.push(t) });
+    expect(seen).toEqual(['', 'Look', 'Looking.', '', 'All ', 'All done.']);
+    expect(out).toMatchObject({ ok: true, text: 'All done.' });
+  });
+
   it('sends the system prompt, read tools, the catalog tools and a library summary without whole songs', async () => {
     const provider = fakeToolProvider([toolEnd('Nothing to do.')]);
     await askHelper(base(provider, 'hello'));

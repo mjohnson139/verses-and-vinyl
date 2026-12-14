@@ -261,15 +261,18 @@ export function BackIcon({ color, size = 22 }: IconProps & { size?: number }) {
   );
 }
 
-/** An album: a square sleeve with a record peeking out of its right side. */
-export function AlbumIcon({ color, size = 22 }: IconProps & { size?: number }) {
+/**
+ * Add to album: a small copy of the album covers on My Songs (a sleeve with the record inside, cut off at the right
+ * edge), all in one colour (owner, 2026-12-13: option B, without the pink and without a plus).
+ */
+export function AddToAlbumIcon({ color, size = 22, page = '#FFF6F9' }: IconProps & { size?: number; page?: string }) {
   const u = size / 24;
-  const stroke = 2 * u;
   return (
     <View style={{ width: size, height: size }}>
-      <View style={{ position: 'absolute', left: 12 * u, top: 6 * u, width: 11 * u, height: 11 * u, borderRadius: 6 * u, borderWidth: stroke, borderColor: color }} />
-      <View style={{ position: 'absolute', left: 1.5 * u, top: 3.5 * u, width: 15 * u, height: 17 * u, borderRadius: 4 * u, borderWidth: stroke, borderColor: color, backgroundColor: '#FFFFFF' }} />
-      <View style={{ position: 'absolute', left: 6 * u, top: 10 * u, width: 6 * u, height: 4 * u, borderRadius: 2 * u, backgroundColor: color }} />
+      <View style={{ position: 'absolute', left: 2 * u, top: 2 * u, width: 20 * u, height: 20 * u, borderRadius: 4 * u, borderWidth: 2 * u, borderColor: color, overflow: 'hidden' }}>
+        <View style={{ position: 'absolute', left: 5 * u, top: 0, width: 16 * u, height: 16 * u, borderRadius: 8 * u, backgroundColor: color }} />
+        <View style={{ position: 'absolute', left: 11.5 * u, top: 6.5 * u, width: 3 * u, height: 3 * u, borderRadius: 1.5 * u, backgroundColor: page }} />
+      </View>
     </View>
   );
 }

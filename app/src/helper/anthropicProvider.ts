@@ -19,7 +19,17 @@ export function requestBody(tier: ModelTier | undefined, maxTokens: number | und
 
 /** The slice of the SDK client this provider uses, so tests can replace it. */
 export interface AnthropicLike {
-  beta: { messages: { create(body: Anthropic.Beta.Messages.MessageCreateParamsNonStreaming, options?: { signal?: AbortSignal }): Promise<AnthropicReply> } };
+  beta: {
+    messages: {
+      create(body: Anthropic.Beta.Messages.MessageCreateParamsNonStreaming, options?: { signal?: AbortSignal }): Promise<AnthropicReply>;
+      /** The SDK's streaming helper: `on('text')` for each delta, `finalMessage()` for the whole reply. */
+      stream(body: Anthropic.Beta.Messages.MessageCreateParamsNonStreaming, options?: { signal?: AbortSignal }): AnthropicStream;
+    };
+  };
+}
+export interface AnthropicStream {
+  on(event: 'text', listener: (delta: string) => void): unknown;
+  finalMessage(): Promise<AnthropicReply>;
 }
 export interface AnthropicReply {
   stop_reason?: string | null;
@@ -29,8 +39,9 @@ export interface AnthropicReply {
 export type ClientFactory = (apiKey: string) => AnthropicLike;
 
 // The app calls Anthropic directly with the songwriter's own key (docs/decisions.md, 2026-12-10).
-const defaultFactory: ClientFactory = (apiKey) =>
-  new Anthropic({ apiKey, baseURL: ANTHROPIC_BASE_URL, dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 90_000 }) as unknown as AnthropicLike;
+// `fetchImpl` is `expo/fetch` on iPhone and Android, so the body streams (chatProviderFor.ts). Undefined: the platform's own fetch.
+const defaultFactory = (fetchImpl?: typeof fetch): ClientFactory => (apiKey) =>
+  new Anthropic({ apiKey, baseURL: ANTHROPIC_BASE_URL, dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 90_000, fetch: fetchImpl }) as unknown as AnthropicLike;
 
 /** Most specific class first. Uses the SDK's typed errors. */
 export function mapAnthropicError(e: unknown): ProviderResult & { ok: false } {
@@ -48,6 +59,24 @@ export function mapAnthropicError(e: unknown): ProviderResult & { ok: false } {
 }
 
 type Message = Anthropic.Beta.Messages.BetaMessageParam;
+type Body = Anthropic.Beta.Messages.MessageCreateParamsNonStreaming;
+
+/**
+ * One reply. With `onText` it streams and forwards each text delta; the result is the same message either way.
+ * Tool calls are read from the final message, so a call is never run before its block is complete.
+ */
+async function getReply(client: AnthropicLike, body: Body, signal: AbortSignal | undefined, onText?: (delta: string) => void): Promise<AnthropicReply> {
+  if (!onText) return client.beta.messages.create(body, { signal });
+  const stream = client.beta.messages.stream(body, { signal });
+  stream.on('text', onText);
+  try {
+    return await stream.finalMessage();
+  } catch (e) {
+    // A stream that dies part way is a lost connection, not a model error. A stop is still a stop.
+    if (e instanceof Anthropic.APIError || signal?.aborted) throw e;
+    throw new Anthropic.APIConnectionError({ cause: e instanceof Error ? e : undefined });
+  }
+}
 
 /** The transcript as API messages. An assistant turn goes back as the content blocks it came in, thinking blocks unchanged. */
 export function toolMessages(turns: ToolTurn[]): Message[] {
@@ -68,14 +97,16 @@ export function toolMessages(turns: ToolTurn[]): Message[] {
 }
 
 /** The key is read from the key store at send time and never logged. */
-export function anthropicProvider(keys: Pick<KeyStore, 'get'>, makeClient: ClientFactory = defaultFactory): ChatProvider & ToolProvider {
+export function anthropicProvider(keys: Pick<KeyStore, 'get'>, makeClientOrDefault?: ClientFactory, fetchImpl?: typeof fetch): ChatProvider & ToolProvider {
+  const makeClient = makeClientOrDefault ?? defaultFactory(fetchImpl);
   return {
-    async sendTools({ system, turns, tools, signal, maxTokens }): Promise<ToolTurnResult> {
+    async sendTools({ system, turns, tools, signal, maxTokens, onText }): Promise<ToolTurnResult> {
       try {
         const key = await keys.get('anthropic');
         if (!key) return { ok: false, code: 'bad_key' };
         // `auto` only: this model refuses a forced tool choice. No thinking setting: it cannot be turned off.
-        const reply = await makeClient(key).beta.messages.create(
+        const reply = await getReply(
+          makeClient(key),
           {
             ...requestBody('default', maxTokens),
             system,
@@ -83,7 +114,8 @@ export function anthropicProvider(keys: Pick<KeyStore, 'get'>, makeClient: Clien
             tools: tools as unknown as Anthropic.Beta.Messages.BetaTool[],
             tool_choice: { type: 'auto' },
           },
-          { signal },
+          signal,
+          onText,
         );
         const text = reply.content.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
         if (reply.stop_reason === 'refusal') return { ok: true, text, toolCalls: [], stop: 'refused', raw: reply.content };
@@ -98,19 +130,12 @@ export function anthropicProvider(keys: Pick<KeyStore, 'get'>, makeClient: Clien
         return mapAnthropicError(e);
       }
     },
-    async send({ system, messages, signal, tier, maxTokens }) {
+    async send({ system, messages, signal, tier, maxTokens, onText }) {
       try {
         const key = await keys.get('anthropic');
         if (!key) return { ok: false, code: 'bad_key' };
         // No temperature, top_p, top_k, thinking-disabled or prefill: this model rejects them.
-        const reply = await makeClient(key).beta.messages.create(
-          {
-            ...requestBody(tier, maxTokens),
-            system,
-            messages,
-          },
-          { signal },
-        );
+        const reply = await getReply(makeClient(key), { ...requestBody(tier, maxTokens), system, messages }, signal, onText);
         if (reply.stop_reason === 'refusal') return { ok: false, code: 'refused' };
         if (reply.stop_reason === 'max_tokens') return { ok: false, code: 'too_long' };
         const text = reply.content.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');

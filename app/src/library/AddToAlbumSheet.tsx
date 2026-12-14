@@ -8,7 +8,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { OnAlbumAction } from "../store/actions";
-import { AlbumIcon, CheckIcon, PlusIcon } from "../ui/icons";
+import { AddToAlbumIcon, CheckIcon, PlusIcon } from "../ui/icons";
 import { Sheet, SheetScrollView } from "../ui/Sheet";
 import { TextField } from "../ui/TextField";
 import { color } from "../ui/theme";
@@ -23,8 +23,9 @@ export function AddToAlbumButton({ onPress }: { onPress: () => void }) {
       testID="add-to-album"
       accessibilityRole="button"
       accessibilityLabel="Add to album"
+      accessibilityHint="Pick the albums for this song"
     >
-      <AlbumIcon color={color.ink} size={22} />
+      <AddToAlbumIcon color={color.ink} page={color.page} size={24} />
     </Pressable>
   );
 }

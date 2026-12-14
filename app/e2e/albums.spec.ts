@@ -1,4 +1,4 @@
-import { songsInView } from '@verses-and-vinyl/domain';
+import { songsInView, sortAlbums } from '@verses-and-vinyl/domain';
 import type { SongView } from '@verses-and-vinyl/domain';
 import { type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
@@ -109,6 +109,14 @@ async function listedTitles(page: Page): Promise<string[]> {
 const trackTitles = (page: Page) => page.getByTestId('track-title').allInnerTexts();
 const roadTitles = () => ROAD.map((id) => title(Number(id.slice(1))));
 
+/** Scroll My Songs to `y` and wait two frames, so the app has seen the scroll event (a finger's scroll ends long before its next tap). */
+async function scrollLibrary(page: Page, y: number) {
+  const list = page.getByTestId('library');
+  await list.evaluate((el, to) => (el.scrollTop = to), y);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(y);
+}
+
 test.describe('with 500 songs and 30 albums', () => {
   const { entries, files } = library(500, 30);
   const albums = albumList(30);
@@ -166,6 +174,73 @@ test.describe('with 500 songs and 30 albums', () => {
     await expect(page.getByTestId('album-title')).toHaveText('Road songs');
     await page.getByTestId('album-back').click();
     await expect(page.getByTestId('album-cover')).toHaveCount(30);
+  });
+
+  test('the header and See all both open the Albums screen', async ({ page }) => {
+    await expect(page.getByTestId('albums-header')).toContainText('Albums · 30');
+    await page.getByTestId('albums-header').click();
+    await expect(page.getByTestId('albums-screen')).toBeVisible();
+    await page.getByTestId('back').click();
+    await expect(page.getByTestId('albums-screen')).toHaveCount(0);
+    await page.getByTestId('albums-see-all').click();
+    await expect(page.getByTestId('albums-screen')).toBeVisible();
+  });
+
+  test('the Albums screen lists every album in order, and a tap opens the right one', async ({ page }) => {
+    await page.getByTestId('albums-see-all').click();
+    await expect(page.getByTestId('albums-cell')).toHaveCount(30);
+    const names = sortAlbums(albums).map((a) => a.name);
+    const labels = await page.getByTestId('albums-cell').evaluateAll((cells) => cells.map((c) => c.getAttribute('aria-label')));
+    expect(labels).toEqual(names.map((n) => `Open album ${n}`));
+    await page.getByTestId('albums-cell').filter({ hasText: 'Album 007' }).click();
+    await expect(page.getByTestId('album-title')).toHaveText('Album 007');
+    // Back from the album returns to the Albums screen, and Back from there to My Songs.
+    await page.getByTestId('album-back').click();
+    await expect(page.getByTestId('albums-screen')).toBeVisible();
+    await page.getByTestId('back').click();
+    await expect(page.getByTestId('albums-screen')).toHaveCount(0);
+    await expect(page.getByTestId('album-cover')).toHaveCount(30);
+  });
+
+  test('Back from the Albums screen keeps the place in My Songs', async ({ page }) => {
+    const list = page.getByTestId('library');
+    await list.evaluate((el) => (el.scrollTop = 120));
+    // A small offset: the header stays in view, so the tap does not scroll the list itself.
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(120);
+    const before = await list.evaluate((el) => el.scrollTop);
+    // A click event, not Playwright's click: its scroll-into-view moves the list before the tap (a finger does not).
+    await page.getByTestId('albums-see-all').dispatchEvent('click');
+    await expect(page.getByTestId('albums-screen')).toBeVisible();
+    await page.getByTestId('back').click();
+    await expect(page.getByTestId('albums-screen')).toHaveCount(0);
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(before);
+  });
+
+  test('Album, Back, Back from the Albums screen keeps the place in My Songs', async ({ page }) => {
+    const list = page.getByTestId('library');
+    await scrollLibrary(page, 120);
+    await page.getByTestId('albums-see-all').dispatchEvent('click');
+    await expect(page.getByTestId('albums-screen')).toBeVisible();
+    await page.getByTestId('albums-cell').first().click();
+    await expect(page.getByTestId('album-title')).toBeVisible();
+    // On iOS the list under the album went back to the top (owner, 2026-12-13). Do that here, then see that Back undoes it.
+    await list.evaluate((el) => (el.scrollTop = 0));
+    await page.getByTestId('album-back').click();
+    await expect(page.getByTestId('album-title')).toHaveCount(0);
+    await page.getByTestId('back').click();
+    await expect(page.getByTestId('albums-screen')).toHaveCount(0);
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(120);
+  });
+
+  test('Back from an album opened from the covers keeps the place in My Songs', async ({ page }) => {
+    const list = page.getByTestId('library');
+    await scrollLibrary(page, 120);
+    await page.getByTestId('album-cover').first().dispatchEvent('click');
+    await expect(page.getByTestId('album-title')).toBeVisible();
+    await list.evaluate((el) => (el.scrollTop = 0));
+    await page.getByTestId('album-back').click();
+    await expect(page.getByTestId('album-title')).toHaveCount(0);
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(120);
   });
 
   /** Press the grip of one track, drag it `rows` rows down (up when negative) in small steps, and let go. */
@@ -391,5 +466,22 @@ test.describe('with every song on an album', () => {
     await expect(page.getByTestId('view-empty')).toHaveText('Every song is on an album. Tap All to see them all.');
     await page.getByTestId('view-all').click();
     await expect(page.getByTestId('song-row')).toHaveCount(3);
+  });
+});
+
+test.describe('with 200 albums', () => {
+  const { files } = library(10, 200);
+
+  test('the Albums screen scrolls to the last album', async ({ page }) => {
+    await open(page, files, null);
+    await page.getByTestId('albums-see-all').click();
+    const last = sortAlbums(albumList(200)).at(-1)!.name;
+    const list = page.getByTestId('albums-list');
+    const target = page.getByLabel(`Open album ${last}`);
+    for (let i = 0; i < 200 && !(await target.count()); i++) {
+      await list.evaluate((el) => (el.scrollTop += 1500));
+      await page.waitForTimeout(50);
+    }
+    await expect(target).toBeVisible();
   });
 });

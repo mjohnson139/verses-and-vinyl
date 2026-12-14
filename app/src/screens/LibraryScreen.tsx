@@ -1,7 +1,7 @@
 import { albumTracks, displayTitle, sortAlbums, songsInView } from '@verses-and-vinyl/domain';
 import type { Album, ID, SongView } from '@verses-and-vinyl/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { readBuildInfo } from '../build/buildInfo';
@@ -29,6 +29,8 @@ interface Props {
   onView: (view: SongView) => void;
   /** A tap on an album cover. */
   onOpenAlbum: (id: ID) => void;
+  /** The Albums header or See all: opens the screen with every album. */
+  onOpenAlbums: () => void;
   /** A long-press on a song row: opens Add to album. */
   onAddToAlbum: (id: ID) => void;
   loaded: boolean;
@@ -52,6 +54,8 @@ interface Props {
   onOpenSettings: () => void;
   /** A toast from the app (a deleted song with Undo, a share note). Drawn here, above the fixed version line. */
   notice?: { text: string; onUndo?: () => void } | null;
+  /** True while the Albums screen or an album covers My Songs: the list keeps its scroll offset for when it shows again. */
+  covered?: boolean;
   /** Undo and Redo of deletes, in the title row as in the editor (owner, 2026-12-12). */
   history?: { canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void };
   /** Opens the Ask sheet, with the box pre-filled when given text (epic #137, #148). Only called when the helper is on. */
@@ -77,7 +81,7 @@ const TOAST_GAP = 12;
 const MENU_TOP = 76;
 
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
-export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onAddToAlbum, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice, history, onAsk }: Props) {
+export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOpenAlbums, onAddToAlbum, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice, history, onAsk, covered = false }: Props) {
   // The helper's entry points: nothing renders unless the switch is on and a key is saved.
   const helperOn = useHelperEnabled() && !!onAsk;
   const insets = useSafeAreaInsets();
@@ -95,6 +99,22 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onAd
   const titleStyle = useAnimatedStyle(() => ({
     transform: [{ scale: reduced ? 1 : interpolate(scrollY.value, [0, COLLAPSE], [1, SMALL_TITLE], Extrapolation.CLAMP) }],
   }));
+  // A screen over My Songs (Albums, an album) must not move it. On the web the list keeps its place by itself; on iOS
+  // the owner saw it go back (2026-12-13), so keep the offset when a screen covers it and put it back when it leaves.
+  const list = useRef<FlatList<SongEntry>>(null);
+  const keptOffset = useRef<number | null>(null);
+  useEffect(() => {
+    if (covered) {
+      keptOffset.current = scrollY.value;
+      return;
+    }
+    const offset = keptOffset.current;
+    keptOffset.current = null;
+    if (offset === null) return;
+    // Always scroll: the shared value can lag behind the list, and a scroll to the same offset does nothing.
+    const frame = requestAnimationFrame(() => list.current?.scrollToOffset({ offset, animated: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [covered, scrollY]);
   const [footHeight, setFootHeight] = useState(0);
   // For a moment after the long-press, the footer says what the check found.
   const [note, setNote] = useState<string | null>(null);
@@ -217,8 +237,15 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onAd
         </View>
       </Pressable>
       {covers.length || helperOn ? (
-        <View testID="albums-row">
-          <Text style={styles.lbl}>Albums</Text>
+        <View style={styles.albums} testID="albums-row">
+          <Pressable style={styles.albumsHead} onPress={onOpenAlbums} disabled={!covers.length} testID="albums-header" accessibilityRole="button" accessibilityLabel={`Albums, ${covers.length}. See all`}>
+            <Text style={styles.albumsTitle}>{covers.length ? `Albums · ${covers.length}` : 'Albums'}</Text>
+            {covers.length ? (
+              <Pressable onPress={onOpenAlbums} testID="albums-see-all" accessibilityRole="button" accessibilityLabel="See all albums" hitSlop={8}>
+                <Text style={styles.seeAll}>See all</Text>
+              </Pressable>
+            ) : null}
+          </Pressable>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.covers} contentContainerStyle={styles.coversInner}>
             {covers.map(({ album, count }) => (
               <Pressable key={album.id} onPress={() => onOpenAlbum(album.id)} testID="album-cover" accessibilityRole="button" accessibilityLabel={`Open album ${album.name}`} accessibilityHint={trackCountLabel(count)}>
@@ -245,6 +272,7 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onAd
       <DotGrid />
       {titleBar}
       <Animated.FlatList
+        ref={list}
         testID="library"
         style={styles.list}
         onScroll={onScroll}
@@ -413,8 +441,21 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: color.pink, borderColor: color.pink },
   chipText: { fontSize: 14, fontWeight: '800', color: color.ink },
   chipTextOn: { color: color.onAccent },
-  covers: { marginHorizontal: -18, marginBottom: 26 },
-  coversInner: { paddingHorizontal: 18, paddingTop: 4, gap: 14 },
+  albums: {
+    backgroundColor: color.card,
+    borderWidth: line.width,
+    borderColor: line.color,
+    borderRadius: radius.card,
+    marginBottom: 26,
+    paddingVertical: 14,
+    overflow: 'hidden',
+    ...cardShadow,
+  },
+  albumsHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, minHeight: 32, marginBottom: 10 },
+  albumsTitle: { fontSize: 16, fontWeight: '800', color: color.ink },
+  seeAll: { fontSize: 14, fontWeight: '800', color: color.pink },
+  covers: {},
+  coversInner: { paddingHorizontal: 14, gap: 14 },
   // Same size as an album cover (96), drawn as an empty sleeve: dashed, with a spark.
   askCover: { width: 96, height: 96, borderRadius: 13.44, borderWidth: 2, borderStyle: 'dashed', borderColor: color.emptyBorder, backgroundColor: color.card, padding: 9, justifyContent: 'space-between' },
   askCoverText: { fontSize: 13, lineHeight: 16, fontWeight: '800', color: color.pink },

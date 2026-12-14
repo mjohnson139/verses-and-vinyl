@@ -27,6 +27,8 @@ export interface AskArgs {
   now: number;
   makeId: IdFactory;
   signal?: AbortSignal;
+  /** The helper's words of the turn running now, each time more arrive. A new turn starts again from empty. */
+  onText?: (textSoFar: string) => void;
   maxTurns?: number;
   /** When each song was made, by song id, for the "new" view of listSongs. */
   createdAt?: Record<string, number>;
@@ -149,7 +151,10 @@ async function runAsk(args: AskArgs): Promise<AskResult> {
 
   for (let turn = 0; turn < maxTurns; turn++) {
     if (signal?.aborted) return { ok: false, code: 'aborted' };
-    const reply = await provider.sendTools({ system: APP_HELPER_SYSTEM, turns, tools, signal });
+    let soFar = '';
+    const onText = args.onText ? (delta: string) => args.onText!((soFar += delta)) : undefined;
+    args.onText?.('');
+    const reply = await provider.sendTools({ system: APP_HELPER_SYSTEM, turns, tools, signal, onText });
     if (!reply.ok) return { ok: false, code: signal?.aborted ? 'aborted' : reply.code };
     // A reply that was cut off or refused may hold half a call: run none of it.
     if (reply.stop === 'refused') return { ok: false, code: 'refused' };

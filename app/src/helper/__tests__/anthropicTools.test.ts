@@ -22,7 +22,7 @@ async function providerFor(outcome: AnthropicReply | Error) {
   await keys.set('anthropic', 'sk-test-key');
   const calls: Anthropic.Beta.Messages.MessageCreateParamsNonStreaming[] = [];
   const provider = anthropicProvider(keys, () => ({
-    beta: { messages: { create: async (body) => { calls.push(body); if (outcome instanceof Error) throw outcome; return outcome; } } },
+    beta: { messages: { stream: () => { throw new Error('not streamed'); }, create: async (body) => { calls.push(body); if (outcome instanceof Error) throw outcome; return outcome; } } },
   }));
   return { provider, calls };
 }

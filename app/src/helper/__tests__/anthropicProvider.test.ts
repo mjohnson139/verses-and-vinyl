@@ -14,6 +14,9 @@ async function providerFor(outcome: AnthropicReply | Error) {
   const provider = anthropicProvider(keys, () => ({
     beta: {
       messages: {
+        stream: () => {
+          throw new Error('not streamed');
+        },
         create: async (body) => {
           calls.push(body);
           if (outcome instanceof Error) throw outcome;

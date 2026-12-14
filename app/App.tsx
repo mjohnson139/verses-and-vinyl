@@ -32,6 +32,7 @@ import { undoCall, readyToRun } from './src/library/albumUndo';
 import type { AlbumCall } from './src/library/albumUndo';
 import { deletedToast, leaveAction, removeEntry, sameEntries, upsertEntry } from './src/library/library';
 import { AlbumScreen } from './src/screens/AlbumScreen';
+import { AlbumsScreen } from './src/screens/AlbumsScreen';
 import { EditorScreen } from './src/screens/EditorScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
@@ -87,6 +88,8 @@ export default function App() {
   const [view, setView] = useState<SongView>('singles');
   // The album screen takes the place of My Songs; on a phone Back from a song returns to it because this stays set.
   const [openAlbumId, setOpenAlbumId] = useState<ID | null>(null);
+  // The Albums screen (every album). An album opened from it sits on top, so Back returns here.
+  const [albumsOpen, setAlbumsOpen] = useState(false);
   // Add to album: the song it is for stays set while the sheet closes.
   const [addToId, setAddToId] = useState<ID | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -317,6 +320,16 @@ export default function App() {
     });
     return () => sub.remove();
   }, [openAlbumId, albums, open, settingsOpen]);
+
+  // Android back on the Albums screen goes to My Songs. An album, a song or Settings on top has its own back.
+  useEffect(() => {
+    if (!albumsOpen || albums.some((a) => a.id === openAlbumId) || open || settingsOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setAlbumsOpen(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [albumsOpen, openAlbumId, albums, open, settingsOpen]);
 
   const showToast = (d: Deleted | null) => {
     clearTimeout(toastTimer.current);
@@ -578,8 +591,8 @@ export default function App() {
     setAskPrefill((p) => ({ id: p.id + 1, text }));
     setAskOpen(true);
   };
-  const onAskRun = (ask: string, signal: AbortSignal) =>
-    runAskFlow({ provider: getChatProvider(), loadState: loadFullState, createdAt: createdAtById, now: Date.now, makeId: newId }, ask, signal);
+  const onAskRun = (ask: string, signal: AbortSignal, onText: (textSoFar: string) => void) =>
+    runAskFlow({ provider: getChatProvider(), loadState: loadFullState, createdAt: createdAtById, now: Date.now, makeId: newId }, ask, signal, onText);
   // Apply: the kept rows run on the library as it is now, are written once, and become one step of Undo.
   const askApplying = useRef(false);
   const onAskApply = async (review: AskReview, rows: ProposalRow[]): Promise<string | null> => {
@@ -637,11 +650,18 @@ export default function App() {
               <View style={styles.panes}>
                 {split || !open ? (
                   <View style={split ? styles.listPane : styles.root} {...hidden}>
+                    {/* My Songs stays mounted under the album screens, so Back finds it where it was left. */}
+                    <LibraryScreen albums={albums} view={view} onView={setView} onOpenAlbum={setOpenAlbumId} onOpenAlbums={() => setAlbumsOpen(true)} onAddToAlbum={addToAlbum} entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={albumsOpen || openAlbum ? null : notice} covered={albumsOpen || !!openAlbum} history={{ canUndo: undoable.length > 0, canRedo: redoable.length > 0, onUndo, onRedo }} onAsk={openAsk} />
+                    {albumsOpen ? (
+                      <View style={StyleSheet.absoluteFill} accessibilityViewIsModal={!openAlbum}>
+                        <AlbumsScreen albums={albums} entries={entries} onBack={() => setAlbumsOpen(false)} onOpenAlbum={setOpenAlbumId} />
+                      </View>
+                    ) : null}
                     {openAlbum ? (
-                      <AlbumScreen album={openAlbum} entries={entries} now={now} openId={split ? open?.id : null} notice={notice} onBack={() => setOpenAlbumId(null)} onOpenSong={onOpen} onAction={runAlbumAction} onDelete={() => removeAlbum(openAlbum)} />
-                    ) : (
-                      <LibraryScreen albums={albums} view={view} onView={setView} onOpenAlbum={setOpenAlbumId} onAddToAlbum={addToAlbum} entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={notice} history={{ canUndo: undoable.length > 0, canRedo: redoable.length > 0, onUndo, onRedo }} onAsk={openAsk} />
-                    )}
+                      <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
+                        <AlbumScreen album={openAlbum} entries={entries} now={now} openId={split ? open?.id : null} notice={notice} onBack={() => setOpenAlbumId(null)} onOpenSong={onOpen} onAction={runAlbumAction} onDelete={() => removeAlbum(openAlbum)} />
+                      </View>
+                    ) : null}
                   </View>
                 ) : null}
                 {open ? (
