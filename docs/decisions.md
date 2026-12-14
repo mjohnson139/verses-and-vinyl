@@ -4,6 +4,15 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-14: A music helper: demos with Google Lyria, the songwriter's own key
+Owner, 2026-12-14: "I want to investigate if we could use ai music generation services to create the tracks for a song. ... I find myself trying the ideas in my Google flow music. I want to make this a feature. Configurable like the ai feature." The owner then chose "Yes, Google Lyria first" from four options (Lyria first, ElevenLabs first, phase 0 only, park it). Research: `docs/solutions/spikes/ai-music-demos-and-stems.md`. Epic: #168. Decision issue: #170.
+- **The app gets a music helper.** It makes a demo of a song, then stems and a mix in later phases.
+- **The first provider is Google Lyria 3.5** (Gemini API), with the songwriter's own Google API key. The app calls `generativelanguage.googleapis.com` only when the music helper is on and the songwriter taps to make a demo. ElevenLabs (`api.elevenlabs.io`) comes later, for stems, and needs no new decision when it follows the same rules.
+- **The same rules as the song helper** (2026-12-10): off by default and invisible when off; the key in the device keychain (`music.key.google`), never in a backup, an export, a log or a song file; a request only on a tap; the cost shows before each paid request; no automatic retry of a paid request.
+- **Default, until the owner says otherwise:** a separate "Music helper" switch in Settings, apart from the song helper switch.
+- **Default, until the owner says otherwise:** audio stays on the device and is not in the backup. The songwriter shares it with the share sheet.
+- `PRIVACY.md` and the store labels change in the PR that first sends a request to Google (#176), not before.
+
 ### 2026-12-12: Albums keep songs in order; Recent and New are fixed views
 Owner, 2026-12-12: "we're going to need to make some concept of organizing the songs as the list gets longer … you need folders to keep songs, and then also maybe like a new or recent ones." The owner chose Albums from three concepts (Shelves, Albums, Labels): "Albums all the way."
 - **A song can be on many albums.** Each album has a track order, so an album can also be a setlist. Deleting an album never deletes a song.
