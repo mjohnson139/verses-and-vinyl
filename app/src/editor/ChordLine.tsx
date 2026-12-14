@@ -42,6 +42,7 @@ interface Props {
 const PILL_HEIGHT = 21;
 /** An empty line reports no layout on iOS and Android: this stands in for it (baseline and cap height estimated from the type). */
 const EMPTY_LINE: TextLine = { text: '', x: 0, y: 0, width: 0, height: LYRIC_LINE_HEIGHT, ascender: LYRIC_LINE_HEIGHT / 2 + 6, capHeight: 12 };
+const EMPTY_LINES: readonly TextLine[] = [EMPTY_LINE];
 /** Space between a pill and the tops of the capitals under it. */
 const PILL_GAP = 3;
 /** Room under the baseline for descenders (g, p, y) at the lyric size: the popover's arrow stops below it. */
@@ -98,10 +99,13 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
   // Each measurement keeps the text it was taken for; a stale one is ignored.
   const [layout, setLayout] = useState<{ text: string; lines: TextLine[] } | null>(null);
   const [rowWidths, setRowWidths] = useState<{ rows: string; widths: number[] } | null>(null);
-  const lines = layout?.text === text ? usableLines(text, layout.lines, EMPTY_LINE) : null;
+  // An empty line needs no measuring: every chord sits at its start. iOS may send no text layout for an empty Text,
+  // and then a chord on an empty line (a new song from the helper) never showed in Lyrics mode (owner, 2026-12-14).
+  const empty = text === '';
+  const lines = empty ? EMPTY_LINES : layout?.text === text ? usableLines(text, layout.lines, EMPTY_LINE) : null;
   const offsets = mode === 'chords' ? charBoundaries(text) : chordOffsets(chords);
-  const rows = lines ? measureRows(text, lineStarts(text, lines), offsets) : null;
-  const xs = rows && rowWidths?.rows === rows ? offsetXs(offsets, rowWidths.widths) : null;
+  const rows = lines && !empty ? measureRows(text, lineStarts(text, lines), offsets) : null;
+  const xs = empty ? new Map(offsets.map((o) => [o, 0])) : rows && rowWidths?.rows === rows ? offsetXs(offsets, rowWidths.widths) : null;
   const placed = lines && xs ? placeChords(text, lines, chords, xs) : null;
   // The last good spots stay up while a new measurement is on its way, so chords don't blink while typing.
   const [last, setLast] = useState<{ key: string; spots: ChordSpot[] } | null>(null);
