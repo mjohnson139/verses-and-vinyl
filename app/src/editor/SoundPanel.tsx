@@ -42,6 +42,9 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
 
   const prompt = soundPrompt(song);
   const instruments = song.instruments ?? [];
+  // Each add or remove is an Undo step of its own; typing in a row joins only the typing in that row.
+  const rowStep = useRef(0);
+  const rowsKey = () => `${stepKey.instrumentRows}:${++rowStep.current}`;
   const setRows = (edit: (rows: string[]) => string[], key: string) =>
     onChange((latest) => runSongAction(latest, 'setInstruments', { instruments: edit([...(latest.instruments ?? [])]) }), key);
   const copy = async (which: Exclude<Copied, null>) => {
@@ -106,7 +109,7 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
               <Pressable
                 testID="instrument-remove"
                 style={({ pressed }) => [styles.remove, pressed && styles.pressed]}
-                onPress={() => setRows((rows) => rows.filter((_, i) => i !== row), stepKey.instrumentRows)}
+                onPress={() => setRows((rows) => rows.filter((_, i) => i !== row), rowsKey())}
                 disabled={!editable}
                 accessibilityRole="button"
                 accessibilityLabel={`Remove instrument ${row + 1}`}
@@ -120,7 +123,7 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
             <Pressable
               testID="instrument-add"
               style={({ pressed }) => [styles.add, pressed && styles.pressed]}
-              onPress={() => setRows((rows) => [...rows, ''], stepKey.instrumentRows)}
+              onPress={() => setRows((rows) => [...rows, ''], rowsKey())}
               disabled={!editable}
               accessibilityRole="button"
             >
@@ -128,7 +131,7 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
               <Text style={styles.addText}>Add instrument</Text>
             </Pressable>
           ) : null}
-          <Text style={styles.hint}>Each instrument is a short prompt. The prompt below uses them in place of the band it picks.</Text>
+          <Text style={styles.hint}>Each instrument is a short prompt. The prompt below uses them, in this order.</Text>
         </View>
       </View>
 

@@ -62,6 +62,7 @@
   "chordsUsed",
   "cleanAlbumName",
   "cleanBpm",
+  "cleanInstruments",
   "cleanSymbol",
   "contentSignature",
   "cutText",
@@ -70,6 +71,8 @@
   "docsMonospaceHtml",
   "docsTableHtml",
   "docsUploadRequest",
+  "flowMusicText",
+  "instrumentsUsed",
   "isAlbumColor",
   "isAlbumFile",
   "isAlbumTombstone",
@@ -115,9 +118,6 @@
   "toChordPro",
   "toLyrics",
   "validateStoredSong",
-  "validateVersion",
-  "cleanInstruments",
-  "instrumentsUsed",
-  "flowMusicText"
+  "validateVersion"
  ]
 }

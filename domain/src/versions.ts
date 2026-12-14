@@ -20,7 +20,7 @@ export function snapshotOf(song: Song): SongSnapshot {
 
 /**
  * A string that is equal for two songs exactly when what the songwriter
- * wrote is equal: title, key, tempo, the parked sound fields, the play order,
+ * wrote is equal: title, key, tempo, the sound fields and instruments, the play order,
  * section names and every line's words and chords. Ids of lines and chords,
  * `updatedAt` and `schemaVersion` don't count.
  */
@@ -38,6 +38,8 @@ export function contentSignature(song: SongSnapshot): string {
         const s = song.sections[k];
         return [k, s?.name ?? '', (s?.lines ?? []).map(lineSig)];
       }),
+    // Added at the end, and only when there are rows, so a song with no instruments keeps its old signature.
+    ...(song.instruments?.length ? [song.instruments] : []),
   ]);
 }
 
