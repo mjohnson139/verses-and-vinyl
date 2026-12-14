@@ -113,7 +113,13 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <View style={styles.page} testID="settings">
-      <ScrollView contentContainerStyle={styles.column} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.column}
+        keyboardShouldPersistTaps="handled"
+        // iOS: when the key field gets focus, the page scrolls so the keyboard does not cover it (owner, 2026-12-14).
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="interactive"
+      >
         <Pressable style={({ pressed }) => [styles.backRow, pressed && styles.pressed]} onPress={onBack} testID="settings-back" accessibilityRole="button" accessibilityLabel="Back to My Songs">
           <Text style={styles.backText}>‹</Text>
           <Text style={styles.crumb}>My Songs</Text>
