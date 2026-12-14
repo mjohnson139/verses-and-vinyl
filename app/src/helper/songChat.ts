@@ -6,12 +6,14 @@ export const EMPTY_ASK_MESSAGE = 'Tell the helper what to change.';
 export const CHANGED_MESSAGE = 'The song changed while the helper was working. Try again.';
 const GENERIC = "That didn't work. Try again, or word it a little differently.";
 
+// Words that fit either provider (Anthropic or OpenRouter, epic #162).
 export const ERROR_COPY: Record<ProviderErrorCode, string> = {
-  rate_limited: 'Claude needs a short break. Try again in a minute.',
+  rate_limited: 'The AI needs a short break. Try again in a minute.',
   too_long: 'That was too big to do in one go. Try asking for something smaller.',
   offline: 'No connection. Try again when you are online.',
-  bad_key: 'Anthropic did not accept your key. Check it in Settings.',
-  overloaded: 'Claude is busy right now. Try again in a minute.',
+  bad_key: 'Your AI key was not accepted. Check it in Settings.',
+  no_credits: 'Your OpenRouter account has no credits. Add credits on openrouter.ai, or pick another provider in Settings.',
+  overloaded: 'The AI is busy right now. Try again in a minute.',
   timeout: 'The helper took too long. Try again, or ask for something smaller.',
   refused: GENERIC,
   failed: GENERIC,

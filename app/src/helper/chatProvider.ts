@@ -1,6 +1,6 @@
 /**
- * What the song chat needs from a model provider. No vendor types here, so an
- * OpenAI provider (#66) can sit behind the same interface.
+ * What the song chat needs from a model provider. No vendor types here, so Anthropic and OpenRouter (epic #162)
+ * sit behind the same interface.
  */
 export interface ChatMessage {
   role: 'user' | 'assistant';
@@ -24,7 +24,8 @@ export interface ChatRequest {
   onText?: (delta: string) => void;
 }
 
-export type ProviderErrorCode = 'rate_limited' | 'too_long' | 'bad_key' | 'offline' | 'overloaded' | 'refused' | 'timeout' | 'failed';
+/** `no_credits`: the songwriter's OpenRouter account has no credits left (HTTP 402). */
+export type ProviderErrorCode = 'rate_limited' | 'too_long' | 'bad_key' | 'no_credits' | 'offline' | 'overloaded' | 'refused' | 'timeout' | 'failed';
 
 export type ProviderResult = { ok: true; text: string } | { ok: false; code: ProviderErrorCode };
 

@@ -49,7 +49,7 @@ describe('helper state', () => {
   it('shows only the last 4 characters', async () => {
     const state = setup().open();
     await state.saveKey(KEY);
-    expect(state.getSnapshot()).toEqual({ enabled: false, keyTail: '1234' });
+    expect(state.getSnapshot()).toMatchObject({ enabled: false, keyTail: '1234' });
     expect(JSON.stringify(state.getSnapshot())).not.toContain('secret');
   });
 
@@ -69,7 +69,7 @@ describe('helper state', () => {
     await first.saveKey(KEY);
     const second = open();
     await flush();
-    expect(second.getSnapshot()).toEqual({ enabled: true, keyTail: '1234' });
+    expect(second.getSnapshot()).toMatchObject({ enabled: true, keyTail: '1234' });
     expect(files.has(`${ROOT}/${SETTINGS_FILE}`)).toBe(true);
     for (const text of files.values()) expect(text).not.toContain('secret');
   });
@@ -136,5 +136,61 @@ describe('helper state', () => {
     await expect(state.saveKey(KEY)).rejects.toThrow();
     await expect(state.removeKey()).rejects.toThrow();
     expect(state.getSnapshot().keyTail).toBeNull();
+  });
+});
+
+describe('two providers (epic #162)', () => {
+  const OR_KEY = 'sk-or-v1-secret-000000abcd';
+
+  it('keeps one key for each provider, and the gate needs a model for OpenRouter', async () => {
+    const { open, keys, files } = setup();
+    const state = open();
+    state.setEnabled(true);
+    await state.saveKey(KEY);
+    expect(helperEnabled(state.getSnapshot())).toBe(true);
+
+    state.setProvider('openrouter');
+    expect(state.getSnapshot()).toMatchObject({ provider: 'openrouter', keyTail: null });
+    expect(helperEnabled(state.getSnapshot())).toBe(false);
+    await state.saveKey(OR_KEY);
+    expect(state.getSnapshot().keyTail).toBe('abcd');
+    expect(helperEnabled(state.getSnapshot())).toBe(false);
+    state.setModel('openai/gpt-5.6-terra');
+    expect(helperEnabled(state.getSnapshot())).toBe(true);
+    expect(await state.getKey()).toBe(OR_KEY);
+    expect(await keys.get('anthropic')).toBe(KEY);
+
+    // Back to Anthropic: its key is still there.
+    state.setProvider('anthropic');
+    expect(state.getSnapshot().keyTail).toBe('1234');
+    expect(await state.getKey()).toBe(KEY);
+
+    // No key in any file.
+    for (const text of files.values()) {
+      expect(text).not.toContain(KEY);
+      expect(text).not.toContain(OR_KEY);
+    }
+  });
+
+  it('remembers the provider and the model across a restart', async () => {
+    const { open } = setup();
+    const first = open();
+    first.setEnabled(true);
+    first.setProvider('openrouter');
+    first.setModel('anthropic/claude-sonnet-5.5');
+    await first.saveKey(OR_KEY);
+    const second = open();
+    await flush();
+    expect(second.getSnapshot()).toEqual({ enabled: true, provider: 'openrouter', model: 'anthropic/claude-sonnet-5.5', keyTail: 'abcd' });
+  });
+
+  it('removes both providers’ keys on a fresh install', async () => {
+    const { keys, open } = setup();
+    await keys.set('anthropic', KEY);
+    await keys.set('openrouter', OR_KEY);
+    open();
+    await flush();
+    expect(await keys.get('anthropic')).toBeNull();
+    expect(await keys.get('openrouter')).toBeNull();
   });
 });

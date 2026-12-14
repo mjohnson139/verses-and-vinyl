@@ -63,9 +63,9 @@ describe('sendChat', () => {
   });
 
   it('has the prototype copy', () => {
-    expect(ERROR_COPY.rate_limited).toBe('Claude needs a short break. Try again in a minute.');
+    expect(ERROR_COPY.rate_limited).toBe('The AI needs a short break. Try again in a minute.');
     expect(ERROR_COPY.offline).toBe('No connection. Try again when you are online.');
-    expect(ERROR_COPY.bad_key).toBe('Anthropic did not accept your key. Check it in Settings.');
+    expect(ERROR_COPY.bad_key).toBe('Your AI key was not accepted. Check it in Settings.');
   });
 
   it('errors when the song changed while sending', async () => {
