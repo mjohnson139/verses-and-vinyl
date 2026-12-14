@@ -30,6 +30,7 @@
   "setAlbumColor",
   "setBpm",
   "setInstrumental",
+  "setInstruments",
   "setKey",
   "setLineText",
   "setSound",
@@ -114,6 +115,9 @@
   "toChordPro",
   "toLyrics",
   "validateStoredSong",
-  "validateVersion"
+  "validateVersion",
+  "cleanInstruments",
+  "instrumentsUsed",
+  "flowMusicText"
  ]
 }

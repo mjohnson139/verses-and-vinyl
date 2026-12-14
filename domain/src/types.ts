@@ -25,6 +25,12 @@ export interface Song {
   bpm?: number | null;
   /** Parked for version 1. */
   instrumental?: boolean;
+  /**
+   * The instruments, each a short prompt such as "fingerpicked nylon guitar" (owner, 2026-12-14:
+   * "Instruments are just prompts"). Optional, so older songs load. Feeds the sound prompt and, later,
+   * the music helper (epic #168).
+   */
+  instruments?: string[];
   /** Parked for version 1: artist profile. */
   profileId?: ID | null;
   /** ms since epoch, for sync. Stamped by the caller, never by an edit function. */

@@ -112,6 +112,23 @@ describe('parseStoredSong', () => {
   });
 });
 
+describe('instruments on load', () => {
+  it('keeps a list of strings, drops the rest, and cuts it to the limits', () => {
+    const raw = { ...paperPlanets(), instruments: ['bass', 7, 'x'.repeat(200), ...Array.from({ length: 10 }, () => 'drums')] };
+    const r = parseStoredSong(JSON.stringify(raw), raw.id);
+    expect(r.ok).toBe(true);
+    const s = (r as { value: StoredSong }).value as Song;
+    expect(s.instruments).toHaveLength(8);
+    expect(s.instruments![0]).toBe('bass');
+    expect(s.instruments![1]).toHaveLength(80);
+  });
+
+  it('loads an older song with no instruments', () => {
+    const r = parseStoredSong(JSON.stringify(paperPlanets()), paperPlanets().id);
+    expect((r as { value: Song }).value.instruments).toBeUndefined();
+  });
+});
+
 describe('key on load', () => {
   it('keeps any key string, listed or not, and drops a non-string', () => {
     expect(song(parseStoredSong(json({ ...paperPlanets(), key: 'G major' }), 'demo')).key).toBe('G major');

@@ -8,6 +8,7 @@
  * words a line has. No AI, nothing leaves the device.
  */
 import { parseKey } from './details';
+import { toLyrics } from './export';
 import { cutText } from './song';
 import type { Song } from './types';
 
@@ -22,6 +23,43 @@ export const SOUND_MAX = 600;
 export function setSound<S extends Pick<Song, 'sound'>>(song: S, text: string): S {
   const next = cutText(text, SOUND_MAX);
   return (song.sound ?? '') === next ? song : { ...song, sound: next };
+}
+
+/** The most instruments a song can hold. */
+export const INSTRUMENTS_MAX = 8;
+/** The most characters one instrument prompt can hold. */
+export const INSTRUMENT_MAX = 80;
+
+/**
+ * The instrument list as stored: strings only, at most INSTRUMENTS_MAX of them, each cut to
+ * INSTRUMENT_MAX. Keeps blank rows and spaces, because the songwriter may be typing in them.
+ */
+export function cleanInstruments(list: readonly unknown[]): string[] {
+  return list
+    .filter((x): x is string => typeof x === 'string')
+    .slice(0, INSTRUMENTS_MAX)
+    .map((x) => cutText(x, INSTRUMENT_MAX));
+}
+
+/**
+ * The Instruments rows, edited (owner, 2026-12-14: "Instruments are just prompts"). Same object when
+ * nothing changes. An empty list removes the field. Never stamps updatedAt (the caller does).
+ */
+export function setInstruments<S extends Pick<Song, 'instruments'>>(song: S, list: readonly string[]): S {
+  const next = cleanInstruments(list);
+  const prev = song.instruments ?? [];
+  if (next.length === prev.length && next.every((x, i) => x === prev[i])) return song;
+  if (!next.length) {
+    const rest = { ...song };
+    delete rest.instruments;
+    return rest;
+  }
+  return { ...song, instruments: next };
+}
+
+/** The instruments with text, trimmed and with single spaces, in the songwriter's order. */
+export function instrumentsUsed(song: Pick<Song, 'instruments'>): string[] {
+  return (song.instruments ?? []).map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
 }
 
 /** The Instrumental switch. Same object when nothing changes. */
@@ -103,11 +141,14 @@ export function soundPrompt(song: Song): string {
   const minor = key?.mode === 'minor';
   const parts: string[] = [];
   const typed = clip(song.sound);
+  // The songwriter's instruments take the place of the band the rules would pick.
+  const instruments = instrumentsUsed(song);
   if (typed) {
-    parts.push(typed);
+    parts.push(typed, ...instruments);
   } else {
     const { feel, band } = tempoFeel(song.bpm, minor);
-    parts.push(feel, key ? (minor ? 'moody and bittersweet' : 'warm and uplifting') : '', band, harmony(chordsUsed(song)), structure(song));
+    const players = instruments.length ? instruments : [band];
+    parts.push(feel, key ? (minor ? 'moody and bittersweet' : 'warm and uplifting') : '', ...players, harmony(chordsUsed(song)), structure(song));
   }
   parts.push(song.instrumental ? 'instrumental, no vocals' : typed ? '' : delivery(song));
   if (song.key) parts.push(`key of ${song.key}`);
@@ -120,6 +161,8 @@ export function soundBrief(song: Song): string {
   const lines = [`Song: ${song.title.trim() || 'Untitled song'}`];
   const typed = clip(song.sound);
   if (typed) lines.push(`Sound: ${typed}`);
+  const instruments = instrumentsUsed(song);
+  if (instruments.length) lines.push(`Instruments: ${instruments.join('; ')}`);
   lines.push(`Vocals: ${song.instrumental ? 'instrumental, no vocals' : 'sung lyrics'}`);
   if (song.bpm) lines.push(`Tempo: ${song.bpm} bpm`);
   if (song.key) lines.push(`Key: ${song.key}`);
@@ -129,4 +172,15 @@ export function soundBrief(song: Song): string {
   if (chords.length) lines.push(`Chords: ${chords.join(' ')}`);
   lines.push('', `Prompt: ${soundPrompt(song)}`);
   return lines.join('\n');
+}
+
+/**
+ * One text for Flow Music (or another music tool): the sound prompt, then the lyrics with
+ * `[Section]` labels, as `toLyrics` makes them for Flow Music's Compose screen. An instrumental
+ * song, or a song with no words, gives the prompt only. No AI, nothing leaves the device.
+ */
+export function flowMusicText(song: Song): string {
+  const sound = `Sound: ${soundPrompt(song)}`;
+  const lyrics = song.instrumental ? '' : toLyrics(song);
+  return lyrics ? `${sound}\n\nLyrics:\n${lyrics}` : sound;
 }

@@ -90,5 +90,9 @@ export const stepKey = {
   /** Typing in the Sound box on the Sound tab. */
   sound: 'sound',
   instrumental: 'instrumental',
+  /** Typing in one Instruments row on the Sound tab. */
+  instrument: (row: number) => `instrument:${row}`,
+  /** Adding or removing an Instruments row. */
+  instrumentRows: 'instrument-rows',
   nudge: (chordId: ID) => `nudge:${chordId}`,
 } as const;

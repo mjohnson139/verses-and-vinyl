@@ -3,7 +3,7 @@ import { MAX_CHORD_SYMBOL, cleanSymbol, changeChordSymbol, nudgeChord, placeChor
 import { moveOccurrence, deleteOccurrence, makeUnique } from '../arrange';
 import { removeFromAlbum } from '../albums';
 import { KEYS, setBpm, setKey } from '../details';
-import { SOUND_MAX, setInstrumental, setSound } from '../sound';
+import { INSTRUMENTS_MAX, INSTRUMENT_MAX, SOUND_MAX, setInstrumental, setInstruments, setSound } from '../sound';
 import {
   SECTION_NAME_MAX, addLine, addSection, createSong, emptyLine, editLineText, joinWithPrevious, occurrenceCount, renameSection, repeatChorus, splitLineAt, updateLine, updateLines,
 } from '../song';
@@ -233,6 +233,19 @@ export const setInstrumentalAction = defineAction<SongOnly & { on: boolean }>({
   apply: (state, i, ctx) => mapSong(state, i.songId, ctx, (s) => setInstrumental(s, i.on)),
 });
 
+export const setInstrumentsAction = defineAction<SongOnly & { instruments: string[] }>({
+  name: 'setInstruments',
+  description: `Set the instruments of a song, each as a short prompt such as "fingerpicked nylon guitar". The list replaces the old one; an empty list clears it. At most ${INSTRUMENTS_MAX}.`,
+  input: objectSchema(
+    { songId, instruments: { type: 'array', items: { type: 'string', maxLength: INSTRUMENT_MAX }, maxItems: INSTRUMENTS_MAX } },
+    ['songId', 'instruments'],
+  ),
+  examples: [{ songId: 's1', instruments: ['fingerpicked nylon guitar', 'brushed drums, light'] }],
+  // No trim here: the Sound tab sends each keystroke, spaces and blank rows too.
+  refine: (i, state) => songReason(state, i.songId) ?? i,
+  apply: (state, i, ctx) => mapSong(state, i.songId, ctx, (s) => setInstruments(s, i.instruments)),
+});
+
 export const addSectionAction = defineAction<SongOnly & { kind: SectionKind; name?: string }>({
   name: 'addSection',
   description: 'Add a new section with one empty line at the end of a song.',
@@ -453,7 +466,7 @@ export const removeChordAction = defineAction<LineRef & { chordId: string }>({
 });
 
 export const songActions = [
-  newSong, renameSong, deleteSong, setKeyAction, setTempo, setSoundAction, setInstrumentalAction, addSectionAction, repeatChorusAction,
+  newSong, renameSong, deleteSong, setKeyAction, setTempo, setSoundAction, setInstrumentalAction, setInstrumentsAction, addSectionAction, repeatChorusAction,
   moveSection, removeSection, unlinkSection, renameSectionAction, setLineTextAction, addLineAction, splitLineAction, joinLineAction,
   placeChordAction, changeChordAction, nudgeChordAction, removeChordAction,
 ];
