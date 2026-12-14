@@ -347,4 +347,9 @@ test('a new song on a key, a sound and chords opens with them in place (R7)', as
   await expect(page.getByTestId('sound-input')).toHaveValue('folk, slow, acoustic guitar');
   await page.getByTestId('mode-chords').click();
   await expect(page.getByTestId('chord-pill')).toHaveText(['G', 'C', 'Em', 'D', 'C', 'G']);
+  // The chords are in the saved song: they are still there after the app opens again.
+  await page.reload();
+  await page.getByTestId('song-row').filter({ hasText: 'Road dust' }).click();
+  await page.getByTestId('mode-chords').click();
+  await expect(page.getByTestId('chord-pill')).toHaveText(['G', 'C', 'Em', 'D', 'C', 'G']);
 });

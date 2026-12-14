@@ -226,6 +226,32 @@ test('an Ask runs a streamed tool call from OpenRouter, and nothing changes befo
   expect(chat[1]!.body.tool_choice).toBe('auto');
 });
 
+test('a new song on chords from OpenRouter keeps its chords after Apply and after the app opens again', async ({ page }) => {
+  const lines = ['G', 'C', 'Em', 'D'].map((symbol) => ({ text: '', chords: [{ symbol }] }));
+  const args = { title: 'G C Em D', key: 'G major', bpm: 100, sound: 'Warm, easy pop-folk', sections: [{ kind: 'verse', lines }, { kind: 'chorus', lines }] };
+  await openApp(page, [
+    { call: { name: 'newSong', args: JSON.stringify(args) }, finish: 'tool_calls' },
+    { text: ['I proposed a new song.'], finish: 'stop' },
+  ]);
+  await chooseOpenRouter(page);
+  await page.getByTestId('settings-back').click();
+  await page.getByTestId('ask-open').click();
+  await page.getByTestId('ask-input').fill('Start a song on G C Em D');
+  await page.getByTestId('ask-send').click();
+  await expect(page.getByTestId('ask-row')).toHaveCount(1);
+  await page.getByTestId('ask-apply').click();
+  await expect(page.getByTestId('editor')).toBeVisible();
+  const all = ['G', 'C', 'Em', 'D', 'G', 'C', 'Em', 'D'];
+  // Lyrics mode: the chords show over the empty lines.
+  await expect(page.getByTestId('chord-pill')).toHaveText(all);
+  await page.getByTestId('mode-chords').click();
+  await expect(page.getByTestId('chord-pill')).toHaveText(all);
+  await page.reload();
+  await page.getByTestId('song-row').filter({ hasText: 'G C Em D' }).click();
+  await page.getByTestId('mode-chords').click();
+  await expect(page.getByTestId('chord-pill')).toHaveText(all);
+});
+
 test('a tool call with bad JSON is dropped, and nothing changes (R4)', async ({ page }) => {
   await openApp(page, [
     { call: { name: 'renameSong', args: '{"songId":"s1","title":' }, finish: 'tool_calls' },
