@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Keyboard, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { KEY_TEST_MESSAGES, testAnthropicKey } from '../helper/anthropic';
 import { ModelPicker } from '../helper/ModelPicker';
 import { loadModels, OPENROUTER_KEY_TEST_MESSAGES, testOpenRouterKey } from '../helper/openRouter';
@@ -8,6 +8,15 @@ import type { Provider } from '../helper/settings';
 import { helperState, useHelper } from '../helper/useHelper';
 import { TextField } from '../ui/TextField';
 import { COLUMN, color } from '../ui/theme';
+
+/**
+ * The page where the songwriter makes a key, for each provider. A tap opens it in the browser.
+ * The app sends nothing there: the browser opens the page, and the songwriter signs in there.
+ */
+export const KEY_PAGES: Record<Provider, string> = {
+  anthropic: 'https://console.anthropic.com/settings/keys',
+  openrouter: 'https://openrouter.ai/settings/keys',
+};
 
 /** The saved key as the field shows it: dots, then its last 4 characters. */
 export const maskedKey = (tail: string) => `••••••••${tail}`;
@@ -197,6 +206,18 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                 ) : null}
               </View>
               <Text style={styles.small}>{keyTail ? 'Your key stays on this device. To use a different key, remove this key first.' : 'Your key stays on this device.'}</Text>
+              {keyTail ? null : (
+                <Pressable
+                  onPress={() => void Linking.openURL(KEY_PAGES[provider]).catch(() => setNote('Could not open the key page.'))}
+                  accessibilityRole="link"
+                  accessibilityHint={`Opens the ${providerName} key page in your browser`}
+                  testID="helper-key-get"
+                  hitSlop={8}
+                  style={styles.getKey}
+                >
+                  <Text style={styles.getKeyText}>{`Get an ${providerName} key`}</Text>
+                </Pressable>
+              )}
               <View style={styles.buttons}>
                 <Button label="Save" onPress={() => void save()} testID="helper-key-save" disabled={!!keyTail || !draft.trim()} primary />
                 <Button label="Test" onPress={() => void test()} testID="helper-key-test" disabled={!keyTail || testing} />
@@ -278,6 +299,8 @@ const styles = StyleSheet.create({
   buttonOff: { opacity: 0.45 },
   buttonText: { fontSize: 15, fontWeight: '800', color: color.ink },
   buttonTextPrimary: { color: color.onAccent },
+  getKey: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
+  getKeyText: { fontSize: 15, fontWeight: '800', color: color.pink, textDecorationLine: 'underline' },
   note: { fontSize: 14, lineHeight: 20, color: color.ink, fontWeight: '700' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 2, borderColor: color.border, alignItems: 'center', justifyContent: 'center', backgroundColor: color.card },

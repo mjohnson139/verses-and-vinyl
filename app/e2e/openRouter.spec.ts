@@ -160,6 +160,32 @@ test('Settings: pick OpenRouter, save a key, test it and pick a model; the helpe
 
 });
 
+test('Settings: the key link opens the key page of the picked provider, and hides once a key is saved', async ({ page }) => {
+  await openApp(page, [{ finish: 'stop', text: ['ok'] }]);
+  // The browser page is not opened in the test: window.open only records the address.
+  await page.evaluate(() => {
+    const g = globalThis as unknown as { __VV_OPENED__: string[] };
+    g.__VV_OPENED__ = [];
+    window.open = ((url?: string | URL) => {
+      g.__VV_OPENED__.push(String(url));
+      return null;
+    }) as typeof window.open;
+  });
+  const opened = () => page.evaluate(() => (globalThis as unknown as { __VV_OPENED__: string[] }).__VV_OPENED__);
+  await page.getByTestId('menu').click();
+  await page.getByTestId('settings-button').click();
+  await page.getByTestId('helper-switch').getByRole('switch').click({ force: true });
+  await expect(page.getByTestId('helper-key-get')).toHaveText('Get an Anthropic key');
+  await page.getByTestId('provider-openrouter').click();
+  await expect(page.getByTestId('helper-key-get')).toHaveText('Get an OpenRouter key');
+  await page.getByTestId('helper-key-get').click();
+  await expect.poll(opened).toEqual(['https://openrouter.ai/settings/keys']);
+  await page.getByTestId('helper-key').fill(OR_KEY);
+  await page.getByTestId('helper-key-save').click();
+  await expect(page.getByTestId('helper-key-tail')).toBeVisible();
+  await expect(page.getByTestId('helper-key-get')).toHaveCount(0);
+});
+
 test('the song chat streams through OpenRouter with the picked model (R1, R3)', async ({ page }) => {
   const draft = JSON.stringify({ summary: 'Here is a first verse about the drive home.', song: { title: 'Drive Home', sections: [{ ref: 'n1', kind: 'verse', name: 'Verse 1', lines: ['The road is long'] }], arrangement: ['n1'] } });
   await openApp(page, [{ text: [draft.slice(0, 30), draft.slice(30, 60), draft.slice(60)], finish: 'stop' }]);
