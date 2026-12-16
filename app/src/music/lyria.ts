@@ -17,7 +17,7 @@ export interface LyriaModel {
 
 export const LYRIA_MODELS: readonly LyriaModel[] = [
   { id: 'google/lyria-3-pro-preview', name: 'Lyria 3 Pro', price: 0.08, note: 'A full song' },
-  { id: 'google/lyria-4', name: 'Lyria 4', price: 0.1, note: 'The newest model, a full song' },
+  { id: 'google/lyria-4', name: 'Lyria 4', price: 0.1, note: 'The newest, a full song' },
   { id: 'google/lyria-3-clip-preview', name: 'Lyria 3 Clip', price: 0.04, note: 'A 30-second clip' },
 ];
 export const DEFAULT_LYRIA = LYRIA_MODELS[0]!.id;

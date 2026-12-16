@@ -6,7 +6,7 @@ import { loadModels, OPENROUTER_KEY_TEST_MESSAGES, testOpenRouterKey } from '../
 import type { OrModel } from '../helper/openRouter';
 import type { Provider } from '../helper/settings';
 import { helperState, useHelper } from '../helper/useHelper';
-import { LYRIA_MODELS, priceText } from '../music/lyria';
+import { LyriaPicker } from '../music/LyriaPicker';
 import { musicState, useMusic } from '../music/useMusic';
 import { TextField } from '../ui/TextField';
 import { COLUMN, color } from '../ui/theme';
@@ -267,23 +267,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                 </Text>
               )}
               <Text style={styles.lbl}>Music model</Text>
-              <View style={styles.chips} accessibilityRole="radiogroup">
-                {LYRIA_MODELS.map((m) => (
-                  <Pressable
-                    key={m.id}
-                    style={({ pressed }) => [styles.chip, m.id === music.model && styles.chipOn, pressed && m.id !== music.model && styles.pressed]}
-                    onPress={() => setMusicNote(musicState.setModel(m.id) ? null : 'Could not save this setting.')}
-                    testID={`music-model-${m.id}`}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: m.id === music.model }}
-                    aria-checked={m.id === music.model}
-                    accessibilityLabel={`${m.name}, ${m.note}, ${priceText(m.price)}`}
-                  >
-                    <Text style={[styles.chipText, m.id === music.model && styles.chipTextOn]}>{`${m.name} · ${priceText(m.price)}`}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              <Text style={styles.small}>{LYRIA_MODELS.find((m) => m.id === music.model)?.note ?? ''}. OpenRouter charges your account for each demo.</Text>
+              <LyriaPicker value={music.model} testPrefix="music-model-" onPick={(id) => setMusicNote(musicState.setModel(id) ? null : 'Could not save this setting.')} />
+              <Text style={styles.small}>OpenRouter charges your account for each demo. You can also pick the model on the demo card.</Text>
               {musicNote ? <Text style={styles.note}>{musicNote}</Text> : null}
             </View>
           ) : null}

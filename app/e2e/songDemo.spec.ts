@@ -163,7 +163,7 @@ test('R5: the model is picked on the demo card, with its price, before anything 
   await expect(page.getByTestId('demo-model-google/lyria-3-pro-preview')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('demo-model-google/lyria-4').click();
   await expect(page.getByTestId('demo-model-google/lyria-4')).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByTestId('demo-confirm')).toContainText('Make a demo with Lyria 4 (the newest model, a full song)? It costs about $0.10');
+  await expect(page.getByTestId('demo-confirm')).toContainText('Make a demo with Lyria 4 (the newest, a full song)? It costs about $0.10');
   await expect(page.getByTestId('demo-go')).toHaveText('Make it · $0.10');
   expect(await sent(page)).toEqual([]);
   await page.getByTestId('demo-go').click();
