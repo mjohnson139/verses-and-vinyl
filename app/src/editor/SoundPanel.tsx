@@ -1,11 +1,13 @@
-import { soundBrief, soundPrompt, SOUND_MAX } from '@verses-and-vinyl/domain';
+import { INSTRUMENT_MAX, INSTRUMENTS_MAX, flowMusicText, soundBrief, soundPrompt, SOUND_MAX } from '@verses-and-vinyl/domain';
 import type { Song } from '@verses-and-vinyl/domain';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type { TextStyle } from 'react-native';
-import { ChevronDownIcon } from '../ui/icons';
+import { ChevronDownIcon, PlusIcon, TrashIcon } from '../ui/icons';
 import { TextField } from '../ui/TextField';
 import { cardShadow, color, line, radius } from '../ui/theme';
+import { DemoCard } from '../music/DemoCard';
+import { useMusicEnabled } from '../music/useMusic';
 import { runSongAction } from '../store/actions';
 import { copyText } from './clipboard';
 import { stepKey } from './history';
@@ -21,7 +23,7 @@ interface Props {
   editable?: boolean;
 }
 
-type Copied = 'prompt' | 'brief' | null;
+type Copied = 'prompt' | 'brief' | 'flow' | null;
 const COPIED_MS = 1600;
 
 const noOutline = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as TextStyle;
@@ -41,8 +43,16 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const prompt = soundPrompt(song);
+  // Song demos (#183) show only with their switch on and an OpenRouter key saved.
+  const demosOn = useMusicEnabled();
+  const instruments = song.instruments ?? [];
+  // Each add or remove is an Undo step of its own; typing in a row joins only the typing in that row.
+  const rowStep = useRef(0);
+  const rowsKey = () => `${stepKey.instrumentRows}:${++rowStep.current}`;
+  const setRows = (edit: (rows: string[]) => string[], key: string) =>
+    onChange((latest) => runSongAction(latest, 'setInstruments', { instruments: edit([...(latest.instruments ?? [])]) }), key);
   const copy = async (which: Exclude<Copied, null>) => {
-    const text = which === 'prompt' ? prompt : soundBrief(song);
+    const text = which === 'prompt' ? prompt : which === 'brief' ? soundBrief(song) : flowMusicText(song);
     // No clipboard on the device yet: the share sheet has Copy (as in Export).
     if (!copyText) {
       await Share.share({ message: text }).catch(() => undefined);
@@ -50,7 +60,7 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
     }
     try {
       await copyText(text);
-      AccessibilityInfo.announceForAccessibility(which === 'prompt' ? 'Sound prompt copied' : 'Sound brief copied');
+      AccessibilityInfo.announceForAccessibility(which === 'prompt' ? 'Sound prompt copied' : which === 'brief' ? 'Sound brief copied' : 'Sound and lyrics copied for Flow Music');
       setCopied(which);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(null), COPIED_MS);
@@ -79,6 +89,53 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
             editable={editable}
             textAlignVertical="top"
           />
+        </View>
+      </View>
+
+      <View style={styles.sec}>
+        <View style={styles.sechd}>
+          <Text style={styles.stag}>Instruments</Text>
+        </View>
+        <View style={styles.card} testID="instruments">
+          {instruments.map((text, row) => (
+            <View key={row} style={styles.instRow}>
+              <TextField
+                testID="instrument-input"
+                boxStyle={styles.instInput}
+                style={styles.input}
+                value={text}
+                onChangeText={(next) => setRows((rows) => rows.map((x, i) => (i === row ? next : x)), stepKey.instrument(row))}
+                placeholder={row === 0 ? 'e.g. fingerpicked nylon guitar' : 'Another instrument'}
+                maxLength={INSTRUMENT_MAX}
+                editable={editable}
+                accessibilityLabel={`Instrument ${row + 1}`}
+              />
+              <Pressable
+                testID="instrument-remove"
+                style={({ pressed }) => [styles.remove, pressed && styles.pressed]}
+                onPress={() => setRows((rows) => rows.filter((_, i) => i !== row), rowsKey())}
+                disabled={!editable}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove instrument ${row + 1}`}
+                hitSlop={4}
+              >
+                <TrashIcon color={color.muted} size={18} />
+              </Pressable>
+            </View>
+          ))}
+          {instruments.length < INSTRUMENTS_MAX ? (
+            <Pressable
+              testID="instrument-add"
+              style={({ pressed }) => [styles.add, pressed && styles.pressed]}
+              onPress={() => setRows((rows) => [...rows, ''], rowsKey())}
+              disabled={!editable}
+              accessibilityRole="button"
+            >
+              <PlusIcon color={color.ink} size={16} />
+              <Text style={styles.addText}>Add instrument</Text>
+            </Pressable>
+          ) : null}
+          <Text style={styles.hint}>Each instrument is a short prompt. The prompt below uses them, in this order.</Text>
         </View>
       </View>
 
@@ -171,10 +228,19 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
             >
               <Text style={[styles.useText, styles.altText, copied === 'brief' && styles.useTextDone]}>{copied === 'brief' ? 'Copied' : 'Copy full brief'}</Text>
             </Pressable>
+            <Pressable
+              testID="sound-copy-flow"
+              style={({ pressed }) => [styles.use, styles.alt, copied === 'flow' && styles.useDone, pressed && styles.pressed]}
+              onPress={() => void copy('flow')}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.useText, styles.altText, copied === 'flow' && styles.useTextDone]}>{copied === 'flow' ? 'Copied' : 'Copy for Flow Music'}</Text>
+            </Pressable>
           </View>
-          <Text style={styles.hint}>Paste the prompt into the Sound box of Flow Music or another music tool. The brief spells out every setting for agents and other systems.</Text>
+          <Text style={styles.hint}>Paste the prompt into the Sound box of Flow Music or another music tool. Copy for Flow Music adds the lyrics with their section labels. The brief spells out every setting for agents and other systems.</Text>
         </View>
       </View>
+      {demosOn ? <DemoCard key={song.id} song={song} /> : null}
     </View>
   );
 }
@@ -222,4 +288,9 @@ const styles = StyleSheet.create({
   useTextDone: { color: '#FFFFFF' },
   pressed: { opacity: 0.7 },
   hint: { fontSize: 14, lineHeight: 20, color: color.muted },
+  instRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  instInput: { flex: 1 },
+  remove: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  add: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, minHeight: 44, paddingHorizontal: 12, borderRadius: 12, borderWidth: 2, borderColor: color.border, marginBottom: 10 },
+  addText: { fontSize: 14, fontWeight: '800', color: color.ink },
 });

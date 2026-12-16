@@ -4,7 +4,7 @@ import { CATALOG, actionByName, catalogTools, checkSchema } from '..';
 describe('catalog', () => {
   it('makes one tool for each action', () => {
     expect(catalogTools()).toHaveLength(CATALOG.length);
-    expect(CATALOG).toHaveLength(28);
+    expect(CATALOG).toHaveLength(29);
   });
 
   it('has unique names that the model API accepts', () => {

@@ -85,6 +85,10 @@ function describe(name: string, i: Fields, state: AppState): string {
     case 'setKey': return i.key ? `Set the key of ${song()} to ${str(i.key)}` : `Clear the key of ${song()}`;
     case 'setTempo': return typeof i.bpm === 'number' ? `Set the tempo of ${song()} to ${i.bpm} bpm` : `Clear the tempo of ${song()}`;
     case 'setSound': return i.sound ? `Set the sound of ${song()} to ${q(short(str(i.sound), 60))}` : `Clear the sound of ${song()}`;
+    case 'setInstruments': {
+      const list = Array.isArray(i.instruments) ? i.instruments.map(str).filter(Boolean) : [];
+      return list.length ? `Set the instruments of ${song()} to ${list.map((x) => q(short(x, 30))).join(', ')}` : `Clear the instruments of ${song()}`;
+    }
     case 'setInstrumental': return i.on ? `Mark ${song()} as instrumental` : `Mark ${song()} as having vocals`;
     case 'addSection': return `Add ${i.name ? q(str(i.name)) : `a ${str(i.kind)}`} section to ${song()}`;
     case 'repeatChorus': return `Repeat the chorus at the end of ${song()}`;

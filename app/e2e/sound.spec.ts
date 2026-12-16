@@ -117,3 +117,39 @@ test('My Songs has Undo and Redo for deletes, after the toast has gone', async (
   await page.reload();
   await expect(row).toContainText('Here and Now');
 });
+
+test('#171: instruments feed the prompt, save, undo, and Copy for Flow Music adds the lyrics', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await newSong(page, 'Here and Now', 'Under the porch light');
+  await page.getByTestId('mode-sound').click();
+  await expect(page.getByTestId('instrument-input')).toHaveCount(0);
+  await page.getByTestId('instrument-add').click();
+  await page.getByTestId('instrument-input').first().fill('fingerpicked nylon guitar');
+  await page.getByTestId('instrument-add').click();
+  await page.getByTestId('instrument-input').nth(1).fill('brushed drums');
+  await expect(page.getByTestId('sound-preview')).toContainText('fingerpicked nylon guitar, brushed drums');
+
+  await page.getByTestId('back').click();
+  await page.reload();
+  await page.getByTestId('song-row').click();
+  await page.getByTestId('mode-sound').click();
+  await expect(page.getByTestId('instrument-input')).toHaveCount(2);
+  await expect(page.getByTestId('instrument-input').nth(1)).toHaveValue('brushed drums');
+
+  await page.getByTestId('instrument-remove').nth(1).click();
+  await expect(page.getByTestId('instrument-input')).toHaveCount(1);
+  await expect(page.getByTestId('sound-preview')).not.toContainText('brushed drums');
+  await page.getByLabel('Undo').click();
+  await expect(page.getByTestId('instrument-input')).toHaveCount(2);
+
+  for (let i = 2; i < 8; i++) await page.getByTestId('instrument-add').click();
+  await expect(page.getByTestId('instrument-input')).toHaveCount(8);
+  await expect(page.getByTestId('instrument-add')).toHaveCount(0);
+
+  await page.getByTestId('sound-copy-flow').click();
+  await expect(page.getByTestId('sound-copy-flow')).toHaveText('Copied');
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toMatch(/^Sound: .*fingerpicked nylon guitar, brushed drums/);
+  expect(text).toContain('\n\nLyrics:\n[');
+  expect(text).toContain('Under the porch light');
+});

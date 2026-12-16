@@ -6,6 +6,8 @@ import { loadModels, OPENROUTER_KEY_TEST_MESSAGES, testOpenRouterKey } from '../
 import type { OrModel } from '../helper/openRouter';
 import type { Provider } from '../helper/settings';
 import { helperState, useHelper } from '../helper/useHelper';
+import { LYRIA_MODELS, priceText } from '../music/lyria';
+import { musicState, useMusic } from '../music/useMusic';
 import { TextField } from '../ui/TextField';
 import { COLUMN, color } from '../ui/theme';
 
@@ -35,6 +37,8 @@ type Picker = { open: boolean; models: OrModel[]; loading: boolean; failed: bool
 /** Settings: the song helper's switch, its provider (Anthropic or OpenRouter), the songwriter's own key, and the OpenRouter model. */
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const { enabled, keyTail, provider, model } = useHelper();
+  const music = useMusic();
+  const [musicNote, setMusicNote] = useState<string | null>(null);
   const providerName = PROVIDER_NAME[provider];
   const [picker, setPicker] = useState<Picker>({ open: false, models: [], loading: false, failed: false });
   // The model's name once the list is loaded; its id ("openai/gpt-5.6-terra") before that.
@@ -237,6 +241,53 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             </View>
           ) : null}
         </View>
+
+        <View style={[styles.card, styles.cardGap]} testID="music-settings">
+          <View style={styles.switchRow}>
+            <Text style={styles.cardTitle}>Song demos</Text>
+            <Switch
+              testID="music-switch"
+              value={music.enabled}
+              onValueChange={(on) => setMusicNote(musicState.setEnabled(on) ? null : 'Could not save this setting.')}
+              trackColor={{ false: color.switchOff, true: color.pink }}
+              ios_backgroundColor={color.switchOff}
+              thumbColor="#FFFFFF"
+              {...(Platform.OS === 'web' ? { activeThumbColor: '#FFFFFF', activeTrackColor: color.pink } : {})}
+              accessibilityLabel="Song demos"
+            />
+          </View>
+          <Text style={styles.small} testID="music-sends">
+            When it is on, the Sound tab can make a demo of a song with Google Lyria. The app sends the song and your OpenRouter key to OpenRouter only when you tap Make demo. OpenRouter sends the song on to Google.
+          </Text>
+          {music.enabled ? (
+            <View style={styles.keyBlock}>
+              {music.hasKey ? null : (
+                <Text style={styles.note} testID="music-needs-key">
+                  Song demos use your OpenRouter key. Turn on the song helper, pick OpenRouter, and save your key.
+                </Text>
+              )}
+              <Text style={styles.lbl}>Music model</Text>
+              <View style={styles.chips} accessibilityRole="radiogroup">
+                {LYRIA_MODELS.map((m) => (
+                  <Pressable
+                    key={m.id}
+                    style={({ pressed }) => [styles.chip, m.id === music.model && styles.chipOn, pressed && m.id !== music.model && styles.pressed]}
+                    onPress={() => setMusicNote(musicState.setModel(m.id) ? null : 'Could not save this setting.')}
+                    testID={`music-model-${m.id}`}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: m.id === music.model }}
+                    aria-checked={m.id === music.model}
+                    accessibilityLabel={`${m.name}, ${m.note}, ${priceText(m.price)}`}
+                  >
+                    <Text style={[styles.chipText, m.id === music.model && styles.chipTextOn]}>{`${m.name} · ${priceText(m.price)}`}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={styles.small}>{LYRIA_MODELS.find((m) => m.id === music.model)?.note ?? ''}. OpenRouter charges your account for each demo.</Text>
+              {musicNote ? <Text style={styles.note}>{musicNote}</Text> : null}
+            </View>
+          ) : null}
+        </View>
       </ScrollView>
       <ModelPicker
         visible={picker.open}
@@ -291,6 +342,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 5 },
     elevation: 2,
   },
+  cardGap: { marginTop: 18 },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   cardTitle: { fontSize: 20, fontWeight: '800', color: color.ink },
   small: { fontSize: 14, lineHeight: 20, color: color.muted },

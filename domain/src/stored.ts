@@ -7,6 +7,7 @@
  * Functions are pure, never mutate their input and never throw.
  */
 import { cleanBpm } from './details';
+import { cleanInstruments } from './sound';
 import { newId } from './ids';
 import { SCHEMA_VERSION } from './song';
 import type { ChordAnchor, ID, IdFactory, LyricLine, Section, SectionKind, Song, SongSnapshot, Version } from './types';
@@ -114,6 +115,7 @@ function cleanContent(x: Obj, makeId: IdFactory): SongSnapshot | null {
   };
   if (x.sound !== undefined) out.sound = String(x.sound || '').slice(0, 600);
   if (x.instrumental !== undefined) out.instrumental = !!x.instrumental;
+  if (Array.isArray(x.instruments)) out.instruments = cleanInstruments(x.instruments);
   if (typeof x.profileId === 'string' && x.profileId) out.profileId = x.profileId.slice(0, 40);
   else if (x.profileId === null) out.profileId = null;
   return out;

@@ -96,3 +96,13 @@ describe('versions', () => {
     expect(checkpoint([top], edited, 2, ids)?.snapshot.sections.v1!.lines[0]!.text).toBe('New words');
   });
 });
+
+describe('instruments in the content signature', () => {
+  it('counts an instruments-only edit as a change, and treats no list and an empty list the same', () => {
+    const s = paperPlanets();
+    expect(sameContent(s, { ...s, instruments: [] })).toBe(true);
+    expect(contentSignature({ ...s, instruments: [] })).toBe(contentSignature(s));
+    expect(sameContent(s, { ...s, instruments: ['nylon guitar'] })).toBe(false);
+    expect(sameContent({ ...s, instruments: ['bass'] }, { ...s, instruments: ['drums'] })).toBe(false);
+  });
+});

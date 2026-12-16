@@ -130,6 +130,10 @@ describe('song actions', () => {
     st = run(st, 'setSound', { songId: 's1', sound: 'dreamy' });
     st = run(st, 'setInstrumental', { songId: 's1', on: true });
     expect(song(st)).toMatchObject({ key: 'C major', bpm: null, sound: 'dreamy', instrumental: true, updatedAt: NOW });
+    st = run(st, 'setInstruments', { songId: 's1', instruments: ['nylon guitar', ''] });
+    expect(song(st).instruments).toEqual(['nylon guitar', '']);
+    expect(song(run(st, 'setInstruments', { songId: 's1', instruments: [] }))).not.toHaveProperty('instruments');
+    expect(reject(demo(), 'setInstruments', { songId: 's1', instruments: Array.from({ length: 9 }, () => 'x') })).toMatch(/at most 8/);
     expect(reject(demo(), 'setKey', { songId: 's1', key: 'H major' })).toMatch(/key: must be one of/);
     expect(reject(demo(), 'setTempo', { songId: 's1', bpm: 301 })).toMatch(/at most 300/);
   });
@@ -225,6 +229,7 @@ describe('no change keeps ===', () => {
     same('setTempo', { songId: 's1', bpm: song(demo()).bpm ?? null });
     same('setSound', { songId: 's1', sound: song(demo()).sound ?? '' });
     same('setInstrumental', { songId: 's1', on: !!song(demo()).instrumental });
+    same('setInstruments', { songId: 's1', instruments: song(demo()).instruments ?? [] });
     same('renameSection', { songId: 's1', sectionId: 'v2', name: song(demo()).sections.v2!.name });
     same('setLineText', { ...L, text: song(demo()).sections.v1!.lines[0]!.text });
     const first = song(demo()).sections.v1!.lines[0]!.chords[0]!;
