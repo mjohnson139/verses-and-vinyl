@@ -154,6 +154,26 @@ test('the model picked in Settings is the one sent', async ({ page }) => {
   expect((await sent(page))[0]!.body.model).toBe('google/lyria-4');
 });
 
+test('R5: the model is picked on the demo card, with its price, before anything is sent; the pick is kept', async ({ page }) => {
+  await openApp(page);
+  await turnOnDemos(page);
+  await openSound(page);
+  await page.getByTestId('demo-make').click();
+  for (const id of ['google/lyria-3-pro-preview', 'google/lyria-4', 'google/lyria-3-clip-preview']) await expect(page.getByTestId(`demo-model-${id}`)).toBeVisible();
+  await expect(page.getByTestId('demo-model-google/lyria-3-pro-preview')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('demo-model-google/lyria-4').click();
+  await expect(page.getByTestId('demo-model-google/lyria-4')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('demo-confirm')).toContainText('Make a demo with Lyria 4 (the newest model, a full song)? It costs about $0.10');
+  await expect(page.getByTestId('demo-go')).toHaveText('Make it · $0.10');
+  expect(await sent(page)).toEqual([]);
+  await page.getByTestId('demo-go').click();
+  await expect(page.getByTestId('demo-row')).toHaveCount(1);
+  expect((await sent(page)).map((c) => c.body.model)).toEqual(['google/lyria-4']);
+  await page.getByTestId('back').click();
+  await settings(page);
+  await expect(page.getByTestId('music-model-google/lyria-4')).toHaveAttribute('aria-checked', 'true');
+});
+
 test('R6: no credits gives a clear note and no demo', async ({ page }) => {
   await openApp(page, 'credits');
   await turnOnDemos(page);

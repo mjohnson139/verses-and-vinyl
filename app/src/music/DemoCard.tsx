@@ -8,7 +8,7 @@ import { cardShadow, color, line, radius } from '../ui/theme';
 import { demoStore, openDemo } from './deviceDemos';
 import type { DemoInfo } from './demoStore';
 import { useDemoPlayer } from './demoPlayer';
-import { DEMO_ERRORS, lyriaModel, makeDemo, priceText } from './lyria';
+import { DEMO_ERRORS, LYRIA_MODELS, lyriaModel, makeDemo, priceText } from './lyria';
 import { clockText, progress, seekAt, stepSeek } from './playerMath';
 import { musicState, useMusic } from './useMusic';
 
@@ -104,12 +104,33 @@ export function DemoCard({ song }: { song: Song }) {
             <Pressable testID="demo-make" style={({ pressed }) => [styles.use, pressed && styles.pressed]} onPress={() => setPhase('confirm')} accessibilityRole="button">
               <Text style={styles.useText}>Make demo</Text>
             </Pressable>
-            <Text style={styles.hint}>{`${m.name} makes a demo from your lyrics, sound, instruments, key and tempo. ${m.note}. About ${priceText(m.price)} on your OpenRouter account. Change the model in Settings.`}</Text>
+            <Text style={styles.hint}>{`Lyria makes a demo from your lyrics, sound, instruments, key and tempo. You pick the model and see the price before anything is sent.`}</Text>
           </>
         ) : null}
         {phase === 'confirm' ? (
           <View testID="demo-confirm" style={styles.confirm}>
-            <Text style={styles.confirmText}>{`Make a demo with ${m.name}? It costs about ${priceText(m.price)} on your OpenRouter account. The app sends the song to OpenRouter, and OpenRouter sends it to Google.`}</Text>
+            <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Music model">
+              {LYRIA_MODELS.map((x) => {
+                const on = x.id === m.id;
+                return (
+                  <Pressable
+                    key={x.id}
+                    testID={`demo-model-${x.id}`}
+                    style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && !on && styles.pressed]}
+                    onPress={() => {
+                      if (!musicState.setModel(x.id)) setNote('Could not save this setting.');
+                    }}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: on }}
+                    aria-checked={on}
+                    accessibilityLabel={`${x.name}, ${x.note}, ${priceText(x.price)}`}
+                  >
+                    <Text style={[styles.chipText, on && styles.chipTextOn]}>{`${x.name} · ${priceText(x.price)}`}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={styles.confirmText}>{`Make a demo with ${m.name} (${m.note.toLowerCase()})? It costs about ${priceText(m.price)} on your OpenRouter account. The app sends the song to OpenRouter, and OpenRouter sends it to Google.`}</Text>
             <View style={styles.buttons}>
               <Pressable testID="demo-go" style={({ pressed }) => [styles.use, pressed && styles.pressed]} onPress={() => void make()} accessibilityRole="button">
                 <Text style={styles.useText}>{`Make it · ${priceText(m.price)}`}</Text>
@@ -245,6 +266,11 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   hint: { fontSize: 14, lineHeight: 20, color: color.muted },
   confirm: { gap: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 2, borderColor: color.border, alignItems: 'center', justifyContent: 'center', backgroundColor: color.card },
+  chipOn: { backgroundColor: color.ink, borderColor: color.ink },
+  chipText: { fontSize: 14, fontWeight: '800', color: color.ink },
+  chipTextOn: { color: '#FFFFFF' },
   confirmText: { fontSize: 15, lineHeight: 22, color: color.ink },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   making: { gap: 10, alignItems: 'flex-start' },
