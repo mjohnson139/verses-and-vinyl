@@ -22,6 +22,8 @@ interface Props {
 /** One demo: Play or Pause, when it was made, Share and Delete, and the seek bar while it is loaded (#176, #185). */
 export function DemoRow({ demo: d, player, uri, onShare, onDelete }: Props) {
   const { playback } = player;
+  // Delete asks first (owner, 2026-12-16): a demo costs money, and a deleted demo does not come back.
+  const [asking, setAsking] = useState(false);
   const on = playback.current === d.id;
   const playing = on && playback.playing;
   const when = whenText(d.at);
@@ -47,10 +49,31 @@ export function DemoRow({ demo: d, player, uri, onShare, onDelete }: Props) {
         <Pressable testID="demo-open" style={({ pressed }) => [styles.bin, pressed && styles.pressed]} onPress={onShare} accessibilityRole="button" accessibilityLabel={`Share the demo from ${when}`}>
           <ShareIcon color={color.ink} />
         </Pressable>
-        <Pressable testID="demo-delete" style={({ pressed }) => [styles.bin, styles.binGap, pressed && styles.pressed]} onPress={onDelete} accessibilityRole="button" accessibilityLabel={`Delete the demo from ${when}`} hitSlop={4}>
+        <Pressable testID="demo-delete" style={({ pressed }) => [styles.bin, styles.binGap, pressed && styles.pressed]} onPress={() => setAsking(true)} accessibilityRole="button" accessibilityLabel={`Delete the demo from ${when}`} hitSlop={4}>
           <TrashIcon color={color.muted} size={18} />
         </Pressable>
       </View>
+      {asking ? (
+        <View style={styles.ask} testID="demo-delete-ask" accessibilityLiveRegion="polite">
+          <Text style={styles.askText}>Delete this demo? You cannot get it back.</Text>
+          <View style={styles.askButtons}>
+            <Pressable
+              testID="demo-delete-confirm"
+              style={({ pressed }) => [styles.askBtn, styles.askDelete, pressed && styles.pressed]}
+              onPress={() => {
+                setAsking(false);
+                onDelete();
+              }}
+              accessibilityRole="button"
+            >
+              <Text style={styles.askDeleteText}>Delete</Text>
+            </Pressable>
+            <Pressable testID="demo-delete-keep" style={({ pressed }) => [styles.askBtn, styles.askKeep, pressed && styles.pressed]} onPress={() => setAsking(false)} accessibilityRole="button">
+              <Text style={styles.askKeepText}>Keep</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
       {on ? <SeekBar time={playback.time} duration={playback.duration} onSeek={player.seek} /> : null}
     </View>
   );
@@ -108,5 +131,13 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 14, fontWeight: '800', color: color.ink },
   rowMeta: { fontSize: 13, color: color.muted },
   binGap: { marginLeft: 8 },
+  ask: { gap: 8, paddingBottom: 4 },
+  askText: { fontSize: 14, lineHeight: 20, fontWeight: '700', color: color.ink },
+  askButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  askBtn: { minHeight: 44, paddingHorizontal: 16, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  askDelete: { backgroundColor: color.danger },
+  askDeleteText: { fontSize: 14, fontWeight: '800', color: '#FFFFFF' },
+  askKeep: { backgroundColor: color.verseBg },
+  askKeepText: { fontSize: 14, fontWeight: '800', color: color.verseInk },
   bin: { width: 40, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });

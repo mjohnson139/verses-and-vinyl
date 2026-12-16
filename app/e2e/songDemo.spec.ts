@@ -135,7 +135,14 @@ test('R2, R5: Cancel at the cost step sends nothing; one confirmed tap sends one
   const opened = await page.evaluate(() => (globalThis as unknown as { __VV_E2E_OPENED__: { file: string; bytes: number }[] }).__VV_E2E_OPENED__);
   expect(opened).toHaveLength(1);
   expect(opened[0]!.bytes).toBe(6000);
+  // Delete asks first; Keep keeps the demo (owner, 2026-12-16).
   await page.getByTestId('demo-delete').click();
+  await expect(page.getByTestId('demo-delete-ask')).toContainText('Delete this demo? You cannot get it back.');
+  await page.getByTestId('demo-delete-keep').click();
+  await expect(page.getByTestId('demo-delete-ask')).toHaveCount(0);
+  await expect(page.getByTestId('demo-row')).toHaveCount(1);
+  await page.getByTestId('demo-delete').click();
+  await page.getByTestId('demo-delete-confirm').click();
   await expect(page.getByTestId('demo-row')).toHaveCount(0);
 });
 
@@ -231,6 +238,7 @@ test('R12: play, pause and seek a demo in the app; one at a time; stops when the
 
   // Deleting the demo that plays stops it.
   await rows.nth(1).getByTestId('demo-delete').click();
+  await rows.nth(1).getByTestId('demo-delete-confirm').click();
   await expect(page.getByTestId('demo-row')).toHaveCount(1);
   await expect(page.getByTestId('demo-bar')).toHaveCount(0);
 
@@ -284,18 +292,26 @@ test('D2, D3: a demo marks its song; the Demos screen groups it by song, plays i
   await expect(page.getByTestId('demos-screen').getByTestId('demo-row')).toHaveCount(2);
   await page.getByTestId('demos-screen').getByTestId('demo-play').first().click();
   await expect(page.getByTestId('demos-screen').getByTestId('demo-bar')).toBeVisible();
+  await page.getByTestId('demos-screen').getByTestId('demo-delete').nth(1).click();
+  await shot(page, 'demos-delete-ask-390');
+  await page.getByTestId('demo-delete-keep').click();
   expect((await played(page)).map((p) => p.action)).toContain('play');
   await shot(page, 'demos-390');
 
   await page.getByTestId('demos-open-song').click();
   await expect(page.getByTestId('editor')).toBeVisible();
+  // Back says where it goes (owner, 2026-12-16).
+  await expect(page.getByTestId('back')).toHaveText('Demos');
+  await expect(page.getByTestId('back')).toHaveAccessibleName('Back to Demos');
   await page.getByTestId('back').click();
   await expect(page.getByTestId('demos-screen')).toBeVisible();
 
   // Delete both on the Demos screen: the group, the row and the mark go, with no restart.
   await page.getByTestId('demos-screen').getByTestId('demo-delete').first().click();
+  await page.getByTestId('demos-screen').getByTestId('demo-delete-confirm').click();
   await expect(page.getByTestId('demos-group')).toContainText('1 demo');
   await page.getByTestId('demos-screen').getByTestId('demo-delete').first().click();
+  await page.getByTestId('demos-screen').getByTestId('demo-delete-confirm').click();
   await expect(page.getByTestId('demos-empty')).toBeVisible();
   await page.getByTestId('back').click();
   await expect(page.getByTestId('demos-row')).toHaveCount(0);
