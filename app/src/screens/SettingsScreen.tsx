@@ -257,7 +257,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             />
           </View>
           <Text style={styles.small} testID="music-sends">
-            When it is on, the Sound tab can make a demo of a song with Google Lyria. The app sends the song and your OpenRouter key to OpenRouter only when you tap Make demo. OpenRouter sends the song on to Google.
+            When it is on, the Sound tab can make a demo of a song with Google Lyria. The app sends the song and your OpenRouter key to OpenRouter only when you tap Make demo. OpenRouter sends the song on to Google. Demos stay on this device, and you play them in the app.
           </Text>
           {music.enabled ? (
             <View style={styles.keyBlock}>
