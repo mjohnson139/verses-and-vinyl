@@ -22,6 +22,7 @@ export interface DemoFiles {
   writeBytes(path: string, bytes: Uint8Array): void;
   readText(path: string): string | null;
   writeText(path: string, text: string): void;
+  move(from: string, to: string): void;
   remove(path: string): void;
   removeDir(path: string): void;
   list(dir: string): string[];
@@ -55,8 +56,11 @@ export interface DemoStore {
   list(songId: string): DemoInfo[];
   save(songId: string, bytes: Uint8Array, meta: { id: string; at: number; model: string; mime: string; ext: string }): DemoInfo;
   remove(demo: DemoInfo): void;
-  /** Removes the demos of every song that is not in `liveSongIds` (deleted songs), at launch. */
-  prune(liveSongIds: readonly string[]): number;
+  /**
+   * Removes the demos of each song that `isDeleted` says was deleted (a tombstone), at launch. A song that is only
+   * missing from the list (a damaged file, a file from a newer app, a read error) keeps its demos: they cost money.
+   */
+  prune(isDeleted: (songId: string) => boolean): number;
   /** The full path of a demo's audio file. */
   pathOf(demo: DemoInfo): string;
 }
@@ -81,9 +85,18 @@ export function createDemoStore(files: DemoFiles, root: string): DemoStore {
       const d = dir(songId);
       files.mkdirp(d);
       const file = `${meta.id}.${meta.ext}`;
-      files.writeBytes(`${d}/${file}`, bytes);
       const info: DemoInfo = { id: meta.id, songId, at: meta.at, model: meta.model, file, mime: meta.mime, bytes: bytes.length };
-      files.writeText(`${d}/${meta.id}.json`, JSON.stringify(info));
+      // Temp file first, then a move: a kill never leaves half an audio file under its real name.
+      try {
+        files.writeBytes(`${d}/${meta.id}.tmp`, bytes);
+        files.move(`${d}/${meta.id}.tmp`, `${d}/${file}`);
+        files.writeText(`${d}/${meta.id}.json`, JSON.stringify(info));
+      } catch (e) {
+        files.remove(`${d}/${meta.id}.tmp`);
+        files.remove(`${d}/${file}`);
+        files.remove(`${d}/${meta.id}.json`);
+        throw e;
+      }
       return info;
     },
     remove(demo) {
@@ -91,11 +104,10 @@ export function createDemoStore(files: DemoFiles, root: string): DemoStore {
       files.remove(`${d}/${demo.id}.json`);
       files.remove(`${d}/${demo.file}`);
     },
-    prune(liveSongIds) {
-      const live = new Set(liveSongIds);
+    prune(isDeleted) {
       let n = 0;
       for (const songId of files.list(`${root}/${DEMOS_DIR}`)) {
-        if (live.has(songId)) continue;
+        if (!ID_RE.test(songId) || !isDeleted(songId)) continue;
         files.removeDir(dir(songId));
         n++;
       }
@@ -121,6 +133,12 @@ export function createMemoryDemoFiles(): DemoFiles & { bytesAt(path: string): Ui
       return typeof v === 'string' ? v : null;
     },
     writeText: (p, t) => void data.set(p, t),
+    move(from, to) {
+      const v = data.get(from);
+      if (v === undefined) throw new Error('No file');
+      data.set(to, v);
+      data.delete(from);
+    },
     remove: (p) => void data.delete(p),
     removeDir(dir) {
       for (const p of [...data.keys()]) if (p.startsWith(`${dir}/`)) data.delete(p);

@@ -10,3 +10,6 @@ export async function openDemo(demo: DemoInfo, title: string): Promise<void> {
   const g = globalThis as { __VV_E2E_OPENED__?: { title: string; file: string; bytes: number }[] };
   (g.__VV_E2E_OPENED__ ??= []).push({ title, file: demo.file, bytes: demo.bytes });
 }
+
+/** The web build never prunes. */
+export const isDeletedSong = (_songId: string): boolean => false;

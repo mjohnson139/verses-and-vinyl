@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { base64Bytes, makeDemo, sniffAudio } from '../lyria';
+import { base64Bytes, createBase64Joiner, makeDemo, sniffAudio } from '../lyria';
 
 const b64 = (bytes: number[]) => btoa(String.fromCharCode(...bytes));
 /** A fake MP3: an ID3 tag, then filler, cut into pieces. */
@@ -63,8 +63,11 @@ describe('makeDemo (#183)', () => {
   it('fails with no file when the stream has an error, no audio, or too little audio', async () => {
     const errored = sse([{ choices: [{ delta: { audio: { data: b64(mp3) } } }] }, { error: { code: 402, message: 'credits' } }]);
     expect(await makeDemo({ key: 'k', model: 'm', prompt: 'p', fetchImpl: okFetch(errored) as never })).toEqual({ ok: false, code: 'no_credits' });
-    expect(await makeDemo({ key: 'k', model: 'm', prompt: 'p', fetchImpl: okFetch(sse([{ choices: [{ delta: { content: 'hi' } }] }])) as never })).toEqual({ ok: false, code: 'no_audio' });
-    const tiny = sse([{ choices: [{ delta: { audio: { data: b64([0x49, 0x44, 0x33, 1, 2]) } } }] }]);
+    const stop = { choices: [{ finish_reason: 'stop', delta: {} }] };
+    expect(await makeDemo({ key: 'k', model: 'm', prompt: 'p', fetchImpl: okFetch(sse([{ choices: [{ delta: { content: 'hi' } }] }, stop])) as never })).toEqual({ ok: false, code: 'no_audio' });
+    const notAudio = sse([{ choices: [{ delta: { audio: { data: b64(Array.from({ length: 2000 }, () => 0x7b)) } } }] }, stop]);
+    expect(await makeDemo({ key: 'k', model: 'm', prompt: 'p', fetchImpl: okFetch(notAudio) as never })).toEqual({ ok: false, code: 'no_audio' });
+    const tiny = sse([{ choices: [{ delta: { audio: { data: b64([0x49, 0x44, 0x33, 1, 2]) } } }] }, stop]);
     expect(await makeDemo({ key: 'k', model: 'm', prompt: 'p', fetchImpl: okFetch(tiny) as never })).toEqual({ ok: false, code: 'no_audio' });
   });
 
@@ -91,11 +94,32 @@ describe('makeDemo (#183)', () => {
   });
 });
 
+describe('a reply that is cut or split oddly (review of #183)', () => {
+  it('a stream that ends with no finish reason and no [DONE] is not kept', async () => {
+    const cut = sse(pieces.map((p) => ({ choices: [{ delta: { audio: { data: b64(p) } } }] })));
+    expect(await makeDemo({ key: 'k', model: 'm', prompt: 'p', fetchImpl: okFetch(cut) as never })).toEqual({ ok: false, code: 'offline' });
+    const done = cut + 'data: [DONE]\n\n';
+    expect((await makeDemo({ key: 'k', model: 'm', prompt: 'p', fetchImpl: okFetch(done) as never })).ok).toBe(true);
+  });
+
+  it('joins base64 pieces cut inside a 4-character group', async () => {
+    const all = b64(mp3);
+    const cuts = [0, 1001, 1002, 2999, 3001, all.length];
+    const events = cuts.slice(1).map((end, i) => ({ choices: [{ delta: { audio: { data: all.slice(cuts[i], end) } } }] }));
+    const r = await makeDemo({ key: 'k', model: 'm', prompt: 'p', fetchImpl: okFetch(sse([...events, '[DONE]'])) as never });
+    expect(r.ok && [...r.bytes]).toEqual(mp3);
+    const j = createBase64Joiner();
+    for (const piece of ['A', 'QI', 'D']) j.push(piece);
+    expect([...j.end()]).toEqual([1, 2, 3]);
+  });
+});
+
 describe('audio helpers', () => {
   it('decodes base64 and sniffs the file type', () => {
     expect([...base64Bytes(b64([1, 2, 3]))]).toEqual([1, 2, 3]);
     expect(sniffAudio(new Uint8Array([0x52, 0x49, 0x46, 0x46]))).toEqual({ mime: 'audio/wav', ext: 'wav' });
     expect(sniffAudio(new Uint8Array([0x49, 0x44, 0x33, 0]))).toEqual({ mime: 'audio/mpeg', ext: 'mp3' });
     expect(sniffAudio(new Uint8Array([0xff, 0xfb, 0, 0]))).toEqual({ mime: 'audio/mpeg', ext: 'mp3' });
+    expect(sniffAudio(new TextEncoder().encode('{"error":1}'))).toBeNull();
   });
 });

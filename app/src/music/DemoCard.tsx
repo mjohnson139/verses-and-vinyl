@@ -7,7 +7,7 @@ import { TrashIcon } from '../ui/icons';
 import { cardShadow, color, line, radius } from '../ui/theme';
 import { demoStore, openDemo } from './deviceDemos';
 import type { DemoInfo } from './demoStore';
-import { DEMO_ERRORS, lyriaModel, makeDemo, priceText, sniffAudio } from './lyria';
+import { DEMO_ERRORS, lyriaModel, makeDemo, priceText } from './lyria';
 import { musicState, useMusic } from './useMusic';
 
 type Phase = 'idle' | 'confirm' | 'making';
@@ -54,8 +54,12 @@ export function DemoCard({ song }: { song: Song }) {
         setNote(DEMO_ERRORS[result.code]);
         return;
       }
-      const { ext } = sniffAudio(result.bytes);
-      demoStore.save(song.id, result.bytes, { id: newId(), at: clock(), model: m.id, mime: result.mime, ext });
+      // Stop tapped (or the song closed) after the last byte came: still nothing is saved.
+      if (controller.signal.aborted) {
+        setNote(DEMO_ERRORS.cancelled);
+        return;
+      }
+      demoStore.save(song.id, result.bytes, { id: newId(), at: clock(), model: m.id, mime: result.mime, ext: result.ext });
       setDemos(safeList(song.id));
       setNote('Demo ready.');
       AccessibilityInfo.announceForAccessibility('Demo ready');

@@ -173,6 +173,6 @@ test('R6: Stop ends the request and saves nothing', async ({ page }) => {
   await page.getByTestId('demo-go').click();
   await expect(page.getByTestId('demo-making')).toBeVisible();
   await page.getByTestId('demo-stop').click();
-  await expect(page.getByTestId('demo-note')).toHaveText('Stopped. Nothing was saved.');
+  await expect(page.getByTestId('demo-note')).toHaveText('Stopped. Nothing was saved. OpenRouter may still charge for it.');
   await expect(page.getByTestId('demo-row')).toHaveCount(0);
 });

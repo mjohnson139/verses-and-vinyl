@@ -27,7 +27,7 @@ The app talks to Apple and Google, as you, about your own files. With the song h
 | You ask the song helper (only when it is on, with Anthropic picked) | Anthropic | The song, your request, and your API key to sign in |
 | You ask the song helper (only when it is on, with OpenRouter picked) | OpenRouter, which passes it to the company that runs the model you picked | The song, your request, the model name, and your OpenRouter key to sign in |
 | You open the model list in Settings (OpenRouter only) | OpenRouter | A request for the public list of models. No key and no song |
-| You tap Make demo (only when Song demos is on) | OpenRouter, which passes it to Google (Lyria) | The song's lyrics, sound, instruments, key and tempo, the model name, and your OpenRouter key to sign in |
+| You tap Make demo (only when Song demos is on) | OpenRouter, which passes it to Google (Lyria) | The song's title, section names, lyrics, sound, instruments, key and tempo, the model name, and your OpenRouter key to sign in |
 
 It sends nothing to us, because there is no "us" to send to: no server, no account, no ID, no device name, no location, no usage counts.
 
@@ -48,7 +48,7 @@ With the helper on, the provider you picked is the one other host the app talks 
 
 Song demos are off by default. When they are off, the app shows no demo button and sends nothing for a demo.
 
-When you turn them on, they use your OpenRouter key from the song helper settings. The app sends a song to OpenRouter only when you tap Make demo and confirm the cost. OpenRouter passes it to Google, which runs the Lyria music model. The demo comes back to your device and stays there. Demos are not in your backup. Nothing leaves the device again unless you share a demo yourself.
+When you turn them on, they use your OpenRouter key from the song helper settings. The app sends a song to OpenRouter only when you tap Make demo and confirm the cost. OpenRouter passes it to Google, which runs the Lyria music model. The demo comes back to your device and stays there. Demos are not in your iCloud Drive or Google Drive backup. (Your phone's own device backup can include them, like other app files.) Nothing leaves the device again unless you share a demo yourself.
 
 ## What access the app asks for
 

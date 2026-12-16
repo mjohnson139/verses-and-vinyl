@@ -36,7 +36,10 @@ describe('demo store (#183)', () => {
     store.remove(d);
     expect(files.bytesAt('/r/demos/s1/d1.mp3')).toBeUndefined();
     expect(files.readText('/r/demos/s1/d1.json')).toBeNull();
-    expect(store.prune(['s1'])).toBe(1);
+    // Only a deleted song (a tombstone) loses its demos; a song that is only missing from the list keeps them.
+    store.save('newer', bytes, meta('d3', 1));
+    expect(store.prune((id) => id === 'gone')).toBe(1);
+    expect(store.list('newer')).toHaveLength(1);
     expect(store.list('gone')).toEqual([]);
     expect(files.bytesAt('/r/demos/gone/d2.mp3')).toBeUndefined();
   });
@@ -56,5 +59,12 @@ describe('demo store (#183)', () => {
     const store = createDemoStore(createMemoryDemoFiles(), '/r');
     expect(() => store.save('../x', bytes, meta('d', 1))).toThrow();
     expect(store.list('../x')).toEqual([]);
+  });
+
+  it('a failed write leaves no audio file, no temp file and no record (R6)', () => {
+    const files = createMemoryDemoFiles();
+    const store = createDemoStore({ ...files, writeText: () => { throw new Error('disk full'); } }, '/r');
+    expect(() => store.save('s1', bytes, meta('d1', 1))).toThrow('disk full');
+    expect(files.list('/r/demos/s1')).toEqual([]);
   });
 });

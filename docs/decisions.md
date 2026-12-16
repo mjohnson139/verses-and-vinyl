@@ -10,7 +10,7 @@ Owner, 2026-12-16: "I really want to try out the open router google Lyra song ge
 - **A separate "Song demos" switch** in Settings, off by default. It uses the OpenRouter key saved for the helper. The gate is: the switch is on and an OpenRouter key is saved.
 - **The default model is Lyria 3 Pro** ($0.08 for a song). Lyria 4 ($0.10) and Lyria 3 Clip ($0.04, 30 seconds) are the other choices.
 - **One confirmed tap, one request.** The Sound tab shows the cost first. The app never retries a demo by itself. Stop ends the request, and nothing is saved.
-- **Demos stay on the device** (`demos/<song id>/`), not in the backup. The demos of a deleted song go at the next launch, so Undo of a delete keeps them.
+- **Demos stay on the device** (`demos/<song id>/`), not in the iCloud Drive or Google Drive backup. The demos of a deleted song (a tombstone) go at the next launch, so Undo of a delete keeps them. A song that is only missing from the list (a damaged file, a file from a newer app) keeps its demos.
 - **Play from the share sheet first.** An in-app player needs `expo-audio`, a native module, so it comes with the next native build.
 
 ### 2026-12-14: A music helper: demos with Google Lyria, the songwriter's own key
