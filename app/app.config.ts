@@ -68,6 +68,14 @@ export function secureStorePlugin(): [string, Record<string, unknown>] {
   return ['expo-secure-store', { faceIDPermission: false, configureAndroidBackup: true }];
 }
 
+/**
+ * Demo playback (#176): play only, in the app. No microphone permission on either platform and no background
+ * playback (no foreground service on Android, no `audio` background mode on iOS).
+ */
+export function audioPlugin(): [string, Record<string, unknown>] {
+  return ['expo-audio', { microphonePermission: false, recordAudioAndroid: false, enableBackgroundPlayback: false, enableBackgroundRecording: false }];
+}
+
 export function withVariant(config: ExpoConfig, raw: string | undefined): ExpoConfig {
   const variant = appVariant(raw);
   const projectId = (config.extra?.eas as { projectId?: string } | undefined)?.projectId;
@@ -76,7 +84,7 @@ export function withVariant(config: ExpoConfig, raw: string | undefined): ExpoCo
   if (!bundleId) throw new Error('app.json needs ios.bundleIdentifier (the share extension is named after it)');
   const out: ExpoConfig = {
     ...config,
-    plugins: [...(config.plugins ?? []), sharingPlugin(bundleId), secureStorePlugin()],
+    plugins: [...(config.plugins ?? []), sharingPlugin(bundleId), secureStorePlugin(), audioPlugin()],
     runtimeVersion: { policy: 'fingerprint' },
     updates: updatesOn ? { url: `https://u.expo.dev/${projectId}`, enabled: true } : { enabled: false },
   };

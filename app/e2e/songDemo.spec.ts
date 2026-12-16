@@ -176,3 +176,50 @@ test('R6: Stop ends the request and saves nothing', async ({ page }) => {
   await expect(page.getByTestId('demo-note')).toHaveText('Stopped. Nothing was saved. OpenRouter may still charge for it.');
   await expect(page.getByTestId('demo-row')).toHaveCount(0);
 });
+
+const played = (page: Page) => page.evaluate(() => (globalThis as unknown as { __VV_E2E_PLAYER__?: { action: string; id?: string; seconds?: number }[] }).__VV_E2E_PLAYER__ ?? []);
+
+test('R12: play, pause and seek a demo in the app; one at a time; stops when the song closes; no request', async ({ page }) => {
+  await openApp(page);
+  await turnOnDemos(page);
+  await openSound(page);
+  for (let n = 1; n <= 2; n++) {
+    await page.getByTestId('demo-make').click();
+    await page.getByTestId('demo-go').click();
+    await expect(page.getByTestId('demo-row')).toHaveCount(n);
+  }
+  expect(await sent(page)).toHaveLength(2);
+  const rows = page.getByTestId('demo-row');
+  await expect(page.getByTestId('demo-bar')).toHaveCount(0);
+
+  await rows.nth(0).getByTestId('demo-play').click();
+  await expect(rows.nth(0).getByTestId('demo-play')).toHaveAttribute('aria-label', /^Pause the demo/);
+  await expect(rows.nth(0).getByTestId('demo-time')).toHaveText(/^0:0[1-9] \/ 2:00$/);
+  await rows.nth(0).getByTestId('demo-play').click();
+  await expect(rows.nth(0).getByTestId('demo-play')).toHaveAttribute('aria-label', /^Play the demo/);
+
+  const bar = rows.nth(0).getByTestId('demo-bar');
+  const box = (await bar.boundingBox())!;
+  await bar.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  await expect(rows.nth(0).getByTestId('demo-time')).toHaveText(/^(0:59|1:00) \/ 2:00$/);
+
+  // Another demo takes over: one player, one bar.
+  await rows.nth(1).getByTestId('demo-play').click();
+  await expect(page.getByTestId('demo-bar')).toHaveCount(1);
+  await expect(rows.nth(1).getByTestId('demo-bar')).toBeVisible();
+  await expect(rows.nth(0).getByTestId('demo-play')).toHaveAttribute('aria-label', /^Play the demo/);
+
+  // Deleting the demo that plays stops it.
+  await rows.nth(1).getByTestId('demo-delete').click();
+  await expect(page.getByTestId('demo-row')).toHaveCount(1);
+  await expect(page.getByTestId('demo-bar')).toHaveCount(0);
+
+  await page.getByTestId('demo-row').getByTestId('demo-play').click();
+  await page.getByTestId('back').click();
+  await expect(page.getByTestId('library')).toBeVisible();
+
+  const actions = (await played(page)).map((a) => a.action);
+  expect(actions).toEqual(['play', 'pause', 'seek', 'play', 'stop', 'play', 'release']);
+  expect((await played(page))[2]!.seconds).toBeCloseTo(60, 0);
+  expect(await sent(page)).toHaveLength(2);
+});

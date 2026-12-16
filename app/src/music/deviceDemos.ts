@@ -28,9 +28,8 @@ export const demoStore = createDemoStore(files, storeRoot);
 const UTI: Record<string, string> = { 'audio/mpeg': 'public.mp3', 'audio/wav': 'com.microsoft.waveform-audio', 'audio/flac': 'org.xiph.flac' };
 
 /**
- * Opens the demo in the system share sheet. On iOS the sheet plays it in its preview, and the songwriter can save
- * it to Files or send it on. Nothing leaves the device unless they pick a place. An in-app player needs a native
- * module (`expo-audio`), so it comes in a later build.
+ * Opens the demo in the system share sheet, so the songwriter can save it to Files or send it on. Nothing leaves
+ * the device unless they pick a place. The app plays demos itself with `useDemoPlayer` (#176).
  */
 export async function openDemo(demo: DemoInfo, title: string): Promise<void> {
   if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device');

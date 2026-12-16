@@ -110,6 +110,7 @@ Gate: the owner makes a demo of a real song on an iPhone, splits it into stems, 
 | R8 | The demo follows the song | Owner listens to demos of the 3 sample songs and 2 own songs; a script measures tempo | C (and B for tempo) | 4 of 5 follow the section order and sing the lyrics; tempo within ±5 BPM in 4 of 5 |
 | R9 | Stems play in sync, and the mix sounds as set | Owner test with a click-track demo on iPhone and Android; unit tests of the mix model (gain, mute, solo) | C and A | No audible drift after 3 minutes; mix model tests pass |
 | R10 | The music controls read well on an iPhone and a small phone (320 × 568) | Playwright screenshots at 320, 390 and 1180 wide; owner test on V&V Preview | B and C | Reviewer finds no cut or overlapped control; owner records "yes" |
+| R12 | The songwriter plays a demo in the app: play, pause, seek, one demo at a time, and playback stops when the song closes (added 2026-12-16, #176) | Unit tests of the time and seek math; e2e with a fake player on web; owner test on V&V Preview | A and C | All tests pass; owner plays 2 demos, pauses, seeks and records "yes" |
 | R11 | Gate: the owner's demo, stems and mix on an iPhone; Nava sees no music AI with the helper off | Gate issue | C | Owner records "yes" for both |
 
 ### Order (sub-issues, top first)
@@ -122,7 +123,7 @@ This research is #169.
 4. #173 `chore(spike): play stems in sync and mix them on iPhone and Android` (`expo-audio` or `react-native-audio-api`). R9.
 5. #174 `feat(domain): the music request and the cost estimate from a song`. R4, R5.
 6. #175 `feat(settings): the music helper switch, provider and key`. R1, R2, R3.
-7. #176 `feat(music): make a demo, keep it with the song and play it`. R2, R5, R6, R7, R8, R10.
+7. #176 `feat(music): play a demo in the app` (#183 made and kept the demo). R6, R8, R10, R12.
 8. #177 `feat(music): split a demo into stems`. R2, R5, R6, R7.
 9. #178 `feat(music): the stem mixer and export of a mix`. R9, R10.
 10. #179 `chore: music helper gate on devices` (owner). R11.

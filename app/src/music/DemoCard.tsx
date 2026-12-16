@@ -3,11 +3,13 @@ import type { Song } from '@verses-and-vinyl/domain';
 import { fetch as expoFetch } from 'expo/fetch';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { TrashIcon } from '../ui/icons';
+import { PauseIcon, PlayIcon, ShareIcon, TrashIcon } from '../ui/icons';
 import { cardShadow, color, line, radius } from '../ui/theme';
 import { demoStore, openDemo } from './deviceDemos';
 import type { DemoInfo } from './demoStore';
+import { useDemoPlayer } from './demoPlayer';
 import { DEMO_ERRORS, lyriaModel, makeDemo, priceText } from './lyria';
+import { clockText, progress, seekAt, stepSeek } from './playerMath';
 import { musicState, useMusic } from './useMusic';
 
 type Phase = 'idle' | 'confirm' | 'making';
@@ -31,6 +33,8 @@ export function DemoCard({ song }: { song: Song }) {
   const [demos, setDemos] = useState<DemoInfo[]>(() => safeList(song.id));
   const busy = useRef(false);
   const abort = useRef<AbortController | null>(null);
+  const player = useDemoPlayer();
+  const { playback } = player;
   // Leaving the song stops a demo that is still being made: nothing is saved.
   useEffect(() => () => abort.current?.abort(), []);
 
@@ -80,6 +84,7 @@ export function DemoCard({ song }: { song: Song }) {
     }
   };
   const remove = (d: DemoInfo) => {
+    if (playback.current === d.id) player.stop();
     try {
       demoStore.remove(d);
     } catch {
@@ -124,30 +129,90 @@ export function DemoCard({ song }: { song: Song }) {
             </Pressable>
           </View>
         ) : null}
+        {playback.error ? (
+          <Text style={styles.note} testID="demo-play-error" accessibilityLiveRegion="polite">
+            {playback.error}
+          </Text>
+        ) : null}
         {note ? (
           <Text style={styles.note} testID="demo-note" accessibilityLiveRegion="polite">
             {note}
           </Text>
         ) : null}
-        {demos.map((d) => (
-          <View key={d.id} style={styles.row} testID="demo-row">
-            <View style={styles.rowText}>
-              <Text style={styles.rowTitle} numberOfLines={1}>
-                {`Demo · ${whenText(d.at)}`}
-              </Text>
-              <Text style={styles.rowMeta} numberOfLines={1}>{`${lyriaModel(d.model).name} · ${sizeText(d.bytes)}`}</Text>
+        {demos.map((d) => {
+          const on = playback.current === d.id;
+          const playing = on && playback.playing;
+          const when = whenText(d.at);
+          return (
+            <View key={d.id} style={styles.item} testID="demo-row">
+              <View style={styles.row}>
+                <Pressable
+                  testID="demo-play"
+                  style={({ pressed }) => [styles.play, pressed && styles.pressed]}
+                  onPress={() => player.toggle(d.id, demoStore.pathOf(d))}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${playing ? 'Pause' : 'Play'} the demo from ${when}`}
+                  hitSlop={2}
+                >
+                  {playing ? <PauseIcon color="#FFFFFF" /> : <PlayIcon color="#FFFFFF" />}
+                </Pressable>
+                <View style={styles.rowText}>
+                  <Text style={styles.rowTitle} numberOfLines={1}>
+                    {when}
+                  </Text>
+                  <Text style={styles.rowMeta} numberOfLines={1}>{`${lyriaModel(d.model).name} · ${sizeText(d.bytes)}`}</Text>
+                </View>
+                <Pressable testID="demo-open" style={({ pressed }) => [styles.bin, pressed && styles.pressed]} onPress={() => void open(d)} accessibilityRole="button" accessibilityLabel={`Share the demo from ${when}`}>
+                  <ShareIcon color={color.ink} />
+                </Pressable>
+                <Pressable testID="demo-delete" style={({ pressed }) => [styles.bin, styles.binGap, pressed && styles.pressed]} onPress={() => remove(d)} accessibilityRole="button" accessibilityLabel={`Delete the demo from ${when}`} hitSlop={4}>
+                  <TrashIcon color={color.muted} size={18} />
+                </Pressable>
+              </View>
+              {on ? <SeekBar time={playback.time} duration={playback.duration} onSeek={player.seek} /> : null}
             </View>
-            <Pressable testID="demo-open" style={({ pressed }) => [styles.small, pressed && styles.pressed]} onPress={() => void open(d)} accessibilityRole="button" accessibilityLabel={`Play or share the demo from ${whenText(d.at)}`}>
-              <Text style={styles.smallText}>Play</Text>
-            </Pressable>
-            <Pressable testID="demo-delete" style={({ pressed }) => [styles.bin, pressed && styles.pressed]} onPress={() => remove(d)} accessibilityRole="button" accessibilityLabel={`Delete the demo from ${whenText(d.at)}`} hitSlop={4}>
-              <TrashIcon color={color.muted} size={18} />
-            </Pressable>
-          </View>
-        ))}
+          );
+        })}
       </View>
     </View>
   );
+}
+
+/** The position bar and the time. Tap the bar to jump there; screen readers swipe up or down to step 10 seconds. */
+function SeekBar({ time, duration, onSeek }: { time: number; duration: number; onSeek: (seconds: number) => void }) {
+  const [width, setWidth] = useState(0);
+  const pct = `${Math.round(progress(time, duration) * 1000) / 10}%` as const;
+  const total = duration > 0 ? clockText(duration) : '–:––';
+  const label = `${clockText(time)} / ${total}`;
+  const knobLeft = progress(time, duration) * Math.max(0, width - 16);
+  return (
+    <View style={styles.seek}>
+      <Pressable
+        testID="demo-bar"
+        style={styles.track}
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        onPress={(e) => onSeek(seekAt(tapX(e.nativeEvent), width, duration))}
+        accessibilityRole="adjustable"
+        accessibilityLabel="Position"
+        accessibilityValue={{ text: duration > 0 ? `${clockText(time)} of ${total}` : 'Loading' }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={(e) => onSeek(stepSeek(time, e.nativeEvent.actionName === 'increment' ? 10 : -10, duration))}
+      >
+        <View style={styles.rail} pointerEvents="none">
+          <View style={[styles.fill, { width: pct }]} />
+        </View>
+        <View style={[styles.knob, { left: knobLeft }]} pointerEvents="none" />
+      </Pressable>
+      <Text style={styles.time} testID="demo-time">
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/** Where on the bar the tap was. React Native gives `locationX`; the web test build gives `offsetX` on a click. */
+function tapX(ev: { locationX?: number; offsetX?: number }): number {
+  return Number.isFinite(ev.locationX) ? ev.locationX! : (ev.offsetX ?? 0);
 }
 
 function safeList(songId: string): DemoInfo[] {
@@ -184,11 +249,18 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   making: { gap: 10, alignItems: 'flex-start' },
   note: { fontSize: 14, lineHeight: 20, color: color.ink, fontWeight: '700' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, borderTopWidth: 1, borderTopColor: color.border, paddingTop: 8 },
-  rowText: { flex: 1 },
-  rowTitle: { fontSize: 15, fontWeight: '800', color: color.ink },
+  item: { borderTopWidth: 1, borderTopColor: color.border, paddingTop: 8, gap: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 52 },
+  play: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.ink, alignItems: 'center', justifyContent: 'center' },
+  seek: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  track: { flex: 1, height: 44, justifyContent: 'center' },
+  rail: { height: 6, borderRadius: 3, backgroundColor: color.border, overflow: 'hidden' },
+  fill: { height: 6, backgroundColor: color.pink },
+  knob: { position: 'absolute', top: 14, width: 16, height: 16, borderRadius: 8, backgroundColor: color.ink },
+  time: { fontSize: 13, fontWeight: '700', color: color.muted, fontVariant: ['tabular-nums'], minWidth: 78, textAlign: 'right' },
+  rowText: { flex: 1, marginLeft: 6 },
+  rowTitle: { fontSize: 14, fontWeight: '800', color: color.ink },
   rowMeta: { fontSize: 13, color: color.muted },
-  small: { minHeight: 44, paddingHorizontal: 14, borderRadius: 12, borderWidth: 2, borderColor: color.border, alignItems: 'center', justifyContent: 'center' },
-  smallText: { fontSize: 14, fontWeight: '800', color: color.ink },
-  bin: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  binGap: { marginLeft: 8 },
+  bin: { width: 40, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });

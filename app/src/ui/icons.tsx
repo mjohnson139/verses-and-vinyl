@@ -276,3 +276,54 @@ export function AddToAlbumIcon({ color, size = 22, page = '#FFF6F9' }: IconProps
     </View>
   );
 }
+
+/** A right-pointing triangle (play), drawn with a border trick. */
+export function PlayIcon({ color, size = 20 }: IconProps & { size?: number }) {
+  const u = size / 24;
+  return (
+    <View style={{ width: size, height: size }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View
+        style={{
+          position: 'absolute',
+          left: 7 * u,
+          top: 4 * u,
+          width: 0,
+          height: 0,
+          borderTopWidth: 8 * u,
+          borderBottomWidth: 8 * u,
+          borderLeftWidth: 13 * u,
+          borderTopColor: 'transparent',
+          borderBottomColor: 'transparent',
+          borderLeftColor: color,
+        }}
+      />
+    </View>
+  );
+}
+
+/** Two bars (pause). */
+export function PauseIcon({ color, size = 20 }: IconProps & { size?: number }) {
+  const u = size / 24;
+  const bar = { position: 'absolute', top: 5 * u, width: 4.5 * u, height: 14 * u, borderRadius: 1.2 * u, backgroundColor: color } as const;
+  return (
+    <View style={{ width: size, height: size }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[bar, { left: 6 * u }]} />
+      <View style={[bar, { left: 13.5 * u }]} />
+    </View>
+  );
+}
+
+/** A tray with an arrow up out of it: the usual share icon. */
+export function ShareIcon({ color, size = 20 }: IconProps & { size?: number }) {
+  const u = size / 24;
+  const stroke = 2 * u;
+  const bar = { position: 'absolute', backgroundColor: color, borderRadius: stroke / 2 } as const;
+  return (
+    <View style={{ width: size, height: size }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={{ position: 'absolute', left: 4 * u, top: 10 * u, width: 16 * u, height: 11 * u, borderWidth: stroke, borderTopWidth: 0, borderBottomLeftRadius: 2.5 * u, borderBottomRightRadius: 2.5 * u, borderColor: color }} />
+      <View style={[bar, { left: 12 * u - stroke / 2, top: 3 * u, width: stroke, height: 12 * u }]} />
+      <View style={[bar, { left: 12 * u - 3.5 * u, top: 5.5 * u, width: 5 * u, height: stroke, transform: [{ rotate: '-45deg' }] }]} />
+      <View style={[bar, { left: 12 * u - 1.5 * u, top: 5.5 * u, width: 5 * u, height: stroke, transform: [{ rotate: '45deg' }] }]} />
+    </View>
+  );
+}

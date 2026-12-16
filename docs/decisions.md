@@ -4,6 +4,14 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-16: Play song demos in the app with expo-audio
+Owner, 2026-12-16, after testing #183 on V&V Preview: "We can't play the song in The app. I think this is a successful pass but you need to plan another pass for adding a player." The iOS share sheet showed the MP3 but did not play it. Issue: #176. Epic: #168.
+- **`expo-audio` plays the demo in the app.** Each demo row has Play and Pause, a position bar the songwriter taps to seek, and the time. Share stays as an icon on the row.
+- **Play only.** The config plugin turns off the microphone permission (iOS and Android) and background playback (no `audio` background mode on iOS, no foreground service on Android). Playback reads only the local demo file.
+- **It plays with the iPhone silent switch on**, because the songwriter tapped Play to hear it. Other audio stops while a demo plays.
+- **One demo at a time.** Playback stops when the songwriter leaves the song or deletes the demo that plays.
+- This is a native change: new `preview` and `main` builds come before the update reaches the test apps.
+
 ### 2026-12-16: The first song demos come from Lyria through OpenRouter
 Owner, 2026-12-16: "I really want to try out the open router google Lyra song generation." OpenRouter serves Google's Lyria models (`google/lyria-3-pro-preview`, `google/lyria-4`, `google/lyria-3-clip-preview`) on Chat Completions with audio output. The app already sends to `openrouter.ai` for the helper (epic #162). Issue: #183. Epic: #168.
 - **Song demos use OpenRouter, not the Gemini API.** This replaces "Google Lyria 3.5 through the Gemini API" (2026-12-14) as the first provider. The app adds no new host. The Gemini API host stays allowed by the 2026-12-14 decision, but nothing uses it yet.
@@ -11,7 +19,7 @@ Owner, 2026-12-16: "I really want to try out the open router google Lyra song ge
 - **The default model is Lyria 3 Pro** ($0.08 for a song). Lyria 4 ($0.10) and Lyria 3 Clip ($0.04, 30 seconds) are the other choices.
 - **One confirmed tap, one request.** The Sound tab shows the cost first. The app never retries a demo by itself. Stop ends the request, and nothing is saved.
 - **Demos stay on the device** (`demos/<song id>/`), not in the iCloud Drive or Google Drive backup. The demos of a deleted song (a tombstone) go at the next launch, so Undo of a delete keeps them. A song that is only missing from the list (a damaged file, a file from a newer app) keeps its demos.
-- **Play from the share sheet first.** An in-app player needs `expo-audio`, a native module, so it comes with the next native build.
+- **Play from the share sheet first.** An in-app player needs `expo-audio`, a native module, so it comes with the next native build. (Done: see "Play song demos in the app with expo-audio", 2026-12-16.)
 
 ### 2026-12-14: A music helper: demos with Google Lyria, the songwriter's own key
 Owner, 2026-12-14: "I want to investigate if we could use ai music generation services to create the tracks for a song. ... I find myself trying the ideas in my Google flow music. I want to make this a feature. Configurable like the ai feature." The owner then chose "Yes, Google Lyria first" from four options (Lyria first, ElevenLabs first, phase 0 only, park it). Research: `docs/solutions/spikes/ai-music-demos-and-stems.md`. Epic: #168. Decision issue: #170.
