@@ -51,7 +51,8 @@ export function createHelperState(deps: { fs: Fs; root: string; keys: KeyStore }
     settings = next;
     let written = true;
     try {
-      writeSettings(fs, root, { version: 1, helper: next });
+      // Keep the other parts of the file (song demos) as they are.
+      writeSettings(fs, root, { ...readSettings(fs, root), helper: next });
     } catch {
       written = false;
     }

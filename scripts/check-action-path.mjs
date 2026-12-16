@@ -70,6 +70,8 @@ export const ALLOW = {
   'app/src/library/shareFile.ts': { lines: ["from 'expo-file-system'"], reason: 'Writes a temporary file for the share sheet.' },
   'app/src/library/pickFiles.ts': { lines: ["from 'expo-file-system'"], reason: 'Reads the files the songwriter picks.' },
   'app/src/library/incomingShare.ts': { lines: ["from 'expo-file-system'"], reason: 'Reads the files shared into the app.' },
+  'app/src/music/deviceDemos.ts': { lines: ["from 'expo-file-system'", "from '../store/deviceFs'"], reason: 'Song demo audio files and their records (#183), not songs.' },
+  'app/src/music/useMusic.ts': { lines: ["from '../store/deviceFs'"], reason: 'The song demo settings in settings.json (#183), not songs.' },
 };
 
 const SKIP_DIRS = new Set(['__tests__', 'e2e', 'node_modules']);

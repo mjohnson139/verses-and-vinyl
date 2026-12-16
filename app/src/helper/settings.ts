@@ -8,11 +8,23 @@ export interface Settings {
   version: 1;
   /** `model`: the OpenRouter model id the songwriter picked, or null. Anthropic uses its own fixed models. */
   helper: { enabled: boolean; provider: Provider; model: string | null };
+  /**
+   * Song demos (#183, epic #168): their own switch, off by default (decided 2026-12-14), and the Lyria model on
+   * OpenRouter. They use the OpenRouter key saved for the helper.
+   */
+  music: { enabled: boolean; model: string };
 }
+
+/** The Lyria models the app offers. Settings keeps only one of these. */
+export const MUSIC_MODELS = ['google/lyria-3-pro-preview', 'google/lyria-4', 'google/lyria-3-clip-preview'] as const;
 
 export const SETTINGS_FILE = 'settings.json';
 
-export const defaultSettings = (): Settings => ({ version: 1, helper: { enabled: false, provider: 'anthropic', model: null } });
+export const defaultSettings = (): Settings => ({
+  version: 1,
+  helper: { enabled: false, provider: 'anthropic', model: null },
+  music: { enabled: false, model: MUSIC_MODELS[0] },
+});
 
 /** Reads settings from file text. Anything unknown or damaged gives the defaults (helper off). Never throws. */
 export function parseSettings(text: string | null): Settings {
@@ -25,7 +37,9 @@ export function parseSettings(text: string | null): Settings {
     const provider = PROVIDERS.includes(helper?.provider as Provider) ? (helper!.provider as Provider) : 'anthropic';
     // A model id is "company/name". Anything else is dropped, so a damaged file cannot send a strange model id.
     const model = typeof helper?.model === 'string' && /^[\w.-]+\/[\w.:-]+$/.test(helper.model) && helper.model.length <= 200 ? helper.model : null;
-    return { ...defaults, helper: { enabled: helper?.enabled === true, provider, model } };
+    const music = (raw as { music?: { enabled?: unknown; model?: unknown } }).music;
+    const musicModel = MUSIC_MODELS.includes(music?.model as (typeof MUSIC_MODELS)[number]) ? (music!.model as string) : MUSIC_MODELS[0];
+    return { ...defaults, helper: { enabled: helper?.enabled === true, provider, model }, music: { enabled: music?.enabled === true, model: musicModel } };
   } catch {
     return defaults;
   }

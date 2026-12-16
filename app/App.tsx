@@ -43,6 +43,7 @@ import { deviceFs, storeRoot } from './src/store/deviceFs';
 import type { SongEntry } from './src/store';
 import { LIST_WIDTH, columnFor, layoutFor } from './src/ui/layout';
 import { color } from './src/ui/theme';
+import { demoStore } from './src/music/deviceDemos';
 
 const TOAST_MS = 4500;
 /** How many deleted songs Undo on My Songs can bring back. */
@@ -126,6 +127,12 @@ export default function App() {
       const before = edits.current;
       const fresh = await store.rescan();
       if (live && edits.current === before && !sameEntries(entriesRef.current, fresh)) setEntries(fresh);
+      // Demos of songs deleted before this launch go now (#183). Not at the delete, so Undo keeps them.
+      try {
+        demoStore.prune(fresh.map((e) => e.id));
+      } catch {
+        // Try again at the next launch.
+      }
     })();
     return () => {
       live = false;

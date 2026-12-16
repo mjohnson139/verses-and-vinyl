@@ -68,6 +68,7 @@
   "cutText",
   "describeAction",
   "displayTitle",
+  "demoPrompt",
   "docsMonospaceHtml",
   "docsTableHtml",
   "docsUploadRequest",

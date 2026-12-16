@@ -184,3 +184,25 @@ export function flowMusicText(song: Song): string {
   const lyrics = song.instrumental ? '' : toLyrics(song);
   return lyrics ? `${sound}\n\nLyrics:\n${lyrics}` : sound;
 }
+
+/**
+ * The prompt for a full-song demo from a music model such as Google Lyria (epic #168, #183). Lyria takes style,
+ * tempo, key and structure as plain text, and sings lyrics given with `[Section]` labels. The songwriter's words
+ * go in as written, in play order. An instrumental song, or a song with no words, asks for no vocals.
+ */
+export function demoPrompt(song: Song): string {
+  const lyrics = song.instrumental ? '' : toLyrics(song);
+  const names = played(song).map((s) => s.name);
+  const lines = [
+    `Make a full song demo${song.title.trim() ? ` called "${song.title.trim()}"` : ''}.`,
+    `Style: ${soundPrompt(song)}.`,
+  ];
+  const instruments = instrumentsUsed(song);
+  if (instruments.length) lines.push(`Instruments: ${instruments.join('; ')}.`);
+  if (song.bpm) lines.push(`Tempo: ${song.bpm} BPM.`);
+  if (song.key) lines.push(`Key: ${song.key}.`);
+  if (names.length) lines.push(`Structure: ${names.join(', ')}.`);
+  if (lyrics) lines.push('Sing these lyrics exactly as written, in this order. Do not add or change words.', '', lyrics);
+  else lines.push('Instrumental only, no vocals.');
+  return lines.join('\n');
+}

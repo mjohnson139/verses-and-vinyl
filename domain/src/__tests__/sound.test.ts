@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  INSTRUMENTS_MAX, INSTRUMENT_MAX, SOUND_MAX, chordsUsed, cleanInstruments, flowMusicText, instrumentsUsed, setInstrumental, setInstruments, setSound, soundBrief, soundPrompt,
+  INSTRUMENTS_MAX, INSTRUMENT_MAX, SOUND_MAX, chordsUsed, cleanInstruments, demoPrompt, flowMusicText, instrumentsUsed, setInstrumental, setInstruments, setSound, soundBrief, soundPrompt,
 } from '../sound';
 import { toLyrics } from '../export';
 import { paperPlanets } from './fixtures';
@@ -136,5 +136,40 @@ describe('flowMusicText', () => {
     const song = paperPlanets();
     for (const s of Object.values(song.sections)) for (const l of s.lines) l.text = '';
     expect(flowMusicText(song)).toBe(`Sound: ${soundPrompt(song)}`);
+  });
+});
+
+describe('demoPrompt (R4)', () => {
+  const full = () => ({ ...paperPlanets(), key: 'G major', bpm: 96, sound: 'warm folk', instruments: ['nylon guitar', 'brushed drums'] });
+
+  it('carries the style, instruments, tempo, key, structure and the lyrics with section labels in play order', () => {
+    const song = full();
+    const p = demoPrompt(song);
+    expect(p).toContain('called "Paper Planets"');
+    expect(p).toContain(`Style: ${soundPrompt(song)}.`);
+    expect(p).toContain('Instruments: nylon guitar; brushed drums.');
+    expect(p).toContain('Tempo: 96 BPM.');
+    expect(p).toContain('Key: G major.');
+    const names = song.arrangement.map((o) => song.sections[o.sectionId]!.name);
+    expect(p).toContain(`Structure: ${names.join(', ')}.`);
+    expect(p.endsWith(toLyrics(song))).toBe(true);
+    expect(p).not.toContain('Instrumental only');
+  });
+
+  it('leaves the lyrics out and asks for no vocals when Instrumental is on', () => {
+    const song = { ...full(), instrumental: true };
+    const p = demoPrompt(song);
+    expect(p).toContain('Instrumental only, no vocals.');
+    for (const s of Object.values(song.sections)) for (const l of s.lines) if (l.text.trim()) expect(p).not.toContain(l.text.trim());
+  });
+
+  it('works for a bare song', () => {
+    const song = paperPlanets();
+    for (const s of Object.values(song.sections)) for (const l of s.lines) l.text = '';
+    const p = demoPrompt({ ...song, title: '', key: '', bpm: null });
+    expect(p.startsWith('Make a full song demo.')).toBe(true);
+    expect(p).not.toContain('Tempo');
+    expect(p).not.toContain('Key:');
+    expect(p).toContain('Instrumental only, no vocals.');
   });
 });

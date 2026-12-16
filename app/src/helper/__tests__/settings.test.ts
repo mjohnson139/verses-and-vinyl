@@ -8,7 +8,11 @@ const ROOT = '/data';
 
 describe('settings', () => {
   it('has the helper off by default', () => {
-    expect(defaultSettings()).toEqual({ version: 1, helper: { enabled: false, provider: 'anthropic', model: null } });
+    expect(defaultSettings()).toEqual({
+      version: 1,
+      helper: { enabled: false, provider: 'anthropic', model: null },
+      music: { enabled: false, model: 'google/lyria-3-pro-preview' },
+    });
     expect(readSettings(createFakeFs().fs, ROOT)).toEqual(defaultSettings());
   });
 
@@ -52,7 +56,7 @@ describe('settings', () => {
     const store = createStore(fs, ROOT, { now: () => 1 });
     const song = { ...createSong(100, () => 's1'), id: 's1', title: 'Only song' };
     await store.saveSong(song);
-    writeSettings(fs, ROOT, { version: 1, helper: { enabled: true, provider: 'anthropic', model: null } });
+    writeSettings(fs, ROOT, { ...defaultSettings(), helper: { enabled: true, provider: 'anthropic', model: null } });
 
     expect((await store.listSongs()).map((e) => e.id)).toEqual(['s1']);
     expect((await store.rescan()).map((e) => e.id)).toEqual(['s1']);
@@ -63,5 +67,12 @@ describe('settings', () => {
     const reopened = createStore(fs, ROOT, { now: () => 2 });
     await reopened.listSongs();
     expect(readSettings(fs, ROOT).helper.enabled).toBe(true);
+  });
+
+  it('song demos: off by default, on only for a real true, and only a listed Lyria model (#183)', () => {
+    expect(parseSettings('{"version":1}').music).toEqual({ enabled: false, model: 'google/lyria-3-pro-preview' });
+    expect(parseSettings('{"version":1,"music":{"enabled":"yes"}}').music.enabled).toBe(false);
+    expect(parseSettings('{"version":1,"music":{"enabled":true,"model":"google/lyria-4"}}').music).toEqual({ enabled: true, model: 'google/lyria-4' });
+    expect(parseSettings('{"version":1,"music":{"model":"evil/model"}}').music.model).toBe('google/lyria-3-pro-preview');
   });
 });

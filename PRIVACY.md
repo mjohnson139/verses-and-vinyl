@@ -27,6 +27,7 @@ The app talks to Apple and Google, as you, about your own files. With the song h
 | You ask the song helper (only when it is on, with Anthropic picked) | Anthropic | The song, your request, and your API key to sign in |
 | You ask the song helper (only when it is on, with OpenRouter picked) | OpenRouter, which passes it to the company that runs the model you picked | The song, your request, the model name, and your OpenRouter key to sign in |
 | You open the model list in Settings (OpenRouter only) | OpenRouter | A request for the public list of models. No key and no song |
+| You tap Make demo (only when Song demos is on) | OpenRouter, which passes it to Google (Lyria) | The song's lyrics, sound, instruments, key and tempo, the model name, and your OpenRouter key to sign in |
 
 It sends nothing to us, because there is no "us" to send to: no server, no account, no ID, no device name, no location, no usage counts.
 
@@ -42,6 +43,12 @@ You can turn the helper on in the app. You then pick a provider and give the app
 Each key stays in your device keychain. It is never in a backup, an export or a log.
 
 With the helper on, the provider you picked is the one other host the app talks to. The app sends data to it only when you ask the helper (and, for OpenRouter, when you open the model list). It sends the song, your request and your API key (to sign in). It sends nothing at other times, and nothing to the provider you did not pick. We do not see it, because the app calls the provider directly and we run no server.
+
+## Song demos (optional)
+
+Song demos are off by default. When they are off, the app shows no demo button and sends nothing for a demo.
+
+When you turn them on, they use your OpenRouter key from the song helper settings. The app sends a song to OpenRouter only when you tap Make demo and confirm the cost. OpenRouter passes it to Google, which runs the Lyria music model. The demo comes back to your device and stays there. Demos are not in your backup. Nothing leaves the device again unless you share a demo yourself.
 
 ## What access the app asks for
 

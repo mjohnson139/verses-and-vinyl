@@ -1,0 +1,178 @@
+import { type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+
+// Song demos with Lyria through OpenRouter (#183, epic #168: R1, R2, R5, R6). The page's OpenRouter calls go to a
+// test fetch on `__VV_E2E_FETCH__`, which streams fake MP3 bytes like openrouter.ai does for Lyria. The real request,
+// stream reader and demo store run in the page; the host guard in `fixtures.ts` fails the test on any real request.
+
+const OR_KEY = 'sk-or-v1-fake-key-00000000abcd';
+const NOW = Date.parse('2026-06-01T12:00:00Z');
+const song = {
+  id: 's1',
+  title: 'Porch Light Waltz',
+  sections: { v: { id: 'v', kind: 'verse', name: 'Verse 1', lines: [{ id: 'l1', text: 'Under the porch light we sway', chords: [] }] } },
+  arrangement: [{ id: 'o1', sectionId: 'v' }],
+  key: 'G major',
+  bpm: 92,
+  updatedAt: NOW,
+  schemaVersion: 1,
+};
+const seed = {
+  '/vv/songs/s1.json': JSON.stringify(song),
+  '/vv/index.json': JSON.stringify([{ id: 's1', title: song.title, updatedAt: NOW, createdAt: NOW }]),
+};
+
+/** `mode`: 'ok' streams audio; 'credits' answers 402; 'hang' waits until the request is stopped. */
+async function openApp(page: Page, mode: 'ok' | 'credits' | 'hang' = 'ok') {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(
+    ({ seed, mode }) => {
+      if (!localStorage.getItem('verses-and-vinyl:files')) localStorage.setItem('verses-and-vinyl:files', JSON.stringify(seed));
+      const g = globalThis as unknown as { __VV_E2E_FETCH__: unknown; __VV_E2E_SENT__: { url: string; auth: string; body: Record<string, unknown> }[] };
+      g.__VV_E2E_SENT__ = [];
+      g.__VV_E2E_FETCH__ = async (url: string, init?: { headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => {
+        const auth = init?.headers?.Authorization ?? '';
+        const body = init?.body ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+        g.__VV_E2E_SENT__.push({ url, auth, body });
+        if (url !== 'https://openrouter.ai/api/v1/chat/completions') return new Response('{}', { status: url.endsWith('/key') ? 200 : 404 });
+        if (mode === 'credits') return new Response(JSON.stringify({ error: { message: 'Insufficient credits' } }), { status: 402 });
+        if (mode === 'hang')
+          return new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
+        const bytes = Array.from({ length: 6000 }, (_, i) => (i < 3 ? [0x49, 0x44, 0x33][i]! : i % 251));
+        const b64 = (a: number[]) => btoa(String.fromCharCode(...a));
+        const pieces = [bytes.slice(0, 2000), bytes.slice(2000, 4000), bytes.slice(4000)];
+        const lines = [
+          ': OPENROUTER PROCESSING\n\n',
+          ...pieces.map((p) => `data: ${JSON.stringify({ choices: [{ delta: { audio: { data: b64(p) } } }] })}\n\n`),
+          `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`,
+          'data: [DONE]\n\n',
+        ];
+        const enc = new TextEncoder();
+        let i = 0;
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            async pull(c) {
+              await new Promise((r) => setTimeout(r, 15));
+              if (i >= lines.length) return c.close();
+              c.enqueue(enc.encode(lines[i++]!));
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+        );
+      };
+    },
+    { seed, mode },
+  );
+  await page.goto('/');
+  await expect(page.getByTestId('library')).toBeVisible();
+}
+
+const sent = (page: Page) => page.evaluate(() => (globalThis as unknown as { __VV_E2E_SENT__: { url: string; auth: string; body: Record<string, unknown> }[] }).__VV_E2E_SENT__);
+
+async function settings(page: Page) {
+  await page.getByTestId('menu').click();
+  await page.getByTestId('settings-button').click();
+}
+
+/** Song demos on, and an OpenRouter key saved through the helper. */
+async function turnOnDemos(page: Page) {
+  await settings(page);
+  await page.getByTestId('music-switch').getByRole('switch').click({ force: true });
+  await expect(page.getByTestId('music-needs-key')).toBeVisible();
+  await page.getByTestId('helper-switch').getByRole('switch').click({ force: true });
+  await page.getByTestId('provider-openrouter').click();
+  await page.getByTestId('helper-key').fill(OR_KEY);
+  await page.getByTestId('helper-key-save').click();
+  await expect(page.getByTestId('music-needs-key')).toHaveCount(0);
+  await page.getByTestId('settings-back').click();
+}
+
+async function openSound(page: Page) {
+  await page.getByTestId('song-row').click();
+  await page.getByTestId('mode-sound').click();
+  await expect(page.getByTestId('sound-panel')).toBeVisible();
+}
+
+test('R1: no demo card with Song demos off, or on without an OpenRouter key; no request', async ({ page }) => {
+  await openApp(page);
+  await openSound(page);
+  await expect(page.getByTestId('demo-card')).toHaveCount(0);
+  await page.getByTestId('back').click();
+  await settings(page);
+  await page.getByTestId('music-switch').getByRole('switch').click({ force: true });
+  await page.getByTestId('settings-back').click();
+  await openSound(page);
+  await expect(page.getByTestId('demo-card')).toHaveCount(0);
+  expect(await sent(page)).toEqual([]);
+});
+
+test('R2, R5: Cancel at the cost step sends nothing; one confirmed tap sends one Lyria request and keeps the demo', async ({ page }) => {
+  await openApp(page);
+  await turnOnDemos(page);
+  await openSound(page);
+  await page.getByTestId('demo-make').click();
+  await expect(page.getByTestId('demo-confirm')).toContainText('$0.08');
+  await page.getByTestId('demo-cancel').click();
+  expect(await sent(page)).toEqual([]);
+
+  await page.getByTestId('demo-make').click();
+  await page.getByTestId('demo-go').click();
+  await expect(page.getByTestId('demo-row')).toHaveCount(1);
+  await expect(page.getByTestId('demo-note')).toHaveText('Demo ready.');
+  await expect(page.getByTestId('demo-row')).toContainText('Lyria 3 Pro · 6 KB');
+
+  const calls = await sent(page);
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.url).toBe('https://openrouter.ai/api/v1/chat/completions');
+  expect(calls[0]!.auth).toBe(`Bearer ${OR_KEY}`);
+  expect(calls[0]!.body).toMatchObject({ model: 'google/lyria-3-pro-preview', modalities: ['audio', 'text'], stream: true });
+  const prompt = (calls[0]!.body.messages as { content: string }[])[0]!.content;
+  expect(prompt).toContain('[Verse 1]\nUnder the porch light we sway');
+  expect(prompt).toContain('Tempo: 92 BPM.');
+  expect(prompt).toContain('Key: G major.');
+
+  await page.getByTestId('demo-open').click();
+  const opened = await page.evaluate(() => (globalThis as unknown as { __VV_E2E_OPENED__: { file: string; bytes: number }[] }).__VV_E2E_OPENED__);
+  expect(opened).toHaveLength(1);
+  expect(opened[0]!.bytes).toBe(6000);
+  await page.getByTestId('demo-delete').click();
+  await expect(page.getByTestId('demo-row')).toHaveCount(0);
+});
+
+test('the model picked in Settings is the one sent', async ({ page }) => {
+  await openApp(page);
+  await turnOnDemos(page);
+  await settings(page);
+  await page.getByTestId('music-model-google/lyria-4').click();
+  await expect(page.getByTestId('music-model-google/lyria-4')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('settings-back').click();
+  await openSound(page);
+  await page.getByTestId('demo-make').click();
+  await expect(page.getByTestId('demo-confirm')).toContainText('Lyria 4');
+  await page.getByTestId('demo-go').click();
+  await expect(page.getByTestId('demo-row')).toHaveCount(1);
+  expect((await sent(page))[0]!.body.model).toBe('google/lyria-4');
+});
+
+test('R6: no credits gives a clear note and no demo', async ({ page }) => {
+  await openApp(page, 'credits');
+  await turnOnDemos(page);
+  await openSound(page);
+  await page.getByTestId('demo-make').click();
+  await page.getByTestId('demo-go').click();
+  await expect(page.getByTestId('demo-note')).toContainText('no credits left');
+  await expect(page.getByTestId('demo-row')).toHaveCount(0);
+  expect(await sent(page)).toHaveLength(1);
+});
+
+test('R6: Stop ends the request and saves nothing', async ({ page }) => {
+  await openApp(page, 'hang');
+  await turnOnDemos(page);
+  await openSound(page);
+  await page.getByTestId('demo-make').click();
+  await page.getByTestId('demo-go').click();
+  await expect(page.getByTestId('demo-making')).toBeVisible();
+  await page.getByTestId('demo-stop').click();
+  await expect(page.getByTestId('demo-note')).toHaveText('Stopped. Nothing was saved.');
+  await expect(page.getByTestId('demo-row')).toHaveCount(0);
+});
