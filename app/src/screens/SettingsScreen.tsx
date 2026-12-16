@@ -1,18 +1,58 @@
 import { useRef, useState } from 'react';
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Keyboard, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { KEY_TEST_MESSAGES, testAnthropicKey } from '../helper/anthropic';
+import { ModelPicker } from '../helper/ModelPicker';
+import { loadModels, OPENROUTER_KEY_TEST_MESSAGES, testOpenRouterKey } from '../helper/openRouter';
+import type { OrModel } from '../helper/openRouter';
+import type { Provider } from '../helper/settings';
 import { helperState, useHelper } from '../helper/useHelper';
 import { TextField } from '../ui/TextField';
 import { COLUMN, color } from '../ui/theme';
 
+/**
+ * The page where the songwriter makes a key, for each provider. A tap opens it in the browser.
+ * The app sends nothing there: the browser opens the page, and the songwriter signs in there.
+ */
+export const KEY_PAGES: Record<Provider, string> = {
+  anthropic: 'https://console.anthropic.com/settings/keys',
+  openrouter: 'https://openrouter.ai/settings/keys',
+};
+
 /** The saved key as the field shows it: dots, then its last 4 characters. */
 export const maskedKey = (tail: string) => `••••••••${tail}`;
 
-const SENDS_LINE = 'When it is on, the app sends a song and your key to Anthropic only when you ask the helper.';
+const PROVIDER_NAME: Record<Provider, string> = { anthropic: 'Anthropic', openrouter: 'OpenRouter' };
 
-/** Settings: the song helper's switch and the songwriter's own Anthropic key. */
+/** What the app sends, and where, for each provider (epic #162 R6). */
+export const SENDS_LINE: Record<Provider, string> = {
+  anthropic: 'When it is on, the app sends a song and your key to Anthropic only when you ask the helper.',
+  openrouter:
+    'When it is on, the app sends a song and your key to OpenRouter only when you ask the helper. OpenRouter sends the song on to the company that runs the model you pick.',
+};
+
+type Picker = { open: boolean; models: OrModel[]; loading: boolean; failed: boolean };
+
+/** Settings: the song helper's switch, its provider (Anthropic or OpenRouter), the songwriter's own key, and the OpenRouter model. */
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
-  const { enabled, keyTail } = useHelper();
+  const { enabled, keyTail, provider, model } = useHelper();
+  const providerName = PROVIDER_NAME[provider];
+  const [picker, setPicker] = useState<Picker>({ open: false, models: [], loading: false, failed: false });
+  // The model's name once the list is loaded; its id ("openai/gpt-5.6-terra") before that.
+  const shownModel = model ? (picker.models.find((m) => m.id === model)?.name ?? model) : null;
+  const load = async () => {
+    setPicker((p) => ({ ...p, open: true, loading: true, failed: false }));
+    const g = globalThis as { __VV_E2E_FETCH__?: (url: string) => Promise<Response> };
+    // The web build is for tests only: a test gives its own fetch, so nothing leaves the page.
+    const models = await loadModels(Platform.OS === 'web' && g.__VV_E2E_FETCH__ ? g.__VV_E2E_FETCH__ : undefined);
+    setPicker((p) => ({ ...p, loading: false, failed: models === null, models: models ?? [] }));
+  };
+  const pickProvider = (next: Provider) => {
+    if (next === provider) return;
+    testRun.current++;
+    setTesting(false);
+    setDraft('');
+    setNote(helperState.setProvider(next) ? null : 'Could not save this setting.');
+  };
   const [draft, setDraft] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
@@ -29,7 +69,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         // On iOS a tap on Save leaves the field focused; closing the keyboard shows the masked key at once.
         Keyboard.dismiss();
       }
-      setNote(saved ? 'Key saved' : 'This does not look like an Anthropic key.');
+      setNote(saved ? 'Key saved' : `This does not look like an ${providerName} key.`);
     } catch {
       setNote('Could not save the key.');
     }
@@ -55,11 +95,16 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
       if (!key) return;
       setTesting(true);
       setNote('Testing…');
-      const result = await testAnthropicKey(key, { browser: Platform.OS === 'web' });
+      const forProvider = provider;
+      const g = globalThis as { __VV_E2E_FETCH__?: never };
+      const result =
+        forProvider === 'openrouter'
+          ? await testOpenRouterKey(key, Platform.OS === 'web' && g.__VV_E2E_FETCH__ ? g.__VV_E2E_FETCH__ : undefined)
+          : await testAnthropicKey(key, { browser: Platform.OS === 'web' });
       setTesting(false);
       const now = helperState.getSnapshot();
-      if (run !== testRun.current || !now.enabled || now.keyTail !== before) return setNote(null);
-      setNote(KEY_TEST_MESSAGES[result]);
+      if (run !== testRun.current || !now.enabled || now.keyTail !== before || now.provider !== forProvider) return setNote(null);
+      setNote((forProvider === 'openrouter' ? OPENROUTER_KEY_TEST_MESSAGES : KEY_TEST_MESSAGES)[result]);
     } catch {
       setTesting(false);
       setNote('Could not read the key.');
@@ -68,7 +113,13 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <View style={styles.page} testID="settings">
-      <ScrollView contentContainerStyle={styles.column} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.column}
+        keyboardShouldPersistTaps="handled"
+        // iOS: when the key field gets focus, the page scrolls so the keyboard does not cover it (owner, 2026-12-14).
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="interactive"
+      >
         <Pressable style={({ pressed }) => [styles.backRow, pressed && styles.pressed]} onPress={onBack} testID="settings-back" accessibilityRole="button" accessibilityLabel="Back to My Songs">
           <Text style={styles.backText}>‹</Text>
           <Text style={styles.crumb}>My Songs</Text>
@@ -95,11 +146,47 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
               accessibilityLabel="Song helper"
             />
           </View>
-          <Text style={styles.small}>{SENDS_LINE}</Text>
+          <Text style={styles.small} testID="helper-sends">
+            {SENDS_LINE[provider]}
+          </Text>
 
           {enabled ? (
             <View style={styles.keyBlock}>
-              <Text style={styles.lbl}>Anthropic key</Text>
+              <Text style={styles.lbl}>AI provider</Text>
+              <View style={styles.chips} accessibilityRole="radiogroup">
+                {(['anthropic', 'openrouter'] as const).map((p) => (
+                  <Pressable
+                    key={p}
+                    style={({ pressed }) => [styles.chip, p === provider && styles.chipOn, pressed && p !== provider && styles.pressed]}
+                    onPress={() => pickProvider(p)}
+                    testID={`provider-${p}`}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: p === provider }}
+                    aria-checked={p === provider}
+                  >
+                    <Text style={[styles.chipText, p === provider && styles.chipTextOn]}>{PROVIDER_NAME[p]}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              {provider === 'openrouter' ? (
+                <>
+                  <Text style={styles.lbl}>Model</Text>
+                  <Pressable
+                    style={({ pressed }) => [styles.modelButton, pressed && styles.pressed]}
+                    onPress={() => void load()}
+                    testID="model-picker-open"
+                    accessibilityRole="button"
+                    accessibilityLabel={shownModel ? `Model, ${shownModel}. Change` : 'Pick a model'}
+                  >
+                    <Text style={[styles.modelText, !shownModel && styles.modelNone]} numberOfLines={1} testID="model-current">
+                      {shownModel ?? 'Pick a model'}
+                    </Text>
+                    <Text style={styles.modelChange}>{shownModel ? 'Change' : 'Pick'}</Text>
+                  </Pressable>
+                  <Text style={styles.small}>Models cost different amounts. OpenRouter charges your account for each ask.</Text>
+                </>
+              ) : null}
+              <Text style={styles.lbl}>{`${providerName} key`}</Text>
               <View>
                 <TextField
                   testID="helper-key"
@@ -113,7 +200,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                   autoCapitalize="none"
                   autoCorrect={false}
                   autoComplete="off"
-                  accessibilityLabel={keyTail ? `Anthropic key, saved, ends in ${keyTail}` : 'Anthropic key'}
+                  accessibilityLabel={keyTail ? `${providerName} key, saved, ends in ${keyTail}` : `${providerName} key`}
                 />
                 {showMask ? (
                   // Only the last 4 characters: the key itself never leaves the key store for the screen.
@@ -125,6 +212,18 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                 ) : null}
               </View>
               <Text style={styles.small}>{keyTail ? 'Your key stays on this device. To use a different key, remove this key first.' : 'Your key stays on this device.'}</Text>
+              {keyTail ? null : (
+                <Pressable
+                  onPress={() => void Linking.openURL(KEY_PAGES[provider]).catch(() => setNote('Could not open the key page.'))}
+                  accessibilityRole="link"
+                  accessibilityHint={`Opens the ${providerName} key page in your browser`}
+                  testID="helper-key-get"
+                  hitSlop={8}
+                  style={styles.getKey}
+                >
+                  <Text style={styles.getKeyText}>{`Get an ${providerName} key`}</Text>
+                </Pressable>
+              )}
               <View style={styles.buttons}>
                 <Button label="Save" onPress={() => void save()} testID="helper-key-save" disabled={!!keyTail || !draft.trim()} primary />
                 <Button label="Test" onPress={() => void test()} testID="helper-key-test" disabled={!keyTail || testing} />
@@ -139,6 +238,19 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           ) : null}
         </View>
       </ScrollView>
+      <ModelPicker
+        visible={picker.open}
+        models={picker.models}
+        loading={picker.loading}
+        failed={picker.failed}
+        selected={model}
+        onRetry={() => void load()}
+        onClose={() => setPicker((p) => ({ ...p, open: false }))}
+        onPick={(m) => {
+          setNote(helperState.setModel(m.id) ? null : 'Could not save this setting.');
+          setPicker((p) => ({ ...p, open: false }));
+        }}
+      />
     </View>
   );
 }
@@ -193,5 +305,16 @@ const styles = StyleSheet.create({
   buttonOff: { opacity: 0.45 },
   buttonText: { fontSize: 15, fontWeight: '800', color: color.ink },
   buttonTextPrimary: { color: color.onAccent },
+  getKey: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
+  getKeyText: { fontSize: 15, fontWeight: '800', color: color.pink, textDecorationLine: 'underline' },
   note: { fontSize: 14, lineHeight: 20, color: color.ink, fontWeight: '700' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 2, borderColor: color.border, alignItems: 'center', justifyContent: 'center', backgroundColor: color.card },
+  chipOn: { backgroundColor: color.ink, borderColor: color.ink },
+  chipText: { fontSize: 15, fontWeight: '800', color: color.ink },
+  chipTextOn: { color: '#FFFFFF' },
+  modelButton: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 14, borderRadius: 14, borderWidth: 2, borderColor: color.border, backgroundColor: color.card },
+  modelText: { flex: 1, fontSize: 16, fontWeight: '700', color: color.ink },
+  modelNone: { color: color.faint },
+  modelChange: { fontSize: 15, fontWeight: '800', color: color.pink },
 });

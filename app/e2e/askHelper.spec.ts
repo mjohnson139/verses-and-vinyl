@@ -341,8 +341,15 @@ test('a new song on a key, a sound and chords opens with them in place (R7)', as
   await expect(page.getByTestId('song-title')).toHaveValue('Road dust');
   await expect(page.getByTestId('key-tag')).toContainText('D major');
   await expect(page.getByTestId('bpm-tag')).toHaveText('76 bpm');
+  // The song opens in Lyrics mode: the chords show over the empty lines, so the new song does not look empty.
+  await expect(page.getByTestId('chord-pill')).toHaveText(['G', 'C', 'Em', 'D', 'C', 'G']);
   await page.getByTestId('mode-sound').click();
   await expect(page.getByTestId('sound-input')).toHaveValue('folk, slow, acoustic guitar');
+  await page.getByTestId('mode-chords').click();
+  await expect(page.getByTestId('chord-pill')).toHaveText(['G', 'C', 'Em', 'D', 'C', 'G']);
+  // The chords are in the saved song: they are still there after the app opens again.
+  await page.reload();
+  await page.getByTestId('song-row').filter({ hasText: 'Road dust' }).click();
   await page.getByTestId('mode-chords').click();
   await expect(page.getByTestId('chord-pill')).toHaveText(['G', 'C', 'Em', 'D', 'C', 'G']);
 });

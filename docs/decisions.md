@@ -256,6 +256,12 @@ The helper's review list (#147) starts some rows as Skip, not Keep. These are de
 ### 2026-12-13: The app-wide Ask shows only outside a song
 The owner tested the Ask helper on an iPhone. Two AI buttons in the song editor felt odd. So the app-wide Ask shows only on My Songs and its album row. Inside a song, only the song helper shows. The owner also asked for replies that stream in as they arrive (#158).
 
+### 2026-12-14: OpenRouter is the second AI provider, and only when the songwriter picks it
+The owner wants to use models from more than one company (epic #162). Settings now has a provider choice: Anthropic (the default) or OpenRouter. Each provider has its own key in the device keychain. OpenRouter also needs a model, picked from OpenRouter's list of models that can use tools. The app sends to `openrouter.ai` only when the helper is on, OpenRouter is picked, and the songwriter asks the helper or opens the model list. It never sends to both. OpenRouter passes the song on to the company that runs the picked model. The app sends no app name or site header to OpenRouter. The provider uses plain `fetch`, with no new package (spike #163). Under the key field, a "Get an … key" link opens the picked provider's key page in the browser (owner, 2026-12-14). The app sends nothing to that page; the browser opens it.
+
+### 2026-12-14: Ask writes lyrics when the songwriter asks for them
+Owner, 2026-12-14: an Ask for a song "with lyrics" gave a song with empty lines. The Ask prompt and the `newSong` tool said to write only words that the songwriter gave. Now Ask writes words when the songwriter asks for them ("write a verse", "with lyrics"), and leaves lines empty when they do not. Ask still never rewrites a line that has words unless the songwriter asks, and a change to such a line still starts as Skip in the review. The four song tools (2026-12-10) still never write lyric lines.
+
 ## In force by default (open on #3)
 
 Each has a default the work proceeds on. Answer on #3 and the answer moves up into "Decided".
