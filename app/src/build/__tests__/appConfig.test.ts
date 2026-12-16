@@ -143,6 +143,20 @@ describe('app config: receiving shares', () => {
   });
 });
 
+describe('app config: demo playback (#176)', () => {
+  it.each(['main', 'preview', undefined])('%s plays audio with no microphone and no background playback', (variant) => {
+    const c = withVariant(base, variant);
+    const entries = c.plugins?.filter((p) => (Array.isArray(p) ? p[0] : p) === 'expo-audio') ?? [];
+    expect(entries).toHaveLength(1);
+    expect((entries[0] as [string, Record<string, unknown>])[1]).toEqual({
+      microphonePermission: false,
+      recordAudioAndroid: false,
+      enableBackgroundPlayback: false,
+      enableBackgroundRecording: false,
+    });
+  });
+});
+
 describe('app config: a native folder from another variant stops the build', () => {
   const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'vv-native-'));
   const pbx = (ids: string[]) => ids.map((id) => `\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = ${id};\n`).join('');
