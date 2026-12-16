@@ -44,6 +44,8 @@ import type { SongEntry } from './src/store';
 import { LIST_WIDTH, columnFor, layoutFor } from './src/ui/layout';
 import { color } from './src/ui/theme';
 import { demoStore, isDeletedSong } from './src/music/deviceDemos';
+import { useMusicEnabled } from './src/music/useMusic';
+import { DemosScreen } from './src/screens/DemosScreen';
 
 const TOAST_MS = 4500;
 /** How many deleted songs Undo on My Songs can bring back. */
@@ -91,6 +93,9 @@ export default function App() {
   const [openAlbumId, setOpenAlbumId] = useState<ID | null>(null);
   // The Albums screen (every album). An album opened from it sits on top, so Back returns here.
   const [albumsOpen, setAlbumsOpen] = useState(false);
+  // The Demos screen (#185): every demo, by song. A song opened from it sits on top, so Back returns here.
+  const [demosWanted, setDemosOpen] = useState(false);
+  const demosOpen = useMusicEnabled() && demosWanted;
   // Add to album: the song it is for stays set while the sheet closes.
   const [addToId, setAddToId] = useState<ID | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -327,6 +332,16 @@ export default function App() {
     });
     return () => sub.remove();
   }, [openAlbumId, albums, open, settingsOpen]);
+
+  // Android back on the Demos screen goes to My Songs. A song or Settings on top has its own back.
+  useEffect(() => {
+    if (!demosOpen || open || settingsOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setDemosOpen(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [demosOpen, open, settingsOpen]);
 
   // Android back on the Albums screen goes to My Songs. An album, a song or Settings on top has its own back.
   useEffect(() => {
@@ -658,10 +673,15 @@ export default function App() {
                 {split || !open ? (
                   <View style={split ? styles.listPane : styles.root} {...hidden}>
                     {/* My Songs stays mounted under the album screens, so Back finds it where it was left. */}
-                    <LibraryScreen albums={albums} view={view} onView={setView} onOpenAlbum={setOpenAlbumId} onOpenAlbums={() => setAlbumsOpen(true)} onAddToAlbum={addToAlbum} entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={albumsOpen || openAlbum ? null : notice} covered={albumsOpen || !!openAlbum} history={{ canUndo: undoable.length > 0, canRedo: redoable.length > 0, onUndo, onRedo }} onAsk={openAsk} />
+                    <LibraryScreen albums={albums} view={view} onView={setView} onOpenAlbum={setOpenAlbumId} onOpenAlbums={() => setAlbumsOpen(true)} onOpenDemos={() => setDemosOpen(true)} onAddToAlbum={addToAlbum} entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={albumsOpen || demosOpen || openAlbum ? null : notice} covered={albumsOpen || demosOpen || !!openAlbum} history={{ canUndo: undoable.length > 0, canRedo: redoable.length > 0, onUndo, onRedo }} onAsk={openAsk} />
                     {albumsOpen ? (
                       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal={!openAlbum}>
                         <AlbumsScreen albums={albums} entries={entries} onBack={() => setAlbumsOpen(false)} onOpenAlbum={setOpenAlbumId} />
+                      </View>
+                    ) : null}
+                    {demosOpen ? (
+                      <View style={StyleSheet.absoluteFill} accessibilityViewIsModal={!openAlbum}>
+                        <DemosScreen entries={entries} openId={split ? open?.id : null} onBack={() => setDemosOpen(false)} onOpenSong={onOpen} />
                       </View>
                     ) : null}
                     {openAlbum ? (

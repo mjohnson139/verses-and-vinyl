@@ -63,11 +63,23 @@ export interface DemoStore {
   prune(isDeleted: (songId: string) => boolean): number;
   /** The full path of a demo's audio file. */
   pathOf(demo: DemoInfo): string;
+  /** Every demo on the device, of every song, newest first (the Demos screen, #185). */
+  listAll(): DemoInfo[];
+  /** Called after each save, remove and prune, so the Demos screen and the marks on My Songs update. */
+  subscribe(listener: () => void): () => void;
+  /** Goes up by one at each change. */
+  version(): number;
 }
 
 export function createDemoStore(files: DemoFiles, root: string): DemoStore {
   const dir = (songId: string) => `${root}/${DEMOS_DIR}/${songId}`;
-  return {
+  const listeners = new Set<() => void>();
+  let changes = 0;
+  const changed = () => {
+    changes++;
+    listeners.forEach((l) => l());
+  };
+  const store: DemoStore = {
     list(songId) {
       if (!ID_RE.test(songId)) return [];
       const names = files.list(dir(songId));
@@ -97,12 +109,17 @@ export function createDemoStore(files: DemoFiles, root: string): DemoStore {
         files.remove(`${d}/${meta.id}.json`);
         throw e;
       }
+      changed();
       return info;
     },
     remove(demo) {
       const d = dir(demo.songId);
-      files.remove(`${d}/${demo.id}.json`);
-      files.remove(`${d}/${demo.file}`);
+      try {
+        files.remove(`${d}/${demo.id}.json`);
+        files.remove(`${d}/${demo.file}`);
+      } finally {
+        changed();
+      }
     },
     prune(isDeleted) {
       let n = 0;
@@ -111,10 +128,22 @@ export function createDemoStore(files: DemoFiles, root: string): DemoStore {
         files.removeDir(dir(songId));
         n++;
       }
+      if (n) changed();
       return n;
     },
     pathOf: (demo) => `${dir(demo.songId)}/${demo.file}`,
+    listAll() {
+      const out: DemoInfo[] = [];
+      for (const songId of files.list(`${root}/${DEMOS_DIR}`)) out.push(...store.list(songId));
+      return out.sort((a, b) => b.at - a.at);
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    version: () => changes,
   };
+  return store;
 }
 
 /** In memory: the web build (tests only) and the unit tests. */

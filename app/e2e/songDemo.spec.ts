@@ -243,3 +243,95 @@ test('R12: play, pause and seek a demo in the app; one at a time; stops when the
   expect((await played(page))[2]!.seconds).toBeCloseTo(60, 0);
   expect(await sent(page)).toHaveLength(2);
 });
+
+// The Demos library (#185): D2, D3 and R1. Grouping and order (D1) are unit tests in demoLibrary.test.ts.
+const shotDir = process.env.DEMOS_SHOTS;
+const shot = async (page: Page, name: string) => {
+  if (shotDir) await page.screenshot({ path: `${shotDir}/${name}.png` });
+};
+
+async function makeDemo(page: Page) {
+  await page.getByTestId('demo-make').click();
+  await page.getByTestId('demo-go').click();
+  await expect(page.getByTestId('demo-note')).toHaveText('Demo ready.');
+}
+
+test('D2, D3: a demo marks its song; the Demos screen groups it by song, plays it, opens the song, and Back returns to Demos', async ({ page }) => {
+  await openApp(page);
+  await turnOnDemos(page);
+  // No demos yet: no row and no mark, but the menu has Demos, with an empty screen.
+  await expect(page.getByTestId('demos-row')).toHaveCount(0);
+  await expect(page.getByTestId('demo-mark')).toHaveCount(0);
+  await page.getByTestId('menu').click();
+  await page.getByTestId('demos-menu').click();
+  await expect(page.getByTestId('demos-empty')).toBeVisible();
+  await shot(page, 'demos-empty-390');
+  await page.getByTestId('back').click();
+
+  await openSound(page);
+  await makeDemo(page);
+  await makeDemo(page);
+  await page.getByTestId('back').click();
+  await expect(page.getByTestId('demo-mark')).toHaveText('2');
+  await expect(page.getByTestId('demos-row')).toContainText('2 demos of 1 song');
+  await shot(page, 'my-songs-390');
+
+  await page.getByTestId('demos-row').click();
+  await expect(page.getByTestId('demos-screen')).toBeVisible();
+  await expect(page.getByTestId('demos-group')).toHaveCount(1);
+  await expect(page.getByTestId('demos-group-title')).toHaveText('Porch Light Waltz');
+  await expect(page.getByTestId('demos-sub')).toHaveText('2 demos of 1 song');
+  await expect(page.getByTestId('demos-screen').getByTestId('demo-row')).toHaveCount(2);
+  await page.getByTestId('demos-screen').getByTestId('demo-play').first().click();
+  await expect(page.getByTestId('demos-screen').getByTestId('demo-bar')).toBeVisible();
+  expect((await played(page)).map((p) => p.action)).toContain('play');
+  await shot(page, 'demos-390');
+
+  await page.getByTestId('demos-open-song').click();
+  await expect(page.getByTestId('editor')).toBeVisible();
+  await page.getByTestId('back').click();
+  await expect(page.getByTestId('demos-screen')).toBeVisible();
+
+  // Delete both on the Demos screen: the group, the row and the mark go, with no restart.
+  await page.getByTestId('demos-screen').getByTestId('demo-delete').first().click();
+  await expect(page.getByTestId('demos-group')).toContainText('1 demo');
+  await page.getByTestId('demos-screen').getByTestId('demo-delete').first().click();
+  await expect(page.getByTestId('demos-empty')).toBeVisible();
+  await page.getByTestId('back').click();
+  await expect(page.getByTestId('demos-row')).toHaveCount(0);
+  await expect(page.getByTestId('demo-mark')).toHaveCount(0);
+  expect(await sent(page)).toHaveLength(2);
+});
+
+test('R1: with Song demos off, the demos stay on the device but no Demos row, menu item or mark shows', async ({ page }) => {
+  await openApp(page);
+  await turnOnDemos(page);
+  await openSound(page);
+  await makeDemo(page);
+  await page.getByTestId('back').click();
+  await expect(page.getByTestId('demo-mark')).toHaveCount(1);
+  await settings(page);
+  await page.getByTestId('music-switch').getByRole('switch').click({ force: true });
+  await page.getByTestId('settings-back').click();
+  await expect(page.getByTestId('demos-row')).toHaveCount(0);
+  await expect(page.getByTestId('demo-mark')).toHaveCount(0);
+  await page.getByTestId('menu').click();
+  await expect(page.getByTestId('demos-menu')).toHaveCount(0);
+});
+
+test('R10: the Demos screen at 320 and 1180 wide', async ({ page }) => {
+  test.skip(!shotDir, 'Screenshots for the PR only');
+  await openApp(page);
+  await turnOnDemos(page);
+  await openSound(page);
+  await makeDemo(page);
+  await page.getByTestId('back').click();
+  for (const [w, h] of [[320, 568], [1180, 820]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.getByTestId('demos-row').click();
+    await page.getByTestId('demos-screen').getByTestId('demo-play').first().click();
+    await shot(page, `demos-${w}`);
+    await page.getByTestId('back').click();
+    await shot(page, `my-songs-${w}`);
+  }
+});
