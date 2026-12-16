@@ -117,6 +117,8 @@ export function AlbumScreen({
   notice,
 }: Props) {
   const insets = useSafeAreaInsets();
+  // Demos per song, worked out once for all track rows (#185).
+  const demoCounts = useDemoCounts();
   const tracks = useMemo(() => albumTracks(album, entries), [album, entries]);
   const shownIds = useMemo(() => tracks.map((t) => t.id), [tracks]);
   const [editing, setEditing] = useState(false);
@@ -247,6 +249,7 @@ export function AlbumScreen({
             onStep={step}
             onDrop={dropTrack}
             onDragging={setDragging}
+            demoCount={demoCounts.get(item.id) ?? 0}
           />
         )}
       />
@@ -354,6 +357,8 @@ export function AlbumScreen({
 }
 
 interface RowProps {
+  /** How many demos the song has (#185); 0 shows no mark. */
+  demoCount: number;
   item: SongEntry;
   index: number;
   count: number;
@@ -431,9 +436,9 @@ function TrackRow({
   onStep,
   onDrop,
   onDragging,
+  demoCount,
 }: RowProps) {
   const title = displayTitle(item);
-  const demoCount = useDemoCounts().get(item.id) ?? 0;
   const reduced = useReducedMotion();
   const { active, dy } = drag;
   // Who holds the drag: 0 nobody, 1 the grip, 2 a long-press. The two gestures never both drag.

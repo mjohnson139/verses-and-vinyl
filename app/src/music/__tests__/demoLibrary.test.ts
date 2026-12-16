@@ -33,6 +33,19 @@ describe('Demos library (#185, D1)', () => {
     expect(calls).toBe(4);
   });
 
+  it('tells listeners after a remove that fails, so the screens read the files again', () => {
+    const files = createMemoryDemoFiles();
+    const store = createDemoStore(files, '/r');
+    const d = store.save('a', bytes, meta('d1', 1));
+    let calls = 0;
+    store.subscribe(() => calls++);
+    files.remove = () => {
+      throw new Error('disk');
+    };
+    expect(() => store.remove(d)).toThrow('disk');
+    expect(calls).toBe(1);
+  });
+
   it('groups by song, groups and demos newest first, and leaves out songs that are not in the list', () => {
     const store = createDemoStore(createMemoryDemoFiles(), '/r');
     store.save('a', bytes, meta('a1', 1));

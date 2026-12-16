@@ -1,6 +1,6 @@
 import { displayTitle } from '@verses-and-vinyl/domain';
 import type { ID } from '@verses-and-vinyl/domain';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { demoCountLabel, groupDemos } from '../music/demoLibrary';
@@ -35,6 +35,12 @@ export function DemosScreen({ entries, openId, onBack, onOpenSong }: Props) {
   const total = groups.reduce((n, g) => n + g.demos.length, 0);
   const player = useDemoPlayer();
   const [note, setNote] = useState<string | null>(null);
+  // On a tablet this screen stays up when a song opens beside it: stop here, so only one demo plays at a time.
+  const { stop } = player;
+  useEffect(() => {
+    if (openId) stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId]);
 
   const share = async (d: DemoInfo, title: string) => {
     try {

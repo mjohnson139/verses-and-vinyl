@@ -95,7 +95,10 @@ export default function App() {
   const [albumsOpen, setAlbumsOpen] = useState(false);
   // The Demos screen (#185): every demo, by song. A song opened from it sits on top, so Back returns here.
   const [demosWanted, setDemosOpen] = useState(false);
-  const demosOpen = useMusicEnabled() && demosWanted;
+  const musicOn = useMusicEnabled();
+  const demosOpen = musicOn && demosWanted;
+  // Song demos turned off closes the Demos screen for good, so turning it on again does not bring it back.
+  if (!musicOn && demosWanted) setDemosOpen(false);
   // Add to album: the song it is for stays set while the sheet closes.
   const [addToId, setAddToId] = useState<ID | null>(null);
   const [addOpen, setAddOpen] = useState(false);
