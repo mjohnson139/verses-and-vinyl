@@ -2,7 +2,7 @@
 
 This policy is also the privacy text for the app store listings. It describes version 1 as designed; it will be checked against the app before release, and any change is made here in public.
 
-**App store label: "Data not collected"**, with the song helper off. Before the helper ships, the store labels must also declare the song content that the helper sends to Anthropic when you ask it (epic #59).
+**App store label: "Data not collected"**, with the song helper off. Before the helper ships, the store labels must also declare the song content that the helper sends to the AI provider you pick (Anthropic or OpenRouter) when you ask it (epic #59, #162).
 
 ## The short version
 
@@ -17,24 +17,31 @@ That's all. There is no copy anywhere else.
 
 ## What the app sends, and to whom
 
-The app talks to Apple and Google, as you, about your own files. With the song helper on, it also talks to Anthropic (see below):
+The app talks to Apple and Google, as you, about your own files. With the song helper on, it also talks to the one AI provider you pick: Anthropic or OpenRouter (see below):
 
 | When | To | What |
 | --- | --- | --- |
 | You back up to iCloud Drive | Apple iCloud | Your song files, through Apple's iCloud APIs, under your Apple Account |
 | You back up to Google Drive | Google Drive | Your song files, through Google's Drive API, under your Google account |
 | You export a song to Google Docs | Google Drive / Docs | That one song, as a new document in your Drive |
-| You ask the song helper (only when it is on) | Anthropic | The song, your request, and your API key to sign in |
+| You ask the song helper (only when it is on, with Anthropic picked) | Anthropic | The song, your request, and your API key to sign in |
+| You ask the song helper (only when it is on, with OpenRouter picked) | OpenRouter, which passes it to the company that runs the model you picked | The song, your request, the model name, and your OpenRouter key to sign in |
+| You open the model list in Settings (OpenRouter only) | OpenRouter | A request for the public list of models. No key and no song |
 
 It sends nothing to us, because there is no "us" to send to: no server, no account, no ID, no device name, no location, no usage counts.
 
 ## The song helper (optional)
 
-The song helper is off by default. When it is off, the app has no AI button or screen and sends nothing to Anthropic.
+The song helper is off by default. When it is off, the app has no AI button or screen and sends nothing to any AI provider.
 
-You can turn the helper on in the app. You then give the app your own Anthropic API key. The key stays in your device keychain. It is never in a backup, an export or a log.
+You can turn the helper on in the app. You then pick a provider and give the app your own API key for it:
 
-With the helper on, Anthropic is the one other host the app talks to. The app sends data to Anthropic only when you ask the helper. It sends the song, your request and your API key (to sign in). It sends nothing at other times. We do not see it, because the app calls Anthropic directly and we run no server. Anthropic handles that data under its own terms and privacy policy: https://www.anthropic.com/legal/privacy
+- **Anthropic** (the default). The app calls Anthropic directly. Anthropic handles that data under its own terms and privacy policy: https://www.anthropic.com/legal/privacy
+- **OpenRouter.** You also pick a model. The app calls OpenRouter directly, and OpenRouter passes your request to the company that runs that model (for example OpenAI, Google or Anthropic). OpenRouter and that company handle the data under their own terms: https://openrouter.ai/privacy
+
+Each key stays in your device keychain. It is never in a backup, an export or a log.
+
+With the helper on, the provider you picked is the one other host the app talks to. The app sends data to it only when you ask the helper (and, for OpenRouter, when you open the model list). It sends the song, your request and your API key (to sign in). It sends nothing at other times, and nothing to the provider you did not pick. We do not see it, because the app calls the provider directly and we run no server.
 
 ## What access the app asks for
 
@@ -54,7 +61,7 @@ Your backups are stored by Apple or Google under your account, on the terms you 
 - collect analytics, crash reports or usage data
 - use device or advertising IDs, cookies or fingerprinting
 - show ads
-- share anything with anyone, except with Anthropic when you turn on the song helper and ask it
+- share anything with anyone, except with the AI provider you picked when you turn on the song helper and ask it
 - use AI on your songs, unless you turn on the song helper and ask it
 
 ## Deleting your data

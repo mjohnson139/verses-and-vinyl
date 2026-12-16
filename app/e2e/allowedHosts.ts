@@ -4,7 +4,9 @@
 // (`api.anthropic.com`): only as the song helper rule above says."
 //
 // The web build talks to none of them, so none is listed. No e2e test presses
-// the helper's "Test" button, so api.anthropic.com stays off this list.
+// the Anthropic "Test" button, so api.anthropic.com stays off this list. The
+// OpenRouter tests (openRouter.spec.ts) answer from a test fetch in the page,
+// so openrouter.ai stays off it too: a real request there fails the test.
 // The backup epic adds Apple and Google hosts here, together with a test.
 export const allowedHostnames = ['127.0.0.1', 'localhost'];
 

@@ -8,7 +8,7 @@ const ROOT = '/data';
 
 describe('settings', () => {
   it('has the helper off by default', () => {
-    expect(defaultSettings()).toEqual({ version: 1, helper: { enabled: false, provider: 'anthropic' } });
+    expect(defaultSettings()).toEqual({ version: 1, helper: { enabled: false, provider: 'anthropic', model: null } });
     expect(readSettings(createFakeFs().fs, ROOT)).toEqual(defaultSettings());
   });
 
@@ -26,10 +26,18 @@ describe('settings', () => {
 
   it('round-trips through the Fs and leaves no temp file', () => {
     const { fs, files } = createFakeFs();
-    const on = { ...defaultSettings(), helper: { enabled: true, provider: 'anthropic' as const } };
+    const on = { ...defaultSettings(), helper: { enabled: true, provider: 'anthropic' as const, model: null } };
     writeSettings(fs, ROOT, on);
     expect(readSettings(fs, ROOT)).toEqual(on);
     expect([...files.keys()]).toEqual([`${ROOT}/${SETTINGS_FILE}`]);
+  });
+
+  it('keeps the provider and a well-formed OpenRouter model, and drops anything else (epic #162)', () => {
+    const or = parseSettings(JSON.stringify({ version: 1, helper: { enabled: true, provider: 'openrouter', model: 'openai/gpt-5.6-terra' } }));
+    expect(or.helper).toEqual({ enabled: true, provider: 'openrouter', model: 'openai/gpt-5.6-terra' });
+    expect(parseSettings(JSON.stringify({ version: 1, helper: { enabled: true, provider: 'evil', model: 'x' } })).helper).toEqual({ enabled: true, provider: 'anthropic', model: null });
+    expect(parseSettings(JSON.stringify({ version: 1, helper: { provider: 'openrouter', model: 'https://evil.example/x' } })).helper.model).toBeNull();
+    expect(parseSettings(JSON.stringify({ version: 1, helper: { provider: 'openrouter', model: 42 } })).helper.model).toBeNull();
   });
 
   it('reads a damaged file as the defaults', () => {
@@ -44,7 +52,7 @@ describe('settings', () => {
     const store = createStore(fs, ROOT, { now: () => 1 });
     const song = { ...createSong(100, () => 's1'), id: 's1', title: 'Only song' };
     await store.saveSong(song);
-    writeSettings(fs, ROOT, { version: 1, helper: { enabled: true, provider: 'anthropic' } });
+    writeSettings(fs, ROOT, { version: 1, helper: { enabled: true, provider: 'anthropic', model: null } });
 
     expect((await store.listSongs()).map((e) => e.id)).toEqual(['s1']);
     expect((await store.rescan()).map((e) => e.id)).toEqual(['s1']);

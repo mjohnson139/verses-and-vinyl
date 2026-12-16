@@ -118,7 +118,7 @@ function buildSections(song: Song, sections: NewSection[], makeId: IdFactory): S
 
 export const newSong = defineAction<NewSongInput>({
   name: 'newSong',
-  description: 'Make a new song. Optional: a title, a key such as "G major" or "E minor", a tempo (30 to 300), a sound, and sections with lines and chords. Leave lyric lines empty unless the songwriter gave words.',
+  description: 'Make a new song: title, key ("G major"), tempo (30 to 300), sound, and sections with lines and chords. Write words in a line only if the songwriter asked for them.',
   input: objectSchema(
     {
       title: { type: 'string', maxLength: SONG_TITLE_MAX },

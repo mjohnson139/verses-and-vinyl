@@ -262,6 +262,16 @@ describe('review fixes', () => {
   it('the prompt tells the model to wait for ids that earlier changes make', () => {
     expect(APP_HELPER_SYSTEM).toContain('wait for that change\'s result, which gives the new id');
   });
+
+  // Owner, 2026-12-14: an Ask for a song "with lyrics" made a song with empty lines, because two prompt lines and the
+  // newSong description said "only words the songwriter gave". No line may tell the model to hold words back when asked.
+  it('the prompt and newSong let the model write words when the songwriter asks for them', () => {
+    expect(APP_HELPER_SYSTEM).toContain('Write lyric words only when the songwriter asks for them');
+    expect(APP_HELPER_SYSTEM).toContain('If the songwriter asked for lyrics, put the words in each line');
+    expect(APP_HELPER_SYSTEM).not.toMatch(/unless the songwriter gave/);
+    const newSong = catalogTools().find((t) => t.name === 'newSong')!;
+    expect(newSong.description).toContain('only if the songwriter asked for them');
+  });
 });
 
 describe('R3 fuzz with every row kept', () => {
