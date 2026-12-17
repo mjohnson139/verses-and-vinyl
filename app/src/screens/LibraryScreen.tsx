@@ -14,8 +14,12 @@ import { HistoryButtons } from '../editor/HistoryButtons';
 import { AskButton } from '../helper/AskButton';
 import { MAKE_ALBUM_TEXT } from '../helper/askModel';
 import { useHelperEnabled } from '../helper/useHelper';
+import { demoCountLabel } from '../music/demoLibrary';
+import { DemoMark } from '../music/DemoMark';
+import { useDemoCounts } from '../music/useDemos';
+import { useMusicEnabled } from '../music/useMusic';
 import { DotGrid } from '../ui/DotGrid';
-import { GearIcon, PlusIcon, SparkIcon, TrashIcon } from '../ui/icons';
+import { GearIcon, PlayIcon, PlusIcon, SparkIcon, TrashIcon } from '../ui/icons';
 import { COLUMN, cardShadow, color, line, radius } from '../ui/theme';
 import { Toast } from '../ui/Toast';
 
@@ -31,6 +35,8 @@ interface Props {
   onOpenAlbum: (id: ID) => void;
   /** The Albums header or See all: opens the screen with every album. */
   onOpenAlbums: () => void;
+  /** The Demos row or menu item: opens every demo, grouped by song (#185). */
+  onOpenDemos?: () => void;
   /** A long-press on a song row: opens Add to album. */
   onAddToAlbum: (id: ID) => void;
   loaded: boolean;
@@ -81,9 +87,12 @@ const TOAST_GAP = 12;
 const MENU_TOP = 76;
 
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
-export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOpenAlbums, onAddToAlbum, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice, history, onAsk, covered = false }: Props) {
+export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOpenAlbums, onOpenDemos, onAddToAlbum, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice, history, onAsk, covered = false }: Props) {
   // The helper's entry points: nothing renders unless the switch is on and a key is saved.
   const helperOn = useHelperEnabled() && !!onAsk;
+  // Song demos (#185): the marks, the Demos row and the menu item show only when Song demos is on (epic #168 R1).
+  const demosOn = useMusicEnabled() && !!onOpenDemos;
+  const counts = useDemoCounts();
   const insets = useSafeAreaInsets();
   // The title row and the version line stay on screen; only the songs scroll between them.
   // The large title gets small as the list scrolls, like a native large title. With Reduce Motion on, it stays large.
@@ -176,6 +185,18 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOp
   const shown = useMemo(() => songsInView(view, entries, now, albums), [view, entries, now, albums]);
   const covers = useMemo(() => sortAlbums(albums).map((album) => ({ album, count: albumTracks(album, entries).length })), [albums, entries]);
   const viewInfo = VIEWS.find((v) => v.view === view) ?? VIEWS[0]!;
+  const demoTotals = useMemo(() => {
+    let songs = 0;
+    let demos = 0;
+    for (const e of entries) {
+      const n = counts.get(e.id) ?? 0;
+      if (n) {
+        songs++;
+        demos += n;
+      }
+    }
+    return { songs, demos };
+  }, [entries, counts]);
   const titleBar = (
     <Animated.View style={[styles.head, headStyle]} testID="library-head">
       <View style={[styles.titleRow, styles.headColumn]} onLayout={(e) => setHeadWidth(e.nativeEvent.layout.width)}>
@@ -236,6 +257,18 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOp
           <Text style={styles.newSmall}>Blank page. Your words.</Text>
         </View>
       </Pressable>
+      {demosOn && demoTotals.songs ? (
+        <Pressable style={({ pressed }) => [styles.demos, pressed && styles.demosPressed]} onPress={onOpenDemos} testID="demos-row" accessibilityRole="button" accessibilityLabel={`Demos, ${demoCountLabel(demoTotals.demos)}. Open`}>
+          <View style={styles.demosIcon}>
+            <PlayIcon color="#FFFFFF" size={18} />
+          </View>
+          <View style={styles.demosText}>
+            <Text style={styles.demosTitle}>Demos</Text>
+            <Text style={styles.demosSmall}>{`${demoCountLabel(demoTotals.demos)} of ${demoTotals.songs === 1 ? '1 song' : `${demoTotals.songs} songs`}`}</Text>
+          </View>
+          <Text style={styles.seeAll}>See all</Text>
+        </Pressable>
+      ) : null}
       {covers.length || helperOn ? (
         <View style={styles.albums} testID="albums-row">
           <Pressable style={styles.albumsHead} onPress={onOpenAlbums} disabled={!covers.length} testID="albums-header" accessibilityRole="button" accessibilityLabel={`Albums, ${covers.length}. See all`}>
@@ -297,16 +330,20 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOp
         renderItem={({ item }) => {
           const title = displayTitle(item);
           const cover = coverStyle(item.id);
+          const demoCount = counts.get(item.id) ?? 0;
           return (
             <View style={[styles.card, item.id === openId && styles.cardOn]} testID="song-row">
-              <Pressable style={styles.open} aria-selected={item.id === openId} onPress={() => onOpen(item.id)} onLongPress={() => onAddToAlbum(item.id)} accessibilityRole="button" accessibilityLabel={`Open ${title}`} accessibilityHint="Long-press to add to an album">
+              <Pressable style={styles.open} aria-selected={item.id === openId} onPress={() => onOpen(item.id)} onLongPress={() => onAddToAlbum(item.id)} accessibilityRole="button" accessibilityLabel={demoCount ? `Open ${title}, ${demoCountLabel(demoCount)}` : `Open ${title}`} accessibilityHint="Long-press to add to an album">
                 <View style={[styles.cover, { backgroundColor: cover.bg, transform: [{ rotate: `${cover.tilt}deg` }] }]}>
                   <Text style={[styles.coverText, { color: cover.fg }]}>{coverLetter(item)}</Text>
                 </View>
                 <View style={styles.txt}>
-                  <Text style={styles.t1} numberOfLines={1}>
-                    {title}
-                  </Text>
+                  <View style={styles.titleLine}>
+                    <Text style={[styles.t1, styles.t1Shrink]} numberOfLines={1}>
+                      {title}
+                    </Text>
+                    {demoCount ? <DemoMark count={demoCount} /> : null}
+                  </View>
                   {item.parts !== undefined ? (
                     <Text style={styles.t2} numberOfLines={1} testID="song-first-line">
                       {item.firstLine || 'No lyrics yet'}
@@ -371,6 +408,20 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOp
                 <Text style={styles.itemTitle}>Bring songs back in</Text>
                 <Text style={styles.itemSmall}>From a backup zip or song files.</Text>
               </Pressable>
+              {demosOn ? (
+                <Pressable
+                  style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
+                  onPress={() => {
+                    setMenuOpen(false);
+                    onOpenDemos?.();
+                  }}
+                  testID="demos-menu"
+                  accessibilityRole="menuitem"
+                >
+                  <Text style={styles.itemTitle}>Demos</Text>
+                  <Text style={styles.itemSmall}>Every demo, by song.</Text>
+                </Pressable>
+              ) : null}
               <Pressable
                 style={({ pressed }) => [styles.item, styles.itemRow, pressed && styles.itemPressed]}
                 onPress={() => {
@@ -494,6 +545,14 @@ const styles = StyleSheet.create({
   coverText: { fontSize: 26, fontWeight: '800' },
   txt: { flex: 1, minWidth: 0, gap: 3 },
   t1: { fontSize: 18, fontWeight: '800', color: color.ink },
+  t1Shrink: { flexShrink: 1 },
+  titleLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  demos: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 6, marginBottom: 18, padding: 12, minHeight: 60, borderRadius: 18, backgroundColor: color.card, borderWidth: 2, borderColor: color.border },
+  demosPressed: { backgroundColor: color.pressed },
+  demosIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: color.pink, alignItems: 'center', justifyContent: 'center' },
+  demosText: { flex: 1, minWidth: 0 },
+  demosTitle: { fontSize: 16, fontWeight: '800', color: color.ink },
+  demosSmall: { fontSize: 13, color: color.meta },
   t2: { fontSize: 14, color: color.muted },
   t3: { fontSize: 12, color: color.meta },
   // Its own column behind a 2 px divider, the full height of the card (prototype `.del`; owner, 2026-12-12).

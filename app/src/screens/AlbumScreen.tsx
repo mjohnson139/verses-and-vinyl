@@ -38,6 +38,9 @@ import {
 } from "../library/library";
 import type { SongEntry } from "../store";
 import type { OnAlbumAction } from "../store/actions";
+import { demoCountLabel } from "../music/demoLibrary";
+import { DemoMark } from "../music/DemoMark";
+import { useDemoCounts } from "../music/useDemos";
 import { DotGrid } from "../ui/DotGrid";
 import { BackIcon } from "../ui/icons";
 import { haptic } from "../ui/haptics";
@@ -114,6 +117,8 @@ export function AlbumScreen({
   notice,
 }: Props) {
   const insets = useSafeAreaInsets();
+  // Demos per song, worked out once for all track rows (#185).
+  const demoCounts = useDemoCounts();
   const tracks = useMemo(() => albumTracks(album, entries), [album, entries]);
   const shownIds = useMemo(() => tracks.map((t) => t.id), [tracks]);
   const [editing, setEditing] = useState(false);
@@ -244,6 +249,7 @@ export function AlbumScreen({
             onStep={step}
             onDrop={dropTrack}
             onDragging={setDragging}
+            demoCount={demoCounts.get(item.id) ?? 0}
           />
         )}
       />
@@ -351,6 +357,8 @@ export function AlbumScreen({
 }
 
 interface RowProps {
+  /** How many demos the song has (#185); 0 shows no mark. */
+  demoCount: number;
   item: SongEntry;
   index: number;
   count: number;
@@ -428,6 +436,7 @@ function TrackRow({
   onStep,
   onDrop,
   onDragging,
+  demoCount,
 }: RowProps) {
   const title = displayTitle(item);
   const reduced = useReducedMotion();
@@ -496,12 +505,15 @@ function TrackRow({
           style={styles.open}
           onPress={() => onOpenSong(item.id)}
           accessibilityRole="button"
-          accessibilityLabel={`Open ${title}`}
+          accessibilityLabel={demoCount ? `Open ${title}, ${demoCountLabel(demoCount)}` : `Open ${title}`}
           testID="track-open"
         >
-          <Text style={styles.t1} numberOfLines={1} testID="track-title">
-            {title}
-          </Text>
+          <View style={styles.titleLine}>
+            <Text style={[styles.t1, styles.t1Shrink]} numberOfLines={1} testID="track-title">
+              {title}
+            </Text>
+            {demoCount ? <DemoMark count={demoCount} /> : null}
+          </View>
           <Text style={styles.t2} numberOfLines={1}>
             Edited {ago(item.updatedAt, now)}
           </Text>
@@ -674,6 +686,8 @@ const styles = StyleSheet.create({
   num: { width: 26, fontSize: 16, fontWeight: "800", color: color.pink },
   open: { flex: 1, minWidth: 0, gap: 3, paddingVertical: 4 },
   t1: { fontSize: 17, fontWeight: "800", color: color.ink },
+  t1Shrink: { flexShrink: 1 },
+  titleLine: { flexDirection: "row", alignItems: "center", gap: 8 },
   t2: { fontSize: 12, color: color.meta },
   icon: {
     width: 40,
