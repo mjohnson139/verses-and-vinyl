@@ -1,7 +1,7 @@
 {
   "name": "verses-and-vinyl",
   "private": true,
-  "license": "MIT",
+  "license": "PolyForm-Shield-1.0.0",
   "workspaces": [
     "domain",
     "app"

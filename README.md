@@ -45,4 +45,4 @@ Work is tracked in GitHub issues: one epic per roadmap phase, sub-issues in the 
 
 ## Licence
 
-[MIT](LICENSE). Contributions welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
+[PolyForm Shield 1.0.0](LICENSE). You can read, use, change and share the code, but not to make a product that competes with Verses & Vinyl. This is a source-available licence, not an OSI open-source licence. Versions published before 2026-12-18 were under MIT. Contributions welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).

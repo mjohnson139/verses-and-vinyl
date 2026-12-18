@@ -4,6 +4,13 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-18: The licence is PolyForm Shield 1.0.0
+Owner, 2026-12-18: "I want one where someone can not compete with me." The owner picked PolyForm Shield 1.0.0 from four options (PolyForm Shield, Functional Source License, all rights reserved, keep MIT).
+- **People can read, use, change and share the code, but not to make a product that competes with Verses & Vinyl.** The licence has no end date.
+- **It is source-available, not OSI open source.** The README says so.
+- **Versions published before 2026-12-18 stay under MIT** for people who got them then. The new licence covers this version and all later versions.
+- The SPDX id `PolyForm-Shield-1.0.0` is in the root `package.json`. This replaces the default "Licence: MIT" that was open on #3.
+
 ### 2026-12-18: "Instruments" becomes "Band", and one band can serve many songs
 Owner, 2026-12-18: "instead of instruments, maybe that should be called band. And it'd be nice to be able to have like one band available across multiple songs." Epic: #211. Plan: `docs/plans/2026-12-18-bands.md`.
 - **The Sound tab says "Band".** A band is a named group of players. Each player has an instrument and qualities, and an optional name.
@@ -294,7 +301,6 @@ Each has a default the work proceeds on. Answer on #3 and the answer moves up in
 
 - **App name:** "Verses & Vinyl", the repo name, until one is picked (needed before store listings).
 - **Bundle ID / package name:** `app.versesandvinyl`, set in `app/app.json`. It is baked into the iCloud container and the Google OAuth client ids, so it must be final before the developer accounts (#6), and it can't change after the first store build.
-- **Licence:** MIT, as in words-and-waffles.
 - **iPhone users on Google Drive:** iOS offers both iCloud Drive and Google Drive, iCloud first, so mixed households can share a library.
 - **Cloud folder:** the hidden app folder (iCloud container not shown in Files; Google Drive `appDataFolder`), confirmed or changed after #9.
 - **Offline edits on two devices:** newest edit wins per song; the other copy is kept as a "From another device" version.
