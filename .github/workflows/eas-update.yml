@@ -96,6 +96,21 @@ jobs:
         with:
           # The commit to publish (a PR's own head, not GitHub's merge commit), so the footer names a commit the owner can find.
           ref: ${{ needs.decide.outputs.sha }}
+          # Full history, so the next step can see if the PR has every commit on main.
+          fetch-depth: 0
+      # A PR cut before the last merge to main would take work off the app the owner
+      # tests (2026-12-18: PR #188 took the Demos library of #187 off V&V Preview).
+      # Stop, and keep the update that is on the channel, until main is merged in.
+      - name: Check the PR has every commit on main
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: |
+          git fetch --no-tags origin "$BASE"
+          if ! git merge-base --is-ancestor FETCH_HEAD HEAD; then
+            echo "::error::This PR does not have every commit on $BASE. Its preview would take work off the app. Merge $BASE into the PR branch and push. That push publishes the preview."
+            exit 1
+          fi
       - uses: actions/setup-node@v5
         with:
           node-version: 22
