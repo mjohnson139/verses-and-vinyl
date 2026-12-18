@@ -22,9 +22,14 @@ export interface HelperState {
   setProvider(provider: Provider): boolean;
   /** Picks the OpenRouter model. False if the file cannot be written. */
   setModel(model: string | null): boolean;
-  /** Saves a key for the selected provider (spaces trimmed). False if it is empty or too short to be a key. */
-  saveKey(key: string): Promise<boolean>;
-  removeKey(): Promise<void>;
+  /**
+   * Saves a key (spaces trimmed) for `provider`, or for the selected provider. False if it is empty or too short to
+   * be a key. Song demos save the OpenRouter key this way, with the helper off (#186).
+   */
+  saveKey(key: string, provider?: Provider): Promise<boolean>;
+  removeKey(provider?: Provider): Promise<void>;
+  /** The last 4 characters of a provider's saved key, or null. */
+  keyTailFor(provider: Provider): string | null;
   /** The selected provider's saved key, for the call to that provider only. */
   getKey(): Promise<string | null>;
 }
@@ -90,18 +95,18 @@ export function createHelperState(deps: { fs: Fs; root: string; keys: KeyStore }
     setEnabled: (enabled) => write({ ...settings, enabled }),
     setProvider: (provider) => write({ ...settings, provider }),
     setModel: (model) => write({ ...settings, model }),
-    async saveKey(key) {
+    async saveKey(key, provider) {
       const clean = key.trim();
       if (clean.length < MIN_KEY_LENGTH) return false;
-      const p = settings.provider;
+      const p = provider ?? settings.provider;
       touched.add(p);
       await keys.set(p, clean);
       tails[p] = keyTailOf(clean);
       changedNow();
       return true;
     },
-    async removeKey() {
-      const p = settings.provider;
+    async removeKey(provider) {
+      const p = provider ?? settings.provider;
       touched.add(p);
       await keys.remove(p);
       // Check that the key store no longer has it. The screen says "Key removed" only when this passes.
@@ -110,5 +115,6 @@ export function createHelperState(deps: { fs: Fs; root: string; keys: KeyStore }
       changedNow();
     },
     getKey: () => keys.get(settings.provider),
+    keyTailFor: (provider) => tails[provider],
   };
 }

@@ -4,6 +4,15 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-18: "Instruments" becomes "Band", and one band can serve many songs
+Owner, 2026-12-18: "instead of instruments, maybe that should be called band. And it'd be nice to be able to have like one band available across multiple songs." Epic: #211. Plan: `docs/plans/2026-12-18-bands.md`.
+- **The Sound tab says "Band".** A band is a named group of players. Each player has an instrument and qualities, and an optional name.
+- **A band is saved one time and many songs use it.** An edit to the band changes every song that uses it.
+- **A song with no saved band has its own players.** Old songs with instruments load as their own players, with the same sound.
+- **Default, until the owner says otherwise:** a player name is only a label and never goes into a prompt.
+- **Default, until the owner says otherwise:** deleting a band gives each song that used it a copy of the players, so no song loses its sound.
+- **Bands go in the backup**, as albums do. Demos keep a copy of the band, not a link.
+
 ### 2026-12-16: Play song demos in the app with expo-audio
 Owner, 2026-12-16, after testing #183 on V&V Preview: "We can't play the song in The app. I think this is a successful pass but you need to plan another pass for adding a player." The iOS share sheet showed the MP3 but did not play it. Issue: #176. Epic: #168.
 - **`expo-audio` plays the demo in the app.** Each demo row has Play and Pause, a position bar the songwriter taps to seek, and the time. Share stays as an icon on the row.

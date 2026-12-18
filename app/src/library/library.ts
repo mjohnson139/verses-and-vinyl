@@ -12,10 +12,14 @@ import type { SaveStatus } from './autosave';
 
 const newestFirst = (a: SongEntry, b: SongEntry) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1);
 
-/** The song's row as the library shows it, newest edit first. */
-export function upsertEntry(list: SongEntry[], song: Song): SongEntry[] {
-  // The row keeps the time the song was made, which the song file does not hold.
-  const made = list.find((e) => e.id === song.id)?.createdAt;
+/**
+ * The song's row as the library shows it, newest edit first. A row keeps the time the song was
+ * made, which the song file does not hold (an older song has none, and
+ * stays without one). A song with no row yet is new: its row takes `createdAt`.
+ */
+export function upsertEntry(list: SongEntry[], song: Song, createdAt?: number): SongEntry[] {
+  const row = list.find((e) => e.id === song.id);
+  const made = row ? row.createdAt : createdAt;
   return [...list.filter((e) => e.id !== song.id), songEntry(song, made)].sort(newestFirst);
 }
 
@@ -26,7 +30,7 @@ export function removeEntry(list: SongEntry[], id: ID): SongEntry[] {
 /** True when two lists show the same rows in the same order (after a rescan). */
 export function sameEntries(a: SongEntry[], b: SongEntry[]): boolean {
   const same = (e: SongEntry, f: SongEntry) =>
-    e.id === f.id && e.title === f.title && e.updatedAt === f.updatedAt && e.firstLine === f.firstLine && e.parts === f.parts && e.chords === f.chords;
+    e.id === f.id && e.title === f.title && e.updatedAt === f.updatedAt && e.createdAt === f.createdAt && e.firstLine === f.firstLine && e.parts === f.parts && e.chords === f.chords;
   return a.length === b.length && a.every((e, i) => same(e, b[i]!));
 }
 

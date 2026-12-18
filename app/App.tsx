@@ -253,7 +253,11 @@ export default function App() {
       const song = editing.current ?? fromEditor;
       if (!isBlankSong(song)) {
         await autosave.flush(song.id);
-        setEntries((list) => upsertEntry(list, song));
+        // The made-on time comes from the store, which set it at a new song's first save (#221). It replaces
+        // the row's own time, which a new song does not have yet (or, in two panes, has only as a guess).
+        const stored = await store.listSongs().catch(() => null);
+        const row = stored?.find((e) => e.id === song.id);
+        setEntries((list) => (row ? upsertEntry(removeEntry(list, song.id), song, row.createdAt) : upsertEntry(list, song)));
       } else {
         const inLibrary = entriesRef.current.some((e) => e.id === song.id);
         const written = (await autosave.discard(song.id)) || inLibrary;
@@ -653,7 +657,7 @@ export default function App() {
       editing.current = song;
       autosave.queue(song);
       // In two panes the list is on screen: the open song shows in it as soon as it has words.
-      if (split && !isBlankSong(song)) setEntries((list) => upsertEntry(list, song));
+      if (split && !isBlankSong(song)) setEntries((list) => upsertEntry(list, song, song.updatedAt));
     },
     [autosave, split],
   );

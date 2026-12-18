@@ -261,11 +261,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           </Text>
           {music.enabled ? (
             <View style={styles.keyBlock}>
-              {music.hasKey ? null : (
-                <Text style={styles.note} testID="music-needs-key">
-                  Song demos use your OpenRouter key. Turn on the song helper, pick OpenRouter, and save your key.
-                </Text>
-              )}
+              <MusicKey hasKey={music.hasKey} />
               <Text style={styles.lbl}>Music model</Text>
               <LyriaPicker value={music.model} testPrefix="music-model-" onPick={(id) => setMusicNote(musicState.setModel(id) ? null : 'Could not save this setting.')} />
               <Text style={styles.small}>OpenRouter charges your account for each demo. You can also pick the model on the demo card.</Text>
@@ -288,6 +284,93 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         }}
       />
     </View>
+  );
+}
+
+/**
+ * The OpenRouter key for song demos (#186). It is the same key the song helper uses with OpenRouter, saved in the
+ * key store. The songwriter can save it here with the helper off.
+ */
+function MusicKey({ hasKey }: { hasKey: boolean }) {
+  useHelper(); // Re-render when a key is saved or removed in either card.
+  const tail = helperState.keyTailFor('openrouter');
+  const [draft, setDraft] = useState('');
+  const [note, setNote] = useState<string | null>(null);
+  const saved = hasKey || !!tail;
+  const save = async () => {
+    try {
+      const ok = await helperState.saveKey(draft, 'openrouter');
+      if (ok) {
+        setDraft('');
+        Keyboard.dismiss();
+      }
+      setNote(ok ? 'Key saved' : 'This does not look like an OpenRouter key.');
+    } catch {
+      setNote('Could not save the key.');
+    }
+  };
+  const remove = async () => {
+    setDraft('');
+    try {
+      await helperState.removeKey('openrouter');
+      setNote('Key removed');
+    } catch {
+      setNote('Could not remove the key.');
+    }
+  };
+  return (
+    <>
+      {saved ? null : (
+        <Text style={styles.note} testID="music-needs-key">
+          Song demos use your OpenRouter key. Paste it here. The song helper can stay off.
+        </Text>
+      )}
+      <Text style={styles.lbl}>OpenRouter key</Text>
+      <View>
+        <TextField
+          testID="music-key"
+          value={draft}
+          onChangeText={setDraft}
+          editable={!saved}
+          accessibilityState={{ disabled: saved }}
+          placeholder={saved ? '' : 'Paste your key'}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="off"
+          accessibilityLabel={tail ? `OpenRouter key, saved, ends in ${tail}` : 'OpenRouter key'}
+        />
+        {saved ? (
+          <View style={styles.mask} pointerEvents="none">
+            <Text style={styles.maskText} testID="music-key-tail" numberOfLines={1}>
+              {maskedKey(tail ?? '')}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+      <Text style={styles.small}>Your key stays on this device. The song helper uses the same key when you pick OpenRouter.</Text>
+      {saved ? null : (
+        <Pressable
+          onPress={() => void Linking.openURL(KEY_PAGES.openrouter).catch(() => setNote('Could not open the key page.'))}
+          accessibilityRole="link"
+          accessibilityHint="Opens the OpenRouter key page in your browser"
+          testID="music-key-get"
+          hitSlop={8}
+          style={styles.getKey}
+        >
+          <Text style={styles.getKeyText}>Get an OpenRouter key</Text>
+        </Pressable>
+      )}
+      <View style={styles.buttons}>
+        <Button label="Save" onPress={() => void save()} testID="music-key-save" disabled={saved || !draft.trim()} primary />
+        <Button label="Remove key" onPress={() => void remove()} testID="music-key-remove" disabled={!saved} />
+      </View>
+      {note ? (
+        <Text style={styles.note} testID="music-key-note" accessibilityLiveRegion="polite">
+          {note}
+        </Text>
+      ) : null}
+    </>
   );
 }
 
