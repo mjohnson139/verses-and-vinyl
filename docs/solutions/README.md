@@ -20,6 +20,7 @@ Durable investigations, one solved problem per document, organized by category (
 | Installing Expo packages in a cloud session | [`npx expo install` fails behind the agent proxy; use `EXPO_OFFLINE=1`](build-issues/expo-install-offline-in-cloud-sessions.md) |
 | EAS iOS builds: wrong app, share extension credentials, runtime version | [A leftover `app/ios` signs the other variant; extension credentials need one interactive build; a Mac build's fingerprint can differ from a clean checkout's](build-issues/eas-ios-builds-wrong-app-credentials-runtime.md) |
 | No iOS cloud builds left on the EAS plan: test a native PR on devices | [Build on the Mac with `--local` and `eas upload`; the CI check finds the uploaded build (since 2026-12-11), so JS fixes publish on their own](build-issues/test-a-native-change-without-cloud-ios-builds.md) |
+| My Songs views and fields that only the index holds (`createdAt`, New) | [A new song was not in New until a restart: the list in memory did not get the store's `createdAt`; test views from a song made in the app](logic-errors/a-new-song-needs-its-made-time-in-the-list.md) |
 | Merging a PR that the owner must test on a device | [Keep it on its branch, publish the branch to V&V Preview, merge after the owner's pass, also with permission to merge](workflow-issues/merge-device-tested-work-after-the-owner-passes-it.md) |
 
 [Engineering notes](../engineering-notes.md) is the current architecture map; this index points to reasoning and evidence.
