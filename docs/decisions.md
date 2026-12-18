@@ -23,7 +23,7 @@ Owner, 2026-12-16: "I really want to try out the open router google Lyra song ge
 
 ### 2026-12-18: Automatic cloud backup ships in 1.0
 
-Owner, 2026-12-18 (launch thread): "We should def have the iCloud backups." Version 1.0 does not launch until automatic backup works: epic #4 (#9, #10, #13 to #16), iCloud Drive first, Google Drive for Android. The launch epic #203 waits on it.
+Owner, 2026-12-18 (launch thread): "We should def have the iCloud backups." Version 1.0 does not launch until automatic iCloud Drive backup works on iPhone and iPad: epic #4 (#9, #10, #13 to #16). Owner, 2026-12-18: "Google cloud we can work on but I don't want to hold up the app in that." Google Drive backup for Android does not block 1.0: Android launches with songs on the device, the "Back up my songs" zip and Android's own device backup, and Google Drive follows in an update. The launch epic #203 waits on iCloud only.
 
 ### 2026-12-18: Free, with a one-time Pro unlock
 

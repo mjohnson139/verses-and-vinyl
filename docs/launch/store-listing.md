@@ -2,7 +2,7 @@
 
 Draft text for the App Store and Google Play. Store copy is UI copy: it keeps its own voice, not Simplified Technical English. Each fenced block is the source of truth for its field. The character counts were checked on 2026-12-17; the listing issue adds a script that checks them on every change.
 
-This draft assumes: automatic cloud backup in 1.0 (owner, 2026-12-18), the name "Verses & Vinyl", and a free app with a one-time Pro unlock (business-model.md). Change the marked lines if the owner picks differently.
+This draft assumes: automatic iCloud backup in 1.0, and Google Drive backup for Android after launch (owner, 2026-12-18), the name "Verses & Vinyl", and a free app with a one-time Pro unlock (business-model.md). Change the marked lines if the owner picks differently.
 
 ## Shared facts
 
@@ -63,8 +63,8 @@ CHORDS ON THE WORDS
 
 NEVER LOSE A LINE
 • Every change saves on its own, offline
-• Backs up on its own to your iCloud Drive or Google Drive. Nothing to press
-• New phone? Sign in and your whole library comes back
+• On iPhone and iPad, backs up on its own to your iCloud Drive. Nothing to press [Play text: leave out until Google Drive backup ships]
+• New iPhone? Your whole library comes back from iCloud
 • Undo and redo while you write
 • History keeps saved versions: compare them and bring back the part you liked
 • Back up your whole library as one file, and bring songs back in from Files, Mail or Drive
@@ -118,7 +118,7 @@ Apple counts data as "collected" when it leaves the device and the developer or 
 ### App Review notes
 
 ```text
-Verses & Vinyl has no account of its own. Songs save on the device and back up on their own to the user's own iCloud Drive (or Google Drive). We run no server.
+Verses & Vinyl has no account of its own. Songs save on the device and back up on their own to the user's own iCloud Drive. We run no server.
 
 Optional AI features are off by default. To test them:
 1. Open My Songs > menu (…) > Settings.
