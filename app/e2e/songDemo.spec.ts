@@ -106,6 +106,37 @@ test('R1: no demo card with Song demos off, or on without an OpenRouter key; no 
   expect(await sent(page)).toEqual([]);
 });
 
+test('R1, R3 (#186): the OpenRouter key saves in Song demos with the helper off; Remove key hides the demo card', async ({ page }) => {
+  await openApp(page);
+  await settings(page);
+  await page.getByTestId('music-switch').getByRole('switch').click({ force: true });
+  await expect(page.getByTestId('music-needs-key')).toBeVisible();
+  await page.getByTestId('music-key').fill(OR_KEY);
+  await page.getByTestId('music-key-save').click();
+  await expect(page.getByTestId('music-key-note')).toHaveText('Key saved');
+  await expect(page.getByTestId('music-key-tail')).toHaveText('••••••••abcd');
+  await expect(page.getByTestId('music-needs-key')).toHaveCount(0);
+  await expect(page.getByTestId('helper-switch').getByRole('switch')).not.toBeChecked();
+  await page.getByTestId('settings-back').click();
+  await openSound(page);
+  await expect(page.getByTestId('demo-card')).toBeVisible();
+  await page.getByTestId('demo-make').click();
+  await page.getByTestId('demo-go').click();
+  await expect(page.getByTestId('demo-row')).toHaveCount(1);
+  expect((await sent(page)).map((c) => c.auth)).toEqual([`Bearer ${OR_KEY}`]);
+  // The key is in no file the app writes (settings, songs, demo records).
+  const files = await page.evaluate(() => localStorage.getItem('verses-and-vinyl:files') ?? '');
+  expect(files).not.toContain(OR_KEY);
+  await page.getByTestId('back').click();
+  await settings(page);
+  await page.getByTestId('music-key-remove').click();
+  await expect(page.getByTestId('music-key-note')).toHaveText('Key removed');
+  await expect(page.getByTestId('music-needs-key')).toBeVisible();
+  await page.getByTestId('settings-back').click();
+  await openSound(page);
+  await expect(page.getByTestId('demo-card')).toHaveCount(0);
+});
+
 test('R2, R5: Cancel at the cost step sends nothing; one confirmed tap sends one Lyria request and keeps the demo', async ({ page }) => {
   await openApp(page);
   await turnOnDemos(page);
