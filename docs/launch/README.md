@@ -15,8 +15,10 @@ Owner, 2026-12-17: "We need to publish this app. I think it's pretty decent righ
 
 The Google Play rule for new personal accounts (12 testers for 14 days in a closed test) is the longest wait. It starts first, and the other work happens inside those 14 days.
 
-1. **Week 0 (now).** Owner: decide the open questions (backup at launch, money model, name). Owner: Google Play account and the closed test track. Sessions: production config, privacy text, the AI consent step, store text in the repo.
-2. **Weeks 1–2 (the 14-day Play test, and TestFlight).** Sessions: Pro unlock (if picked), look pass, screenshots, the small website (privacy and support pages). Owner: invite testers, run the launch gate on devices.
+1. **Week 0 (now).** Decided 2026-12-18: free with a one-time Pro unlock, and automatic cloud backup in 1.0. Owner: the name, and the iCloud container and Google OAuth clients (#6). Owner: Google Play account and the closed test track. Sessions: production config, privacy text, the AI consent step, store text in the repo.
+2. **Weeks 1–2 (the 14-day Play test, and TestFlight).** Sessions: cloud backup (epic #4), Pro unlock, look pass, screenshots, the small website (privacy and support pages). Owner: invite testers, run the launch gate on devices.
 3. **Week 3.** Owner: production builds, submit to both stores. Sessions: marketing assets ready (demo video script, posts, press kit).
 4. **Week 4.** Launch week (see marketing.md).
-5. **After launch.** Themes (Night Mixtape first), automatic cloud backup (if not in 1.0), hosted demos (if the owner picks it).
+5. **After launch.** Themes (Night Mixtape first), hosted demos (if the owner picks it).
+
+Cloud backup is the longest piece of work. If it is not done in weeks 1–2, launch moves out; the Play closed test still starts first.
