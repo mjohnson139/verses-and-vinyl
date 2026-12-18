@@ -400,6 +400,18 @@ test.describe('with a few songs and no albums', () => {
     await expect(page.getByTestId('song-row').first()).toContainText('Dropout');
   });
 
+  test('in two panes, a song made now is in New while it is open, and an older song is not (#221)', async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await page.getByTestId('song-row').filter({ hasText: title(1) }).click();
+    await page.getByTestId('song-title').fill('Older, edited now');
+    await page.getByTestId('new-song').click();
+    await page.getByTestId('song-title').fill('Dropout');
+    await page.getByTestId('lyric-line').first().fill('Left my home for Colorado');
+    await page.getByTestId('view-new').click();
+    await expect(page.getByTestId('song-row').first()).toContainText('Dropout');
+    await expect(page.getByTestId('song-row').filter({ hasText: 'Older, edited now' })).toHaveCount(0);
+  });
+
   test('Recent and New say so when they are empty', async ({ page }) => {
     // Only the fixed-clock songs are in range, so push the clock forward 30 days.
     await page.clock.setFixedTime(NOW + 30 * DAY);
