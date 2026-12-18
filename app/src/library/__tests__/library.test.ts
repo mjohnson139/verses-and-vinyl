@@ -32,6 +32,7 @@ describe('library list', () => {
     expect(sameEntries(list, [e('a', 3), e('b', 2, 'renamed')])).toBe(false);
     expect(sameEntries(list, [e('a', 3)])).toBe(false);
     expect(sameEntries(list, [{ ...e('a', 3), firstLine: 'new' }, e('b', 2)])).toBe(false);
+    expect(sameEntries(list, [{ ...e('a', 3), createdAt: 3 }, e('b', 2)])).toBe(false);
   });
 });
 
@@ -98,6 +99,16 @@ describe('albums in the library', () => {
   it('keeps the made time when a song is saved again', () => {
     const list = [{ ...e('b', 2), createdAt: 1 }];
     expect(upsertEntry(list, { ...createSong(9), id: 'b', title: 'B' })[0]?.createdAt).toBe(1);
+  });
+
+  it('gives a new song its made time, so it shows in New (#221)', () => {
+    expect(upsertEntry([e('a', 3)], { ...createSong(9), id: 'b', title: 'B' }, 9).find((x) => x.id === 'b')?.createdAt).toBe(9);
+  });
+
+  it('keeps an older song without a made time, so a save does not put it in New', () => {
+    const list = [e('b', 2)];
+    expect(upsertEntry(list, { ...createSong(9), id: 'b', title: 'B' }, 9)[0]).not.toHaveProperty('createdAt');
+    expect(upsertEntry([{ ...e('b', 2), createdAt: 1 }], { ...createSong(9), id: 'b', title: 'B' }, 9)[0]?.createdAt).toBe(1);
   });
 
   it('steps a track past a deleted song, and stops at the ends', () => {
