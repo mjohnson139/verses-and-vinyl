@@ -1,6 +1,6 @@
 # How the app makes money
 
-Draft, 2026-12-17. A product decision for the owner. The recommendation is at the end, with the app changes it needs.
+Owner decided, 2026-12-18: **free, with a one-time Pro unlock ($9.99)** (option B). The details below (launch price, what is in Pro, founders) are defaults until the owner changes them.
 
 ## What limits the choice
 
