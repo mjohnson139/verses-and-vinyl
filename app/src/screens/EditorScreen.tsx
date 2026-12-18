@@ -76,6 +76,8 @@ interface Props {
   versions: VersionsPort;
   /** Two panes: My Songs is always on screen, so the back row is not shown. */
   hideBack?: boolean;
+  /** Where Back goes, shown next to the arrow: "My Songs" (default), "Demos", "Album" or "Albums". */
+  backTo?: string;
   /** The header's album button: opens Add to album for this song. */
   onAddToAlbum: () => void;
   /** The song column's largest width (pt). */
@@ -121,7 +123,7 @@ const SAVE_TEXT: Record<SaveStatus, string> = {
  * wrapping text field per lyric line. Enter, Backspace and paste are decided
  * by `editor/lineEdit`; this screen applies the result and moves focus.
  */
-export function EditorScreen({ initial, status, onChange, onBack, versions, hideBack, onAddToAlbum, column = COLUMN }: Props) {
+export function EditorScreen({ initial, status, onChange, onBack, versions, hideBack, backTo = 'My Songs', onAddToAlbum, column = COLUMN }: Props) {
   // The helper's entry point: nothing renders unless the switch is on and a key is saved.
   const helperOn = useHelperEnabled();
   const [helperOpen, setHelperOpen] = useState(false);
@@ -523,19 +525,19 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
         {/* Behind the Arrange sheet, the song is out of reach for VoiceOver and TalkBack too. */}
         <View style={styles.hdr} pointerEvents={helperReview ? 'none' : 'auto'} accessibilityElementsHidden={covered || !!helperReview} importantForAccessibility={covered || helperReview ? 'no-hide-descendants' : 'auto'}>
           <View style={[styles.column, columnStyle, styles.padded, styles.row]}>
-            {/* The arrow and "My Songs" are one button. */}
+            {/* The arrow and where it goes ("My Songs", "Demos") are one button. */}
             {hideBack ? null : (
               <Pressable
                 style={({ pressed }) => [styles.backRow, pressed && styles.pressed]}
                 onPress={leave}
                 testID="back"
                 accessibilityRole="button"
-                accessibilityLabel="Back to My Songs"
+                accessibilityLabel={`Back to ${backTo}`}
               >
                 <View style={styles.back}>
                   <BackIcon color={color.ink} size={22} />
                 </View>
-                <Text style={styles.crumb}>My Songs</Text>
+                <Text style={styles.crumb}>{backTo}</Text>
               </Pressable>
             )}
             <View style={styles.grow} />
