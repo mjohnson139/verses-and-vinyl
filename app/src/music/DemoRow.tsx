@@ -1,3 +1,4 @@
+import { demoSoundLine } from '@verses-and-vinyl/domain';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { PauseIcon, PlayIcon, ShareIcon, TrashIcon } from '../ui/icons';
@@ -27,6 +28,7 @@ export function DemoRow({ demo: d, player, uri, onShare, onDelete }: Props) {
   const on = playback.current === d.id;
   const playing = on && playback.playing;
   const when = whenText(d.at);
+  const sound = demoSoundLine(d.sound);
   return (
     <View style={styles.item} testID="demo-row">
       <View style={styles.row}>
@@ -44,6 +46,11 @@ export function DemoRow({ demo: d, player, uri, onShare, onDelete }: Props) {
           <Text style={styles.rowTitle} numberOfLines={2}>
             {when}
           </Text>
+          {sound ? (
+            <Text style={styles.rowSound} numberOfLines={2} testID="demo-sound">
+              {sound}
+            </Text>
+          ) : null}
           <Text style={styles.rowMeta} numberOfLines={2}>{`${lyriaModel(d.model).name} · ${sizeText(d.bytes)}`}</Text>
         </View>
         <Pressable testID="demo-open" style={({ pressed }) => [styles.bin, pressed && styles.pressed]} onPress={onShare} accessibilityRole="button" accessibilityLabel={`Share the demo from ${when}`}>
@@ -130,6 +137,7 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, marginLeft: 6 },
   rowTitle: { fontSize: 14, fontWeight: '800', color: color.ink },
   rowMeta: { fontSize: 13, color: color.muted },
+  rowSound: { fontSize: 13, fontWeight: '700', color: color.ink },
   binGap: { marginLeft: 8 },
   ask: { gap: 8, paddingBottom: 4 },
   askText: { fontSize: 14, lineHeight: 20, fontWeight: '700', color: color.ink },
