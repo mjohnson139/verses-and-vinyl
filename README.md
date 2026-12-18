@@ -1,6 +1,6 @@
 # Verses & Vinyl
 
-A cosy songwriting app for iPhone, iPad and Android. Lyrics, chords and reusable sections, kept safe in your own cloud. No AI unless you turn on the helper. No accounts, no servers.
+A cosy songwriting app for iPhone, iPad and Android. Lyrics, chords and reusable sections, kept safe in your own cloud. Optional AI features, off until you turn them on. No accounts, no servers.
 
 [![CI](https://github.com/mjohnson139/verses-and-vinyl/actions/workflows/ci.yml/badge.svg)](https://github.com/mjohnson139/verses-and-vinyl/actions/workflows/ci.yml)
 
@@ -14,11 +14,11 @@ A cosy songwriting app for iPhone, iPad and Android. Lyrics, chords and reusable
 - **History.** Saved versions of every song, to compare and roll back.
 - **Print and share.** Print a chord sheet, export to a Google Doc, or share plain lyrics and ChordPro.
 
-An optional song helper (off by default) can chat about a song with your own Anthropic key. When it is off, the app shows no AI. What it won't have: accounts, ads, analytics, or a server of ours. See [the concept](docs/concept-v0.3.md) for the full picture and the roadmap.
+Optional AI features are off by default. The song helper can chat about a song with your own Anthropic or OpenRouter key. Song demos can make a short demo of a song with Google's Lyria model, through your OpenRouter key, when you ask and confirm the cost. When these features are off, the app shows no AI. What it won't have: accounts, ads, analytics, or a server of ours. See [the concept](docs/concept-v0.3.md) for the full picture and the roadmap.
 
 ## Privacy, in plain words
 
-Your songs live on your device and in **your own** iCloud Drive or Google Drive. We run no server and never see them. The app talks to nothing else: no analytics, no crash reporters, no trackers. Full details: [PRIVACY.md](PRIVACY.md).
+Your songs live on your device and in **your own** iCloud Drive or Google Drive. We run no server and never see them. The app talks to nothing else, except the AI provider you pick when you turn on an optional AI feature and use it. No analytics, no crash reporters, no trackers. Full details: [PRIVACY.md](PRIVACY.md).
 
 ## How it's built
 
