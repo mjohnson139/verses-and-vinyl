@@ -389,6 +389,17 @@ test.describe('with a few songs and no albums', () => {
     await expect(page.getByTestId('song-row').filter({ hasText: title(1) })).toHaveCount(1);
   });
 
+  test('a song made now is in New when the songwriter goes back, with no restart (#221)', async ({ page }) => {
+    await page.getByTestId('new-song').click();
+    await page.getByTestId('song-title').fill('Dropout');
+    await page.getByTestId('lyric-line').first().fill('Left my home for Colorado');
+    await page.getByTestId('back').click();
+    await page.getByTestId('view-new').click();
+    await expect(page.getByTestId('song-row').first()).toContainText('Dropout');
+    await page.getByTestId('view-recent').click();
+    await expect(page.getByTestId('song-row').first()).toContainText('Dropout');
+  });
+
   test('Recent and New say so when they are empty', async ({ page }) => {
     // Only the fixed-clock songs are in range, so push the clock forward 30 days.
     await page.clock.setFixedTime(NOW + 30 * DAY);
