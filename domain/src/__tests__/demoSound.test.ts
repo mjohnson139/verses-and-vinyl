@@ -32,8 +32,8 @@ describe('demo sound snapshot (#208)', () => {
   });
 
   it('R4: the row line shows key and tempo, and nothing for an old demo', () => {
-    expect(demoSoundLine(demoSoundOf({ key: 'D minor', bpm: 90 }))).toBe('D minor · 90 bpm');
-    expect(demoSoundLine(demoSoundOf({ bpm: 120 }))).toBe('120 bpm');
+    expect(demoSoundLine(demoSoundOf({ key: 'D minor', bpm: 90 }))).toBe('D minor · 90\u00a0bpm');
+    expect(demoSoundLine(demoSoundOf({ bpm: 120 }))).toBe('120\u00a0bpm');
     expect(demoSoundLine(demoSoundOf({ key: 'A major' }))).toBe('A major');
     expect(demoSoundLine(demoSoundOf({ sound: 'only a sound' }))).toBe('');
     expect(demoSoundLine(undefined)).toBe('');

@@ -368,14 +368,14 @@ test('R4: each new demo row shows the key and tempo that made it; an old demo sh
 
   await makeDemo(page);
   await expect(rows).toHaveCount(2);
-  await expect(rows.first().getByTestId('demo-sound')).toHaveText('G major · 92 bpm');
+  await expect(rows.first().getByTestId('demo-sound')).toHaveText('G major · 92\u00a0bpm');
 
   // A new tempo and sound, then another demo: each row keeps its own settings.
   await page.getByTestId('sound-bpm').fill('72');
   await makeDemo(page);
   await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0).getByTestId('demo-sound')).toHaveText('G major · 72 bpm');
-  await expect(rows.nth(1).getByTestId('demo-sound')).toHaveText('G major · 92 bpm');
+  await expect(rows.nth(0).getByTestId('demo-sound')).toHaveText('G major · 72\u00a0bpm');
+  await expect(rows.nth(1).getByTestId('demo-sound')).toHaveText('G major · 92\u00a0bpm');
   await expect(rows.nth(2).getByTestId('demo-sound')).toHaveCount(0);
   await expect(rows.nth(2)).toContainText('Lyria 3 Pro · 4 KB');
   await shot(page, 'sound-rows-390');
@@ -385,8 +385,8 @@ test('R4: each new demo row shows the key and tempo that made it; an old demo sh
   await page.getByTestId('demos-row').click();
   const lib = page.getByTestId('demos-screen').getByTestId('demo-row');
   await expect(lib).toHaveCount(3);
-  await expect(lib.nth(0).getByTestId('demo-sound')).toHaveText('G major · 72 bpm');
-  await expect(lib.nth(1).getByTestId('demo-sound')).toHaveText('G major · 92 bpm');
+  await expect(lib.nth(0).getByTestId('demo-sound')).toHaveText('G major · 72\u00a0bpm');
+  await expect(lib.nth(1).getByTestId('demo-sound')).toHaveText('G major · 92\u00a0bpm');
   await expect(lib.nth(2).getByTestId('demo-sound')).toHaveCount(0);
   await shot(page, 'sound-library-390');
   for (const width of [320, 1180]) {

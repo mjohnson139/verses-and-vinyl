@@ -4,10 +4,11 @@
  * these five fields: never the lyrics, never a key to an account.
  */
 import { cleanBpm, isKey } from './details';
-import { cleanInstruments, SOUND_MAX } from './sound';
-
-const used = (list: readonly unknown[]) => cleanInstruments(list).map((x) => x.trim()).filter(Boolean);
+import { cleanInstruments, instrumentsUsed, SOUND_MAX } from './sound';
 import type { Song } from './types';
+
+/** The instruments as `demoPrompt` sends them (`instrumentsUsed`), from any stored list. */
+const used = (list: readonly unknown[]) => instrumentsUsed({ instruments: cleanInstruments(list) });
 
 export interface DemoSound {
   /** One of the 24 keys, or '' for no key. */
@@ -46,8 +47,8 @@ export function parseDemoSound(x: unknown): DemoSound | null {
   };
 }
 
-/** The short line on a demo row, such as "D minor · 90 bpm"; '' when the demo has neither. */
+/** The short line on a demo row, such as "D minor · 90 bpm" (a no-break space keeps "90 bpm" together); '' when the demo has neither. */
 export function demoSoundLine(s: DemoSound | null | undefined): string {
   if (!s) return '';
-  return [s.key, s.bpm ? `${s.bpm} bpm` : ''].filter(Boolean).join(' · ');
+  return [s.key, s.bpm ? `${s.bpm}\u00a0bpm` : ''].filter(Boolean).join(' · ');
 }
