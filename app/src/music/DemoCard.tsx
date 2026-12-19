@@ -1,4 +1,4 @@
-import { demoPrompt, newId } from '@verses-and-vinyl/domain';
+import { demoPrompt, demoSoundOf, newId } from '@verses-and-vinyl/domain';
 import type { Song } from '@verses-and-vinyl/domain';
 import { fetch as expoFetch } from 'expo/fetch';
 import { useEffect, useRef, useState } from 'react';
@@ -50,6 +50,8 @@ export function DemoCard({ song }: { song: Song }) {
       }
       const g = globalThis as { __VV_E2E_FETCH__?: never };
       const fetchImpl = (Platform.OS === 'web' ? (g.__VV_E2E_FETCH__ ?? ((u: string, i: RequestInit) => fetch(u, i))) : expoFetch) as never;
+      // The settings at the time of the tap, so an edit while Lyria works does not change what the record says.
+      const sound = demoSoundOf(song);
       const result = await makeDemo({ key, model: m.id, prompt: demoPrompt(song), fetchImpl, signal: controller.signal });
       if (!result.ok) {
         setNote(DEMO_ERRORS[result.code]);
@@ -60,7 +62,7 @@ export function DemoCard({ song }: { song: Song }) {
         setNote(DEMO_ERRORS.cancelled);
         return;
       }
-      demoStore.save(song.id, result.bytes, { id: newId(), at: clock(), model: m.id, mime: result.mime, ext: result.ext });
+      demoStore.save(song.id, result.bytes, { id: newId(), at: clock(), model: m.id, mime: result.mime, ext: result.ext, sound });
       setDemos(safeList(song.id));
       setNote('Demo ready.');
       AccessibilityInfo.announceForAccessibility('Demo ready');

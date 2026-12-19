@@ -9,6 +9,7 @@ export * from './versions';
 export * from './stored';
 export * from './details';
 export * from './sound';
+export * from './demoSound';
 export * from './review';
 export * from './chordSheet';
 export * from './chordSheetHtml';

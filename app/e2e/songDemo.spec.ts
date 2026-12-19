@@ -382,3 +382,47 @@ test('R10: the Demos screen at 320 and 1180 wide', async ({ page }) => {
     await shot(page, `my-songs-${w}`);
   }
 });
+
+// Sound settings with each demo (#208, epic #207: R4). A record from before #208 has no snapshot and shows no line.
+test('R4: each new demo row shows the key and tempo that made it; an old demo shows nothing extra', async ({ page }) => {
+  await page.addInitScript(() => {
+    (globalThis as unknown as { __VV_E2E_DEMOS__: unknown }).__VV_E2E_DEMOS__ = {
+      s1: [{ record: { id: 'old', songId: 's1', at: Date.parse('2026-05-01T12:00:00Z'), model: 'google/lyria-3-pro-preview', file: 'old.mp3', mime: 'audio/mpeg', bytes: 4000 }, bytes: 4000 }],
+    };
+  });
+  await openApp(page);
+  await turnOnDemos(page);
+  await openSound(page);
+  const rows = page.getByTestId('demo-card').getByTestId('demo-row');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.getByTestId('demo-sound')).toHaveCount(0);
+
+  await makeDemo(page);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().getByTestId('demo-sound')).toHaveText('G major · 92\u00a0bpm');
+
+  // A new tempo and sound, then another demo: each row keeps its own settings.
+  await page.getByTestId('sound-bpm').fill('72');
+  await makeDemo(page);
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0).getByTestId('demo-sound')).toHaveText('G major · 72\u00a0bpm');
+  await expect(rows.nth(1).getByTestId('demo-sound')).toHaveText('G major · 92\u00a0bpm');
+  await expect(rows.nth(2).getByTestId('demo-sound')).toHaveCount(0);
+  await expect(rows.nth(2)).toContainText('Lyria 3 Pro · 4 KB');
+  await shot(page, 'sound-rows-390');
+
+  // The Demos library shows the same lines.
+  await page.getByTestId('back').click();
+  await page.getByTestId('demos-row').click();
+  const lib = page.getByTestId('demos-screen').getByTestId('demo-row');
+  await expect(lib).toHaveCount(3);
+  await expect(lib.nth(0).getByTestId('demo-sound')).toHaveText('G major · 72\u00a0bpm');
+  await expect(lib.nth(1).getByTestId('demo-sound')).toHaveText('G major · 92\u00a0bpm');
+  await expect(lib.nth(2).getByTestId('demo-sound')).toHaveCount(0);
+  await shot(page, 'sound-library-390');
+  for (const width of [320, 1180]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 820 });
+    await expect(lib.nth(0).getByTestId('demo-sound')).toBeVisible();
+    await shot(page, `sound-library-${width}`);
+  }
+});
