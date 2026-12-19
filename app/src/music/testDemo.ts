@@ -15,7 +15,10 @@ const FALLBACK = ['C', 'G', 'Am', 'F'];
 
 const FLATS: Record<string, string> = { Db: 'C#', 'D#': 'Eb', Gb: 'F#', 'G#': 'Ab', 'A#': 'Bb', Cb: 'B', 'E#': 'F', Fb: 'E', 'B#': 'C' };
 
-/** A chord symbol to its pitch class (0 = C) and whether it is minor. Null if the symbol does not start with a note. */
+/**
+ * A chord symbol to its pitch class (0 = C) and whether it is minor. Null if the symbol does not start with a note.
+ * Other qualities (dim, aug, sus) play as major: this is a test tune, not a real arrangement.
+ */
 export function parseChord(symbol: string): { root: number; minor: boolean } | null {
   const m = /^([A-G])([#b]?)(.*)$/.exec(symbol.trim());
   if (!m) return null;
@@ -59,7 +62,8 @@ export function makeTestDemo(song: Song): Uint8Array {
 
   const note = (freq: number, start: number, dur: number, gain: number, decay: number) => {
     const s0 = Math.floor(start * RATE);
-    const n = Math.min(length - s0, Math.floor(dur * RATE));
+    // Stop where the decay is below 1%: less work on the JS thread (Hermes has no JIT).
+    const n = Math.min(length - s0, Math.floor(Math.min(dur, 4.6 / decay) * RATE));
     const w = (2 * Math.PI * freq) / RATE;
     for (let i = 0; i < n; i++) {
       const t = i / RATE;
