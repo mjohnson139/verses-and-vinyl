@@ -514,7 +514,7 @@ test('R7: Use these settings puts a demo\'s settings into the song; one Undo put
   await rows.nth(1).getByTestId('demo-use').click();
   await expect(page.getByTestId('bpm-tag')).toHaveText('92 bpm');
   await expect(page.getByTestId('sound-input')).toHaveValue('');
-  await expect(page.getByTestId('demo-note')).toContainText('are in the song. Undo puts back the old ones.');
+  await expect(page.getByTestId('demo-note')).toContainText('To go back, tap Undo.');
   await expect(rows.nth(1).getByTestId('demo-use-same')).toBeVisible();
   await shot(page, 'used-390');
 
@@ -537,4 +537,7 @@ test('R7: Use these settings puts a demo\'s settings into the song; one Undo put
   await page.getByTestId('demo-card').getByTestId('demo-row').nth(1).getByTestId('demo-info').click();
   await page.getByTestId('demo-card').getByTestId('demo-use').scrollIntoViewIfNeeded();
   await shot(page, 'use-320');
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await expect(page.getByTestId('demo-card').getByTestId('demo-use')).toBeVisible();
+  await shot(page, 'use-1180');
 });

@@ -1,4 +1,4 @@
-import { INSTRUMENT_MAX, INSTRUMENTS_MAX, flowMusicText, soundBrief, soundPrompt, SOUND_MAX } from '@verses-and-vinyl/domain';
+import { INSTRUMENT_MAX, INSTRUMENTS_MAX, flowMusicText, newId, soundBrief, soundPrompt, SOUND_MAX } from '@verses-and-vinyl/domain';
 import type { Song } from '@verses-and-vinyl/domain';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
@@ -49,7 +49,6 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
   const instruments = song.instruments ?? [];
   // Each add or remove is an Undo step of its own; typing in a row joins only the typing in that row.
   const rowStep = useRef(0);
-  const useStep = useRef(0);
   const rowsKey = () => `${stepKey.instrumentRows}:${++rowStep.current}`;
   const setRows = (edit: (rows: string[]) => string[], key: string) =>
     onChange((latest) => runSongAction(latest, 'setInstruments', { instruments: edit([...(latest.instruments ?? [])]) }), key);
@@ -246,8 +245,9 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
         <DemoCard
           key={song.id}
           song={song}
-          // One edit, with its own Undo step, so one Undo puts all five settings back (#210).
-          onUse={editable ? (s) => onChange((latest) => applyDemoSound(latest, s), `demo-settings:${++useStep.current}`) : undefined}
+          // One edit, with an Undo step of its own (a new id, so two uses never join, even after a tab switch), so one
+          // Undo puts all five settings back (#210).
+          onUse={editable ? (s) => onChange((latest) => applyDemoSound(latest, s), `demo-settings:${newId()}`) : undefined}
         />
       ) : null}
     </View>

@@ -83,7 +83,7 @@ export function DemoCard({ song, onUse }: { song: Song; onUse?: (sound: DemoSoun
     if (demoSoundChanges(now, s).length === 0) return null;
     return () => {
       onUse(s);
-      setNote(`The settings of the demo from ${whenText(d.at)} are in the song. Undo puts back the old ones.`);
+      setNote(`You used the settings of the demo from ${whenText(d.at)}. To go back, tap Undo.`);
       AccessibilityInfo.announceForAccessibility('Settings are in the song');
     };
   };
