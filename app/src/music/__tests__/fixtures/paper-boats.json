@@ -1,0 +1,385 @@
+{
+  "id": "sample-paper-boats",
+  "title": "Paper Boats",
+  "sections": {
+    "pb-v1": {
+      "id": "pb-v1",
+      "kind": "verse",
+      "name": "Verse 1",
+      "lines": [
+        {
+          "id": "pb-v1-l1",
+          "text": "We folded all our letters into boats",
+          "chords": [
+            {
+              "id": "pb-v1-l1-c1",
+              "symbol": "Am",
+              "offset": 3
+            },
+            {
+              "id": "pb-v1-l1-c2",
+              "symbol": "F",
+              "offset": 18
+            },
+            {
+              "id": "pb-v1-l1-c3",
+              "symbol": "C",
+              "offset": 31
+            }
+          ]
+        },
+        {
+          "id": "pb-v1-l2",
+          "text": "And set them on the gutter after rain",
+          "chords": [
+            {
+              "id": "pb-v1-l2-c1",
+              "symbol": "G",
+              "offset": 4
+            },
+            {
+              "id": "pb-v1-l2-c2",
+              "symbol": "Am",
+              "offset": 20
+            }
+          ]
+        },
+        {
+          "id": "pb-v1-l3",
+          "text": "You said that everything that sinks still floats",
+          "chords": [
+            {
+              "id": "pb-v1-l3-c1",
+              "symbol": "Am",
+              "offset": 4
+            },
+            {
+              "id": "pb-v1-l3-c2",
+              "symbol": "F",
+              "offset": 19
+            },
+            {
+              "id": "pb-v1-l3-c3",
+              "symbol": "C",
+              "offset": 42
+            }
+          ]
+        },
+        {
+          "id": "pb-v1-l4",
+          "text": "Somewhere we cannot see it, all the same",
+          "chords": [
+            {
+              "id": "pb-v1-l4-c1",
+              "symbol": "G",
+              "offset": 4
+            },
+            {
+              "id": "pb-v1-l4-c2",
+              "symbol": "E",
+              "offset": 20
+            }
+          ]
+        }
+      ]
+    },
+    "pb-v2": {
+      "id": "pb-v2",
+      "kind": "verse",
+      "name": "Verse 2",
+      "lines": [
+        {
+          "id": "pb-v2-l1",
+          "text": "The streetlights turned the water into gold",
+          "chords": [
+            {
+              "id": "pb-v2-l1-c1",
+              "symbol": "Am",
+              "offset": 4
+            },
+            {
+              "id": "pb-v2-l1-c2",
+              "symbol": "F",
+              "offset": 28
+            },
+            {
+              "id": "pb-v2-l1-c3",
+              "symbol": "C",
+              "offset": 39
+            }
+          ]
+        },
+        {
+          "id": "pb-v2-l2",
+          "text": "Your sleeve was wet, your laugh was out of breath",
+          "chords": [
+            {
+              "id": "pb-v2-l2-c1",
+              "symbol": "G",
+              "offset": 5
+            },
+            {
+              "id": "pb-v2-l2-c2",
+              "symbol": "Am",
+              "offset": 26
+            }
+          ]
+        },
+        {
+          "id": "pb-v2-l3",
+          "text": "I kept the one you never let me hold",
+          "chords": [
+            {
+              "id": "pb-v2-l3-c1",
+              "symbol": "Am",
+              "offset": 2
+            },
+            {
+              "id": "pb-v2-l3-c2",
+              "symbol": "F",
+              "offset": 19
+            },
+            {
+              "id": "pb-v2-l3-c3",
+              "symbol": "C",
+              "offset": 32
+            }
+          ]
+        },
+        {
+          "id": "pb-v2-l4",
+          "text": "It's drying on the window ledge",
+          "chords": [
+            {
+              "id": "pb-v2-l4-c1",
+              "symbol": "G",
+              "offset": 5
+            },
+            {
+              "id": "pb-v2-l4-c2",
+              "symbol": "E",
+              "offset": 19
+            }
+          ]
+        }
+      ]
+    },
+    "pb-pre": {
+      "id": "pb-pre",
+      "kind": "custom",
+      "name": "Pre-chorus",
+      "lines": [
+        {
+          "id": "pb-pre-l1",
+          "text": "Down the hill, around the bend",
+          "chords": [
+            {
+              "id": "pb-pre-l1-c1",
+              "symbol": "Dm7",
+              "offset": 0
+            },
+            {
+              "id": "pb-pre-l1-c2",
+              "symbol": "Am",
+              "offset": 16
+            }
+          ]
+        },
+        {
+          "id": "pb-pre-l2",
+          "text": "Every street runs to the end",
+          "chords": [
+            {
+              "id": "pb-pre-l2-c1",
+              "symbol": "Dm7",
+              "offset": 0
+            },
+            {
+              "id": "pb-pre-l2-c2",
+              "symbol": "Esus4",
+              "offset": 18
+            },
+            {
+              "id": "pb-pre-l2-c3",
+              "symbol": "E",
+              "offset": 25
+            }
+          ]
+        }
+      ]
+    },
+    "pb-ch": {
+      "id": "pb-ch",
+      "kind": "chorus",
+      "name": "Chorus",
+      "lines": [
+        {
+          "id": "pb-ch-l1",
+          "text": "Paper boats, paper boats",
+          "chords": [
+            {
+              "id": "pb-ch-l1-c1",
+              "symbol": "F",
+              "offset": 6
+            },
+            {
+              "id": "pb-ch-l1-c2",
+              "symbol": "C",
+              "offset": 19
+            }
+          ]
+        },
+        {
+          "id": "pb-ch-l2",
+          "text": "Carry every word I wrote",
+          "chords": [
+            {
+              "id": "pb-ch-l2-c1",
+              "symbol": "G",
+              "offset": 6
+            },
+            {
+              "id": "pb-ch-l2-c2",
+              "symbol": "Am",
+              "offset": 19
+            }
+          ]
+        },
+        {
+          "id": "pb-ch-l3",
+          "text": "If the river takes them slow",
+          "chords": [
+            {
+              "id": "pb-ch-l3-c1",
+              "symbol": "F",
+              "offset": 7
+            },
+            {
+              "id": "pb-ch-l3-c2",
+              "symbol": "C",
+              "offset": 24
+            }
+          ]
+        },
+        {
+          "id": "pb-ch-l4",
+          "text": "Let them go, let them go",
+          "chords": [
+            {
+              "id": "pb-ch-l4-c1",
+              "symbol": "G",
+              "offset": 9
+            },
+            {
+              "id": "pb-ch-l4-c2",
+              "symbol": "E",
+              "offset": 22
+            }
+          ]
+        }
+      ]
+    },
+    "pb-br": {
+      "id": "pb-br",
+      "kind": "bridge",
+      "name": "Bridge",
+      "lines": [
+        {
+          "id": "pb-br-l1",
+          "text": "Maybe they reach the sea",
+          "chords": [
+            {
+              "id": "pb-br-l1-c1",
+              "symbol": "F",
+              "offset": 0
+            },
+            {
+              "id": "pb-br-l1-c2",
+              "symbol": "G",
+              "offset": 21
+            }
+          ]
+        },
+        {
+          "id": "pb-br-l2",
+          "text": "Maybe they wait for me",
+          "chords": [
+            {
+              "id": "pb-br-l2-c1",
+              "symbol": "Em7",
+              "offset": 0
+            },
+            {
+              "id": "pb-br-l2-c2",
+              "symbol": "Am",
+              "offset": 20
+            }
+          ]
+        },
+        {
+          "id": "pb-br-l3",
+          "text": "Under the bridge where we used to be",
+          "chords": [
+            {
+              "id": "pb-br-l3-c1",
+              "symbol": "Dm7",
+              "offset": 0
+            },
+            {
+              "id": "pb-br-l3-c2",
+              "symbol": "Esus4",
+              "offset": 26
+            },
+            {
+              "id": "pb-br-l3-c3",
+              "symbol": "E",
+              "offset": 34
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "arrangement": [
+    {
+      "id": "sample-paper-boats-o1",
+      "sectionId": "pb-v1"
+    },
+    {
+      "id": "sample-paper-boats-o2",
+      "sectionId": "pb-pre"
+    },
+    {
+      "id": "sample-paper-boats-o3",
+      "sectionId": "pb-ch"
+    },
+    {
+      "id": "sample-paper-boats-o4",
+      "sectionId": "pb-v2"
+    },
+    {
+      "id": "sample-paper-boats-o5",
+      "sectionId": "pb-pre"
+    },
+    {
+      "id": "sample-paper-boats-o6",
+      "sectionId": "pb-ch"
+    },
+    {
+      "id": "sample-paper-boats-o7",
+      "sectionId": "pb-br"
+    },
+    {
+      "id": "sample-paper-boats-o8",
+      "sectionId": "pb-ch"
+    },
+    {
+      "id": "sample-paper-boats-o9",
+      "sectionId": "pb-ch"
+    }
+  ],
+  "key": "A minor",
+  "bpm": 76,
+  "updatedAt": 1796472060000,
+  "schemaVersion": 1
+}

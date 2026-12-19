@@ -1,6 +1,7 @@
 import { mapOpenRouterStatus, OPENROUTER_BASE_URL } from '../helper/openRouterProvider';
 import type { ProviderErrorCode } from '../helper/chatProvider';
 import { createSseParser } from '../helper/sse';
+import { TEST_MODEL } from './testDemo';
 
 /**
  * Song demos from Google Lyria through OpenRouter (#183, epic #168). OpenRouter serves Lyria on Chat Completions
@@ -19,11 +20,13 @@ export const LYRIA_MODELS: readonly LyriaModel[] = [
   { id: 'google/lyria-3-pro-preview', name: 'Lyria 3 Pro', price: 0.08, note: 'A full song' },
   { id: 'google/lyria-4', name: 'Lyria 4', price: 0.1, note: 'The newest, a full song' },
   { id: 'google/lyria-3-clip-preview', name: 'Lyria 3 Clip', price: 0.04, note: 'A 30-second clip' },
+  // #229: made on the device from the chords. No request, no cost.
+  { id: TEST_MODEL, name: 'Test sample', price: 0, note: 'A short tune from your chords, made on this device' },
 ];
 export const DEFAULT_LYRIA = LYRIA_MODELS[0]!.id;
 
 export const lyriaModel = (id: string): LyriaModel => LYRIA_MODELS.find((m) => m.id === id) ?? LYRIA_MODELS[0]!;
-export const priceText = (price: number) => `$${price.toFixed(2)}`;
+export const priceText = (price: number) => (price === 0 ? 'Free' : `$${price.toFixed(2)}`);
 
 /** A song can take minutes. Past this, the app stops waiting. */
 const TIMEOUT_MS = 6 * 60_000;
