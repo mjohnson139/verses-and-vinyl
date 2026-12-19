@@ -426,3 +426,55 @@ test('R4: each new demo row shows the key and tempo that made it; an old demo sh
     await shot(page, `sound-library-${width}`);
   }
 });
+
+test('#229 R12, R2, R5: the free Test sample makes and keeps a demo with no request', async ({ page }) => {
+  await openApp(page);
+  await turnOnDemos(page);
+  await openSound(page);
+  await page.getByTestId('demo-make').click();
+  await expect(page.getByTestId('demo-model-test/sample')).toContainText('Free');
+  await page.getByTestId('demo-model-test/sample').click();
+  await expect(page.getByTestId('demo-confirm')).toContainText('Make a free test demo?');
+  await expect(page.getByTestId('demo-go')).toHaveText('Make it · Free');
+  await page.getByTestId('demo-go').click();
+  await expect(page.getByTestId('demo-making')).toContainText('Making the test demo.');
+  await expect(page.getByTestId('demo-note')).toHaveText('Demo ready.');
+  await expect(page.getByTestId('demo-row')).toHaveCount(1);
+  await expect(page.getByTestId('demo-row')).toContainText('Test sample');
+  expect(await sent(page)).toEqual([]);
+  await page.getByTestId('demo-play').click();
+  await expect(page.getByTestId('demo-play')).toHaveAttribute('aria-label', /^Pause the demo/);
+});
+
+test('#229 R6: Stop during a test demo saves nothing', async ({ page }) => {
+  await openApp(page);
+  await turnOnDemos(page);
+  await settings(page);
+  await page.getByTestId('music-model-test/sample').click();
+  await page.getByTestId('settings-back').click();
+  await openSound(page);
+  await page.getByTestId('demo-make').click();
+  await page.getByTestId('demo-go').click();
+  await page.getByTestId('demo-stop').click();
+  await expect(page.getByTestId('demo-note')).toHaveText('Stopped. Nothing was saved.');
+  await expect(page.getByTestId('demo-row')).toHaveCount(0);
+  expect(await sent(page)).toEqual([]);
+});
+
+test('#229 R10: the Test sample on the demo card at 320, 390 and 1180 wide', async ({ page }) => {
+  test.skip(!shotDir, 'Screenshots for the PR only');
+  await openApp(page);
+  await turnOnDemos(page);
+  await openSound(page);
+  for (const [w, h] of [[320, 568], [390, 844], [1180, 820]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.getByTestId('demo-make').click();
+    await page.getByTestId('demo-model-test/sample').click();
+    await page.getByTestId('demo-confirm').scrollIntoViewIfNeeded();
+    await shot(page, `test-confirm-${w}`);
+    await page.getByTestId('demo-go').click();
+    await expect(page.getByTestId('demo-note')).toHaveText('Demo ready.');
+    await page.getByTestId('demo-row').first().scrollIntoViewIfNeeded();
+    await shot(page, `test-ready-${w}`);
+  }
+});

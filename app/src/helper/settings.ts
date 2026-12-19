@@ -16,7 +16,7 @@ export interface Settings {
 }
 
 /** The Lyria models the app offers. Settings keeps only one of these. */
-export const MUSIC_MODELS = ['google/lyria-3-pro-preview', 'google/lyria-4', 'google/lyria-3-clip-preview'] as const;
+export const MUSIC_MODELS = ['google/lyria-3-pro-preview', 'google/lyria-4', 'google/lyria-3-clip-preview', 'test/sample'] as const;
 
 export const SETTINGS_FILE = 'settings.json';
 

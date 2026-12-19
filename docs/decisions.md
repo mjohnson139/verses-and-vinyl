@@ -13,6 +13,13 @@ Owner, 2026-12-18: "instead of instruments, maybe that should be called band. An
 - **Default, until the owner says otherwise:** deleting a band gives each song that used it a copy of the players, so no song loses its sound.
 - **Bands go in the backup**, as albums do. Demos keep a copy of the band, not a link.
 
+### 2026-12-19: A free test demo, made on the device
+Owner, 2026-12-19: "Testing these things is getting pricy." Then: "Yeah a test mode that we can just test with makes sense." Issue: #229. Epic: #168 (R12).
+- **"Test sample" is one more row in the music model picker**, with the price "Free". It is on the demo card and in Settings, like the Lyria rows. It is not a separate switch.
+- **The app makes the test demo on the device**: a WAV of about 20 seconds, from the song's chords and tempo. It sends nothing and costs nothing. The app bundles no audio file.
+- **The rest of the flow does not change.** The demo card still shows only with Song demos on and an OpenRouter key saved. A test demo is saved, played, shared and listed in Demos like a Lyria demo.
+- A cheaper paid provider (ACE-Step or MiniMax on fal) needs a new host, so it waits for an owner decision.
+
 ### 2026-12-16: Play song demos in the app with expo-audio
 Owner, 2026-12-16, after testing #183 on V&V Preview: "We can't play the song in The app. I think this is a successful pass but you need to plan another pass for adding a player." The iOS share sheet showed the MP3 but did not play it. Issue: #176. Epic: #168.
 - **`expo-audio` plays the demo in the app.** Each demo row has Play and Pause, a position bar the songwriter taps to seek, and the time. Share stays as an icon on the row.
