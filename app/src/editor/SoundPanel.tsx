@@ -7,6 +7,7 @@ import { ChevronDownIcon, PlusIcon, TrashIcon } from '../ui/icons';
 import { TextField } from '../ui/TextField';
 import { cardShadow, color, line, radius } from '../ui/theme';
 import { DemoCard } from '../music/DemoCard';
+import { applyDemoSound } from '../music/demoSettings';
 import { useMusicEnabled } from '../music/useMusic';
 import { runSongAction } from '../store/actions';
 import { copyText } from './clipboard';
@@ -48,6 +49,7 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
   const instruments = song.instruments ?? [];
   // Each add or remove is an Undo step of its own; typing in a row joins only the typing in that row.
   const rowStep = useRef(0);
+  const useStep = useRef(0);
   const rowsKey = () => `${stepKey.instrumentRows}:${++rowStep.current}`;
   const setRows = (edit: (rows: string[]) => string[], key: string) =>
     onChange((latest) => runSongAction(latest, 'setInstruments', { instruments: edit([...(latest.instruments ?? [])]) }), key);
@@ -240,7 +242,14 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
           <Text style={styles.hint}>Paste the prompt into the Sound box of Flow Music or another music tool. Copy for Flow Music adds the lyrics with their section labels. The brief spells out every setting for agents and other systems.</Text>
         </View>
       </View>
-      {demosOn ? <DemoCard key={song.id} song={song} /> : null}
+      {demosOn ? (
+        <DemoCard
+          key={song.id}
+          song={song}
+          // One edit, with its own Undo step, so one Undo puts all five settings back (#210).
+          onUse={editable ? (s) => onChange((latest) => applyDemoSound(latest, s), `demo-settings:${++useStep.current}`) : undefined}
+        />
+      ) : null}
     </View>
   );
 }

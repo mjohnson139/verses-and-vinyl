@@ -17,6 +17,11 @@ interface Props {
   demo: DemoInfo;
   /** The demo of the same song made just before this one, to mark what changed (#209). */
   before?: DemoInfo;
+  /**
+   * "Use these settings" (#210): only on the song's own Demo card, where the song can change. Null when the song
+   * has these settings now; undefined where the button does not belong (the Demos library).
+   */
+  onUse?: (() => void) | null;
   player: DemoPlayerControls;
   uri: string;
   onShare: () => void;
@@ -24,7 +29,7 @@ interface Props {
 }
 
 /** One demo: Play or Pause, when it was made, Share and Delete, and the seek bar while it is loaded (#176, #185). */
-export function DemoRow({ demo: d, before, player, uri, onShare, onDelete }: Props) {
+export function DemoRow({ demo: d, before, onUse, player, uri, onShare, onDelete }: Props) {
   const { playback } = player;
   // Delete asks first (owner, 2026-12-16): a demo costs money, and a deleted demo does not come back.
   const [asking, setAsking] = useState(false);
@@ -81,7 +86,7 @@ export function DemoRow({ demo: d, before, player, uri, onShare, onDelete }: Pro
           <TrashIcon color={color.muted} size={18} />
         </Pressable>
       </View>
-      {open && d.sound ? <SoundDetails sound={d.sound} changed={changed} /> : null}
+      {open && d.sound ? <SoundDetails sound={d.sound} changed={changed} onUse={onUse} /> : null}
       {asking ? (
         <View style={styles.ask} testID="demo-delete-ask" accessibilityLiveRegion="polite">
           <Text style={styles.askText}>Delete this demo? You cannot get it back.</Text>
@@ -109,7 +114,7 @@ export function DemoRow({ demo: d, before, player, uri, onShare, onDelete }: Pro
 }
 
 /** Every sound setting of one demo, with "changed" on each that differs from the demo before (#209). */
-function SoundDetails({ sound: s, changed }: { sound: DemoSound; changed: readonly string[] }) {
+function SoundDetails({ sound: s, changed, onUse }: { sound: DemoSound; changed: readonly string[]; onUse?: (() => void) | null }) {
   const rows: [field: string, label: string, value: string][] = [
     ['sound', 'Sound', s.sound || 'None typed. The app made one from the song.'],
     ['instruments', 'Instruments', s.instruments.length ? s.instruments.join('; ') : 'None'],
@@ -126,6 +131,15 @@ function SoundDetails({ sound: s, changed }: { sound: DemoSound; changed: readon
           {changed.includes(field) ? <Text style={styles.changedNote}>{' · changed'}</Text> : null}
         </Text>
       ))}
+      {onUse ? (
+        <Pressable testID="demo-use" style={({ pressed }) => [styles.useBtn, pressed && styles.pressed]} onPress={onUse} accessibilityRole="button" accessibilityHint="Puts this demo's key, tempo, sound, instruments and vocals into the song. Undo puts them back.">
+          <Text style={styles.useBtnText}>Use these settings</Text>
+        </Pressable>
+      ) : onUse === null ? (
+        <Text style={styles.detailText} testID="demo-use-same">
+          The song has these settings now.
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -184,6 +198,8 @@ const styles = StyleSheet.create({
   rowSound: { fontSize: 13, fontWeight: '700', color: color.ink },
   changed: { color: color.pinkDeep, fontWeight: '800', textDecorationLine: 'underline' },
   changedNote: { color: color.pinkDeep, fontWeight: '800' },
+  useBtn: { minHeight: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: color.ink, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start', marginTop: 4 },
+  useBtnText: { fontSize: 14, fontWeight: '800', color: '#FFFFFF' },
   details: { backgroundColor: color.pinkSoft, borderRadius: 12, padding: 12, gap: 6, marginBottom: 4 },
   detailText: { fontSize: 14, lineHeight: 20, color: color.ink },
   detailLabel: { fontWeight: '800' },

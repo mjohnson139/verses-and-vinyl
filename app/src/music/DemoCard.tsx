@@ -1,5 +1,5 @@
-import { demoPrompt, demoSoundOf, newId } from '@verses-and-vinyl/domain';
-import type { Song } from '@verses-and-vinyl/domain';
+import { demoPrompt, demoSoundChanges, demoSoundOf, newId } from '@verses-and-vinyl/domain';
+import type { DemoSound, Song } from '@verses-and-vinyl/domain';
 import { fetch as expoFetch } from 'expo/fetch';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -9,7 +9,7 @@ import type { DemoInfo } from './demoStore';
 import { useDemoPlayer } from './demoPlayer';
 import { DEMO_ERRORS, lyriaModel, makeDemo, priceText } from './lyria';
 import { LyriaPicker } from './LyriaPicker';
-import { DemoRow } from './DemoRow';
+import { DemoRow, whenText } from './DemoRow';
 import { musicState, useMusic } from './useMusic';
 
 type Phase = 'idle' | 'confirm' | 'making';
@@ -22,7 +22,7 @@ const clock = () => Date.now();
  * own key) makes a demo of the song. One confirmed tap sends one request; nothing retries by itself. Rendered only
  * when the Song demos switch is on and an OpenRouter key is saved. Keyed by song id, so a new song starts fresh.
  */
-export function DemoCard({ song }: { song: Song }) {
+export function DemoCard({ song, onUse }: { song: Song; onUse?: (sound: DemoSound) => void }) {
   const { model } = useMusic();
   const m = lyriaModel(model);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -73,6 +73,19 @@ export function DemoCard({ song }: { song: Song }) {
       abort.current = null;
       setPhase('idle');
     }
+  };
+
+  const now = demoSoundOf(song);
+  // Null when the song has these settings now, so the button is not a no-op; undefined when the song cannot change.
+  const settingsAction = (d: DemoInfo) => {
+    if (!onUse || !d.sound) return undefined;
+    const s = d.sound;
+    if (demoSoundChanges(now, s).length === 0) return null;
+    return () => {
+      onUse(s);
+      setNote(`The settings of the demo from ${whenText(d.at)} are in the song. Undo puts back the old ones.`);
+      AccessibilityInfo.announceForAccessibility('Settings are in the song');
+    };
   };
 
   const open = async (d: DemoInfo) => {
@@ -146,7 +159,7 @@ export function DemoCard({ song }: { song: Song }) {
           </Text>
         ) : null}
         {demos.map((d, i) => (
-          <DemoRow key={d.id} demo={d} before={demos[i + 1]} player={player} uri={demoStore.pathOf(d)} onShare={() => void open(d)} onDelete={() => remove(d)} />
+          <DemoRow key={d.id} demo={d} before={demos[i + 1]} onUse={settingsAction(d)} player={player} uri={demoStore.pathOf(d)} onShare={() => void open(d)} onDelete={() => remove(d)} />
         ))}
       </View>
     </View>
