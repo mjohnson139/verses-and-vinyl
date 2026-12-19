@@ -55,13 +55,13 @@ export function DemoRow({ demo: d, before, player, uri, onShare, onDelete }: Pro
           disabled={!d.sound}
           accessibilityRole={d.sound ? 'button' : undefined}
           accessibilityState={d.sound ? { expanded: open } : undefined}
-          accessibilityLabel={d.sound ? `Demo from ${when}. ${spoken}. ${open ? 'Hide' : 'Show'} its sound settings` : undefined}
+          accessibilityLabel={d.sound ? `Demo from ${when}. ${spoken}. ${lyriaModel(d.model).name}, ${sizeText(d.bytes)}. ${open ? 'Hide' : 'Show'} its sound settings` : undefined}
         >
           <Text style={styles.rowTitle} numberOfLines={2}>
             {when}
           </Text>
           {parts.length ? (
-            <Text style={styles.rowSound} numberOfLines={3} testID="demo-sound">
+            <Text style={styles.rowSound} testID="demo-sound">
               {parts.map((p, i) => (
                 <Text key={p.field}>
                   {i ? ' · ' : ''}

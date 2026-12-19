@@ -470,4 +470,22 @@ test('R5, R6: changed settings are marked against the demo before; a tap shows e
     await page.setViewportSize({ width, height: width === 320 ? 568 : 820 });
     await shot(page, `changes-library-${width}`);
   }
+
+  // Every setting changed (1180 wide: the narrow Demos column and the song side by side): all five marks show, none is cut.
+  await page.getByTestId('demos-open-song').click();
+  await page.getByTestId('mode-sound').click();
+  await page.getByTestId('sound-bpm').fill('120');
+  await page.getByTestId('sound-input').fill('bright pop');
+  await page.getByTestId('sound-instrumental').click();
+  await page.getByTestId('key-tag').click();
+  await page.getByTestId('key-option-D minor').click();
+  await page.getByTestId('details-done').click();
+  await page.getByTestId('instrument-add').click();
+  await page.getByTestId('instrument-input').first().fill('cello');
+  await makeDemo(page);
+  const all = page.getByTestId('demo-card').getByTestId('demo-row').first().getByTestId('demo-changed');
+  await expect(all).toHaveText(['D\u00a0minor', '120\u00a0bpm', 'New\u00a0sound', 'New\u00a0instruments', 'Instrumental']);
+  for (let i = 0; i < 5; i++) await expect(all.nth(i)).toBeInViewport();
+  await page.getByTestId('demo-card').getByTestId('demo-row').first().scrollIntoViewIfNeeded();
+  await shot(page, 'changes-all-1180');
 });
