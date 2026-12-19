@@ -116,6 +116,8 @@
   "demoSoundOf",
   "parseDemoSound",
   "demoSoundLine",
+  "demoSoundChanges",
+  "demoSoundParts",
   "soundPrompt",
   "summaryText",
   "tapStops",
