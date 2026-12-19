@@ -97,12 +97,21 @@ describe('versions', () => {
   });
 });
 
-describe('instruments in the content signature', () => {
-  it('counts an instruments-only edit as a change, and treats no list and an empty list the same', () => {
+describe('players and band in the content signature', () => {
+  it('counts a players-only edit as a change, and treats no list and an empty list the same', () => {
     const s = paperPlanets();
-    expect(sameContent(s, { ...s, instruments: [] })).toBe(true);
-    expect(contentSignature({ ...s, instruments: [] })).toBe(contentSignature(s));
-    expect(sameContent(s, { ...s, instruments: ['nylon guitar'] })).toBe(false);
-    expect(sameContent({ ...s, instruments: ['bass'] }, { ...s, instruments: ['drums'] })).toBe(false);
+    expect(sameContent(s, { ...s, players: [] })).toBe(true);
+    expect(contentSignature({ ...s, players: [] })).toBe(contentSignature(s));
+    expect(sameContent(s, { ...s, players: [{ instrument: 'nylon guitar' }] })).toBe(false);
+    expect(sameContent({ ...s, players: [{ instrument: 'bass' }] }, { ...s, players: [{ instrument: 'drums' }] })).toBe(false);
+    expect(sameContent({ ...s, players: [{ instrument: 'bass' }] }, { ...s, players: [{ instrument: 'bass', qualities: 'round' }] })).toBe(false);
+    expect(sameContent({ ...s, players: [{ instrument: 'bass' }] }, { ...s, players: [{ instrument: 'bass', name: 'Sam' }] })).toBe(false);
+    expect(sameContent(s, { ...s, bandId: 'b1' })).toBe(false);
+  });
+
+  it('gives a song moved from the old instrument list the signature it had before', () => {
+    const s = paperPlanets();
+    const sig = contentSignature({ ...s, players: [{ instrument: 'bass' }, { instrument: '' }] });
+    expect(sig.endsWith(',["bass",""]]')).toBe(true);
   });
 });

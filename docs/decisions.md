@@ -12,6 +12,7 @@ Owner, 2026-12-18: "instead of instruments, maybe that should be called band. An
 - **Default, until the owner says otherwise:** a player name is only a label and never goes into a prompt.
 - **Default, until the owner says otherwise:** deleting a band gives each song that used it a copy of the players, so no song loses its sound.
 - **Bands go in the backup**, as albums do. Demos keep a copy of the band, not a link.
+- **Limits and prompt text (#212):** at most 8 players; an instrument and the qualities hold 80 characters each, a player name and a band name 40. A player gives "instrument (qualities)" to a prompt. The brief says "Band:". The demo request keeps "Instruments:", so an old song sends the same request.
 
 ### 2026-12-16: Play song demos in the app with expo-audio
 Owner, 2026-12-16, after testing #183 on V&V Preview: "We can't play the song in The app. I think this is a successful pass but you need to plan another pass for adding a player." The iOS share sheet showed the MP3 but did not play it. Issue: #176. Epic: #168.

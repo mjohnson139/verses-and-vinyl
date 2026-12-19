@@ -1,0 +1,51 @@
+[
+ {
+  "instruments": [
+   "fingerpicked nylon guitar",
+   "brushed drums, light"
+  ],
+  "key": "G major",
+  "bpm": 60,
+  "sound": "",
+  "soundPrompt": "slow, spacious ballad, warm and uplifting, fingerpicked nylon guitar, brushed drums, light, simple singalong chords, verses that build into a big anthemic chorus, expressive, heartfelt lead vocals, key of G major, 60 bpm",
+  "demoPrompt": "Make a full song demo called \"Paper Planets\".\nStyle: slow, spacious ballad, warm and uplifting, fingerpicked nylon guitar, brushed drums, light, simple singalong chords, verses that build into a big anthemic chorus, expressive, heartfelt lead vocals, key of G major, 60 bpm.\nInstruments: fingerpicked nylon guitar; brushed drums, light.\nTempo: 60 BPM.\nKey: G major.\nStructure: Verse 1, Chorus, Verse 2, Chorus.\nSing these lyrics exactly as written, in this order. Do not add or change words.\n\n[Verse 1]\nStreetlights hum like a radio song\nI've been humming it all night long\n\n[Chorus]\nPaper planets on my ceiling\nGlow-in-the-dark kind of feeling\nI'll keep spinning 'til the morning\n\n[Verse 2]\nNotebook margins full of your name\nScribbled it out, still reads the same\n\n[Chorus]\nPaper planets on my ceiling\nGlow-in-the-dark kind of feeling\nI'll keep spinning 'til the morning",
+  "flow": "Sound: slow, spacious ballad, warm and uplifting, fingerpicked nylon guitar, brushed drums, light, simple singalong chords, verses that build into a big anthemic chorus, expressive, heartfelt lead vocals, key of G major, 60 bpm\n\nLyrics:\n[Verse 1]\nStreetlights hum like a radio song\nI've been humming it all night long\n\n[Chorus]\nPaper planets on my ceiling\nGlow-in-the-dark kind of feeling\nI'll keep spinning 'til the morning\n\n[Verse 2]\nNotebook margins full of your name\nScribbled it out, still reads the same\n\n[Chorus]\nPaper planets on my ceiling\nGlow-in-the-dark kind of feeling\nI'll keep spinning 'til the morning",
+  "brief": "Song: Paper Planets\nInstruments: fingerpicked nylon guitar; brushed drums, light\nVocals: sung lyrics\nTempo: 60 bpm\nKey: G major\nStructure: Verse 1 → Chorus → Verse 2 → Chorus\nChords: G Em C Am D\n\nPrompt: slow, spacious ballad, warm and uplifting, fingerpicked nylon guitar, brushed drums, light, simple singalong chords, verses that build into a big anthemic chorus, expressive, heartfelt lead vocals, key of G major, 60 bpm"
+ },
+ {
+  "instruments": [
+   "  upright   bass ",
+   "",
+   "analog pads"
+  ],
+  "key": "A minor",
+  "bpm": 90,
+  "sound": "dreamy synth pop",
+  "soundPrompt": "dreamy synth pop, upright bass, analog pads, key of A minor, 90 bpm",
+  "demoPrompt": "Make a full song demo called \"Paper Planets\".\nStyle: dreamy synth pop, upright bass, analog pads, key of A minor, 90 bpm.\nInstruments: upright bass; analog pads.\nTempo: 90 BPM.\nKey: A minor.\nStructure: Verse 1, Chorus, Verse 2, Chorus.\nSing these lyrics exactly as written, in this order. Do not add or change words.\n\n[Verse 1]\nStreetlights hum like a radio song\nI've been humming it all night long\n\n[Chorus]\nPaper planets on my ceiling\nGlow-in-the-dark kind of feeling\nI'll keep spinning 'til the morning\n\n[Verse 2]\nNotebook margins full of your name\nScribbled it out, still reads the same\n\n[Chorus]\nPaper planets on my ceiling\nGlow-in-the-dark kind of feeling\nI'll keep spinning 'til the morning",
+  "flow": "Sound: dreamy synth pop, upright bass, analog pads, key of A minor, 90 bpm\n\nLyrics:\n[Verse 1]\nStreetlights hum like a radio song\nI've been humming it all night long\n\n[Chorus]\nPaper planets on my ceiling\nGlow-in-the-dark kind of feeling\nI'll keep spinning 'til the morning\n\n[Verse 2]\nNotebook margins full of your name\nScribbled it out, still reads the same\n\n[Chorus]\nPaper planets on my ceiling\nGlow-in-the-dark kind of feeling\nI'll keep spinning 'til the morning",
+  "brief": "Song: Paper Planets\nSound: dreamy synth pop\nInstruments: upright bass; analog pads\nVocals: sung lyrics\nTempo: 90 bpm\nKey: A minor\nStructure: Verse 1 → Chorus → Verse 2 → Chorus\nChords: G Em C Am D\n\nPrompt: dreamy synth pop, upright bass, analog pads, key of A minor, 90 bpm"
+ },
+ {
+  "instruments": [],
+  "key": "G major",
+  "bpm": 120,
+  "sound": "",
+  "soundPrompt": "upbeat, driving rhythm, warm and uplifting, bright electric guitars, driving bassline and stomping kick drum, simple singalong chords, verses that build into a big anthemic chorus, expressive, heartfelt lead vocals, key of G major, 120 bpm",
+  "demoPrompt": "Make a full song demo called \"Paper Planets\".\nStyle: upbeat, driving rhythm, warm and uplifting, bright electric guitars, driving bassline and stomping kick drum, simple singalong chords, verses that build into a big anthemic chorus, expressive, heartfelt lead vocals, key of G major, 120 bpm.\nTempo: 120 BPM.\nKey: G major.\nStructure: Verse 1, Chorus, Verse 2, Chorus.\nSing these lyrics exactly as written, in this order. Do not add or change words.\n\n[Verse 1]\nStreetlights hum like a radio song\nI've been humming it all night long\n\n[Chorus]\nPaper planets on my ceiling\nGlow-in-the-dark kind of feeling\nI'll keep spinning 'til the morning\n\n[Verse 2]\nNotebook margins full of your name\nScribbled it out, still reads the same\n\n[Chorus]\nPaper planets on my ceiling\nGlow-in-the-dark kind of feeling\nI'll keep spinning 'til the morning",
+  "flow": "Sound: upbeat, driving rhythm, warm and uplifting, bright electric guitars, driving bassline and stomping kick drum, simple singalong chords, verses that build into a big anthemic chorus, expressive, heartfelt lead vocals, key of G major, 120 bpm\n\nLyrics:\n[Verse 1]\nStreetlights hum like a radio song\nI've been humming it all night long\n\n[Chorus]\nPaper planets on my ceiling\nGlow-in-the-dark kind of feeling\nI'll keep spinning 'til the morning\n\n[Verse 2]\nNotebook margins full of your name\nScribbled it out, still reads the same\n\n[Chorus]\nPaper planets on my ceiling\nGlow-in-the-dark kind of feeling\nI'll keep spinning 'til the morning",
+  "brief": "Song: Paper Planets\nVocals: sung lyrics\nTempo: 120 bpm\nKey: G major\nStructure: Verse 1 → Chorus → Verse 2 → Chorus\nChords: G Em C Am D\n\nPrompt: upbeat, driving rhythm, warm and uplifting, bright electric guitars, driving bassline and stomping kick drum, simple singalong chords, verses that build into a big anthemic chorus, expressive, heartfelt lead vocals, key of G major, 120 bpm"
+ },
+ {
+  "instruments": [
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ],
+  "key": "A minor",
+  "bpm": 150,
+  "sound": "",
+  "soundPrompt": "high-energy and fast, moody and bittersweet, xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx, simple singalong chords, verses that build into a big anthemic chorus, expressive, heartfelt lead vocals, key of A minor, 150 bpm",
+  "demoPrompt": "Make a full song demo called \"Paper Planets\".\nStyle: high-energy and fast, moody and bittersweet, xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx, simple singalong chords, verses that build into a big anthemic chorus, expressive, heartfelt lead vocals, key of A minor, 150 bpm.\nInstruments: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.\nTempo: 150 BPM.\nKey: A minor.\nStructure: Verse 1, Chorus, Verse 2, Chorus.\nSing these lyrics exactly as written, in this order. Do not add or change words.\n\n[Verse 1]\nStreetlights hum like a radio song\nI've been humming it all night long\n\n[Chorus]\nPaper planets on my ceiling\nGlow-in-the-dark kind of feeling\nI'll keep spinning 'til the morning\n\n[Verse 2]\nNotebook margins full of your name\nScribbled it out, still reads the same\n\n[Chorus]\nPaper planets on my ceiling\nGlow-in-the-dark kind of feeling\nI'll keep spinning 'til the morning",
+  "flow": "Sound: high-energy and fast, moody and bittersweet, xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx, simple singalong chords, verses that build into a big anthemic chorus, expressive, heartfelt lead vocals, key of A minor, 150 bpm\n\nLyrics:\n[Verse 1]\nStreetlights hum like a radio song\nI've been humming it all night long\n\n[Chorus]\nPaper planets on my ceiling\nGlow-in-the-dark kind of feeling\nI'll keep spinning 'til the morning\n\n[Verse 2]\nNotebook margins full of your name\nScribbled it out, still reads the same\n\n[Chorus]\nPaper planets on my ceiling\nGlow-in-the-dark kind of feeling\nI'll keep spinning 'til the morning",
+  "brief": "Song: Paper Planets\nInstruments: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nVocals: sung lyrics\nTempo: 150 bpm\nKey: A minor\nStructure: Verse 1 → Chorus → Verse 2 → Chorus\nChords: G Em C Am D\n\nPrompt: high-energy and fast, moody and bittersweet, xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx, simple singalong chords, verses that build into a big anthemic chorus, expressive, heartfelt lead vocals, key of A minor, 150 bpm"
+ }
+]

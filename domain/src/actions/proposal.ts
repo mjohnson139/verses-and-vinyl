@@ -85,9 +85,13 @@ function describe(name: string, i: Fields, state: AppState): string {
     case 'setKey': return i.key ? `Set the key of ${song()} to ${str(i.key)}` : `Clear the key of ${song()}`;
     case 'setTempo': return typeof i.bpm === 'number' ? `Set the tempo of ${song()} to ${i.bpm} bpm` : `Clear the tempo of ${song()}`;
     case 'setSound': return i.sound ? `Set the sound of ${song()} to ${q(short(str(i.sound), 60))}` : `Clear the sound of ${song()}`;
-    case 'setInstruments': {
-      const list = Array.isArray(i.instruments) ? i.instruments.map(str).filter(Boolean) : [];
-      return list.length ? `Set the instruments of ${song()} to ${list.map((x) => q(short(x, 30))).join(', ')}` : `Clear the instruments of ${song()}`;
+    case 'setPlayers': {
+      const list = Array.isArray(i.players) ? i.players.map((p) => str((p as { instrument?: unknown } | null)?.instrument)).filter(Boolean) : [];
+      return list.length ? `Set the players of ${song()} to ${list.map((x) => q(short(x, 30))).join(', ')}` : `Clear the players of ${song()}`;
+    }
+    case 'setBand': {
+      const band = (state.bands ?? []).find((b) => b.id === i.bandId);
+      return i.bandId ? `Use the band ${q(band?.name ?? str(i.bandId))} for ${song()}` : `Use the song's own players for ${song()}`;
     }
     case 'setInstrumental': return i.on ? `Mark ${song()} as instrumental` : `Mark ${song()} as having vocals`;
     case 'addSection': return `Add ${i.name ? q(str(i.name)) : `a ${str(i.kind)}`} section to ${song()}`;
@@ -143,6 +147,7 @@ export interface Changed {
 }
 
 /** The ids of songs and albums that differ between two states: a different updatedAt, or added or gone. */
+// Bands are not compared yet: no action edits a band. Add them here with the first band action (#217).
 export function stateChanged(base: AppState, current: AppState): Changed {
   const diff = (a: { id: string; updatedAt: number }[], b: { id: string; updatedAt: number }[]) => {
     const before = new Map(a.map((x) => [x.id, x.updatedAt]));

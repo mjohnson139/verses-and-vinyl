@@ -3,7 +3,8 @@ import { MAX_CHORD_SYMBOL, cleanSymbol, changeChordSymbol, nudgeChord, placeChor
 import { moveOccurrence, deleteOccurrence, makeUnique } from '../arrange';
 import { removeFromAlbum } from '../albums';
 import { KEYS, setBpm, setKey } from '../details';
-import { INSTRUMENTS_MAX, INSTRUMENT_MAX, SOUND_MAX, setInstrumental, setInstruments, setSound } from '../sound';
+import { INSTRUMENT_MAX, PLAYERS_MAX, PLAYER_NAME_MAX, QUALITIES_MAX, setBand, setPlayers } from '../bands';
+import { SOUND_MAX, setInstrumental, setSound } from '../sound';
 import {
   SECTION_NAME_MAX, addLine, addSection, createSong, emptyLine, editLineText, joinWithPrevious, occurrenceCount, renameSection, repeatChorus, splitLineAt, updateLine, updateLines,
 } from '../song';
@@ -193,7 +194,7 @@ export const deleteSong = defineAction<SongOnly>({
       changed = true;
       return { ...next, updatedAt: ctx.now };
     });
-    return { songs: state.songs.filter((s) => s.id !== i.songId), albums: changed ? albums : state.albums };
+    return { ...state, songs: state.songs.filter((s) => s.id !== i.songId), albums: changed ? albums : state.albums };
   },
 });
 
@@ -233,17 +234,45 @@ export const setInstrumentalAction = defineAction<SongOnly & { on: boolean }>({
   apply: (state, i, ctx) => mapSong(state, i.songId, ctx, (s) => setInstrumental(s, i.on)),
 });
 
-export const setInstrumentsAction = defineAction<SongOnly & { instruments: string[] }>({
-  name: 'setInstruments',
-  description: `Set the instruments of a song, each as a short prompt such as "fingerpicked nylon guitar". The list replaces the old one; an empty list clears it. At most ${INSTRUMENTS_MAX}.`,
+export const setPlayersAction = defineAction<SongOnly & { players: { name?: string; instrument: string; qualities?: string }[] }>({
+  name: 'setPlayers',
+  description: `Set a song's own players (used when it has no band): an instrument prompt, optional qualities and an optional name label each. Replaces the list; [] clears it. At most ${PLAYERS_MAX}.`,
   input: objectSchema(
-    { songId, instruments: { type: 'array', items: { type: 'string', maxLength: INSTRUMENT_MAX }, maxItems: INSTRUMENTS_MAX } },
-    ['songId', 'instruments'],
+    {
+      songId,
+      players: {
+        type: 'array',
+        maxItems: PLAYERS_MAX,
+        items: objectSchema(
+          {
+            instrument: { type: 'string', maxLength: INSTRUMENT_MAX },
+            qualities: { type: 'string', maxLength: QUALITIES_MAX },
+            name: { type: 'string', maxLength: PLAYER_NAME_MAX },
+          },
+          ['instrument'],
+        ),
+      },
+    },
+    ['songId', 'players'],
   ),
-  examples: [{ songId: 's1', instruments: ['fingerpicked nylon guitar', 'brushed drums, light'] }],
+  examples: [{ songId: 's1', players: [{ instrument: 'fingerpicked nylon guitar', qualities: 'warm, a little behind the beat' }, { instrument: 'brushed drums', name: 'Sam' }] }],
   // No trim here: the Sound tab sends each keystroke, spaces and blank rows too.
   refine: (i, state) => songReason(state, i.songId) ?? i,
-  apply: (state, i, ctx) => mapSong(state, i.songId, ctx, (s) => setInstruments(s, i.instruments)),
+  apply: (state, i, ctx) => mapSong(state, i.songId, ctx, (s) => setPlayers(s, i.players)),
+});
+
+export const setBandAction = defineAction<SongOnly & { bandId: string | null }>({
+  name: 'setBand',
+  description: "Set the saved band a song uses, by the band's id, or null to use the song's own players. The band's players then play the song.",
+  input: objectSchema({ songId, bandId: { type: ['string', 'null'], minLength: 1, description: 'The id of a saved band, or null.' } }, ['songId', 'bandId']),
+  examples: [{ songId: 's1', bandId: 'b1' }, { songId: 's1', bandId: null }],
+  refine: (i, state) => {
+    const reason = songReason(state, i.songId);
+    if (reason) return reason;
+    if (i.bandId && !(state.bands ?? []).some((b) => b.id === i.bandId)) return `bandId: no band has the id "${i.bandId}".`;
+    return i;
+  },
+  apply: (state, i, ctx) => mapSong(state, i.songId, ctx, (s) => setBand(s, i.bandId)),
 });
 
 export const addSectionAction = defineAction<SongOnly & { kind: SectionKind; name?: string }>({
@@ -466,7 +495,7 @@ export const removeChordAction = defineAction<LineRef & { chordId: string }>({
 });
 
 export const songActions = [
-  newSong, renameSong, deleteSong, setKeyAction, setTempo, setSoundAction, setInstrumentalAction, setInstrumentsAction, addSectionAction, repeatChorusAction,
+  newSong, renameSong, deleteSong, setKeyAction, setTempo, setSoundAction, setInstrumentalAction, setPlayersAction, setBandAction, addSectionAction, repeatChorusAction,
   moveSection, removeSection, unlinkSection, renameSectionAction, setLineTextAction, addLineAction, splitLineAction, joinLineAction,
   placeChordAction, changeChordAction, nudgeChordAction, removeChordAction,
 ];
