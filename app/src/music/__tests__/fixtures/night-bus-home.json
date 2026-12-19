@@ -1,0 +1,438 @@
+{
+  "id": "sample-night-bus-home",
+  "title": "Night Bus Home",
+  "sections": {
+    "nb-intro": {
+      "id": "nb-intro",
+      "kind": "intro",
+      "name": "Intro",
+      "lines": [
+        {
+          "id": "nb-intro-l1",
+          "text": "Ooh, ooh, ooh, ooh",
+          "chords": [
+            {
+              "id": "nb-intro-l1-c1",
+              "symbol": "Eb",
+              "offset": 0
+            },
+            {
+              "id": "nb-intro-l1-c2",
+              "symbol": "Bb/D",
+              "offset": 5
+            },
+            {
+              "id": "nb-intro-l1-c3",
+              "symbol": "Cm",
+              "offset": 10
+            },
+            {
+              "id": "nb-intro-l1-c4",
+              "symbol": "Abmaj7",
+              "offset": 15
+            }
+          ]
+        }
+      ]
+    },
+    "nb-v1": {
+      "id": "nb-v1",
+      "kind": "verse",
+      "name": "Verse 1",
+      "lines": [
+        {
+          "id": "nb-v1-l1",
+          "text": "Last stop light is blinking on the sign",
+          "chords": [
+            {
+              "id": "nb-v1-l1-c1",
+              "symbol": "Eb",
+              "offset": 0
+            },
+            {
+              "id": "nb-v1-l1-c2",
+              "symbol": "Bb",
+              "offset": 19
+            },
+            {
+              "id": "nb-v1-l1-c3",
+              "symbol": "Cm",
+              "offset": 35
+            }
+          ]
+        },
+        {
+          "id": "nb-v1-l2",
+          "text": "The driver knows my face, he waves me by",
+          "chords": [
+            {
+              "id": "nb-v1-l2-c1",
+              "symbol": "Ab",
+              "offset": 4
+            },
+            {
+              "id": "nb-v1-l2-c2",
+              "symbol": "Eb",
+              "offset": 20
+            },
+            {
+              "id": "nb-v1-l2-c3",
+              "symbol": "Bb",
+              "offset": 38
+            }
+          ]
+        },
+        {
+          "id": "nb-v1-l3",
+          "text": "Window fogged, I draw a crooked line",
+          "chords": [
+            {
+              "id": "nb-v1-l3-c1",
+              "symbol": "Eb",
+              "offset": 0
+            },
+            {
+              "id": "nb-v1-l3-c2",
+              "symbol": "Bb",
+              "offset": 17
+            },
+            {
+              "id": "nb-v1-l3-c3",
+              "symbol": "Cm",
+              "offset": 32
+            }
+          ]
+        },
+        {
+          "id": "nb-v1-l4",
+          "text": "And write your name beside it, one more time",
+          "chords": [
+            {
+              "id": "nb-v1-l4-c1",
+              "symbol": "Fm7",
+              "offset": 4
+            },
+            {
+              "id": "nb-v1-l4-c2",
+              "symbol": "Bb7",
+              "offset": 22
+            }
+          ]
+        }
+      ]
+    },
+    "nb-v2": {
+      "id": "nb-v2",
+      "kind": "verse",
+      "name": "Verse 2",
+      "lines": [
+        {
+          "id": "nb-v2-l1",
+          "text": "A girl is sleeping on her violin case",
+          "chords": [
+            {
+              "id": "nb-v2-l1-c1",
+              "symbol": "Eb",
+              "offset": 2
+            },
+            {
+              "id": "nb-v2-l1-c2",
+              "symbol": "Bb",
+              "offset": 19
+            },
+            {
+              "id": "nb-v2-l1-c3",
+              "symbol": "Cm",
+              "offset": 33
+            }
+          ]
+        },
+        {
+          "id": "nb-v2-l2",
+          "text": "A man is reading tickets like a book",
+          "chords": [
+            {
+              "id": "nb-v2-l2-c1",
+              "symbol": "Ab",
+              "offset": 2
+            },
+            {
+              "id": "nb-v2-l2-c2",
+              "symbol": "Eb",
+              "offset": 17
+            },
+            {
+              "id": "nb-v2-l2-c3",
+              "symbol": "Bb",
+              "offset": 32
+            }
+          ]
+        },
+        {
+          "id": "nb-v2-l3",
+          "text": "The city slides by in a sleepy haze",
+          "chords": [
+            {
+              "id": "nb-v2-l3-c1",
+              "symbol": "Eb",
+              "offset": 4
+            },
+            {
+              "id": "nb-v2-l3-c2",
+              "symbol": "Bb",
+              "offset": 19
+            },
+            {
+              "id": "nb-v2-l3-c3",
+              "symbol": "Cm",
+              "offset": 31
+            }
+          ]
+        },
+        {
+          "id": "nb-v2-l4",
+          "text": "And every corner asks me for a look",
+          "chords": [
+            {
+              "id": "nb-v2-l4-c1",
+              "symbol": "Fm7",
+              "offset": 4
+            },
+            {
+              "id": "nb-v2-l4-c2",
+              "symbol": "Bb7",
+              "offset": 17
+            }
+          ]
+        }
+      ]
+    },
+    "nb-ch": {
+      "id": "nb-ch",
+      "kind": "chorus",
+      "name": "Chorus",
+      "lines": [
+        {
+          "id": "nb-ch-l1",
+          "text": "Take me home on the night bus, night bus",
+          "chords": [
+            {
+              "id": "nb-ch-l1-c1",
+              "symbol": "Ab",
+              "offset": 8
+            },
+            {
+              "id": "nb-ch-l1-c2",
+              "symbol": "Bb",
+              "offset": 20
+            },
+            {
+              "id": "nb-ch-l1-c3",
+              "symbol": "Gm",
+              "offset": 31
+            }
+          ]
+        },
+        {
+          "id": "nb-ch-l2",
+          "text": "Rolling slow through the lights of the town",
+          "chords": [
+            {
+              "id": "nb-ch-l2-c1",
+              "symbol": "Cm",
+              "offset": 8
+            },
+            {
+              "id": "nb-ch-l2-c2",
+              "symbol": "Ab",
+              "offset": 25
+            },
+            {
+              "id": "nb-ch-l2-c3",
+              "symbol": "Bb",
+              "offset": 39
+            }
+          ]
+        },
+        {
+          "id": "nb-ch-l3",
+          "text": "Every seat is a story, half-told",
+          "chords": [
+            {
+              "id": "nb-ch-l3-c1",
+              "symbol": "Ab",
+              "offset": 6
+            },
+            {
+              "id": "nb-ch-l3-c2",
+              "symbol": "Bb",
+              "offset": 16
+            },
+            {
+              "id": "nb-ch-l3-c3",
+              "symbol": "Gm",
+              "offset": 23
+            }
+          ]
+        },
+        {
+          "id": "nb-ch-l4",
+          "text": "And I'm one of them, going down",
+          "chords": [
+            {
+              "id": "nb-ch-l4-c1",
+              "symbol": "Fm7",
+              "offset": 8
+            },
+            {
+              "id": "nb-ch-l4-c2",
+              "symbol": "Bb7",
+              "offset": 21
+            },
+            {
+              "id": "nb-ch-l4-c3",
+              "symbol": "Eb",
+              "offset": 31
+            }
+          ]
+        }
+      ]
+    },
+    "nb-solo": {
+      "id": "nb-solo",
+      "kind": "custom",
+      "name": "Solo",
+      "lines": [
+        {
+          "id": "nb-solo-l1",
+          "text": "Da da da, da da da",
+          "chords": [
+            {
+              "id": "nb-solo-l1-c1",
+              "symbol": "Cm",
+              "offset": 0
+            },
+            {
+              "id": "nb-solo-l1-c2",
+              "symbol": "Ab",
+              "offset": 6
+            },
+            {
+              "id": "nb-solo-l1-c3",
+              "symbol": "Eb",
+              "offset": 10
+            },
+            {
+              "id": "nb-solo-l1-c4",
+              "symbol": "Bb",
+              "offset": 16
+            }
+          ]
+        },
+        {
+          "id": "nb-solo-l2",
+          "text": "Da da da, da da daa",
+          "chords": [
+            {
+              "id": "nb-solo-l2-c1",
+              "symbol": "Cm",
+              "offset": 0
+            },
+            {
+              "id": "nb-solo-l2-c2",
+              "symbol": "Ab",
+              "offset": 6
+            },
+            {
+              "id": "nb-solo-l2-c3",
+              "symbol": "Fm7",
+              "offset": 10
+            },
+            {
+              "id": "nb-solo-l2-c4",
+              "symbol": "Bb7",
+              "offset": 16
+            }
+          ]
+        }
+      ]
+    },
+    "nb-outro": {
+      "id": "nb-outro",
+      "kind": "outro",
+      "name": "Outro",
+      "lines": [
+        {
+          "id": "nb-outro-l1",
+          "text": "Night bus, night bus",
+          "chords": [
+            {
+              "id": "nb-outro-l1-c1",
+              "symbol": "Ab",
+              "offset": 0
+            },
+            {
+              "id": "nb-outro-l1-c2",
+              "symbol": "Bb",
+              "offset": 11
+            }
+          ]
+        },
+        {
+          "id": "nb-outro-l2",
+          "text": "Take me home",
+          "chords": [
+            {
+              "id": "nb-outro-l2-c1",
+              "symbol": "Abmaj7",
+              "offset": 0
+            },
+            {
+              "id": "nb-outro-l2-c2",
+              "symbol": "Eb",
+              "offset": 8
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "arrangement": [
+    {
+      "id": "sample-night-bus-home-o1",
+      "sectionId": "nb-intro"
+    },
+    {
+      "id": "sample-night-bus-home-o2",
+      "sectionId": "nb-v1"
+    },
+    {
+      "id": "sample-night-bus-home-o3",
+      "sectionId": "nb-ch"
+    },
+    {
+      "id": "sample-night-bus-home-o4",
+      "sectionId": "nb-v2"
+    },
+    {
+      "id": "sample-night-bus-home-o5",
+      "sectionId": "nb-ch"
+    },
+    {
+      "id": "sample-night-bus-home-o6",
+      "sectionId": "nb-solo"
+    },
+    {
+      "id": "sample-night-bus-home-o7",
+      "sectionId": "nb-ch"
+    },
+    {
+      "id": "sample-night-bus-home-o8",
+      "sectionId": "nb-outro"
+    }
+  ],
+  "key": "Eb major",
+  "bpm": 118,
+  "updatedAt": 1796472120000,
+  "schemaVersion": 1
+}
