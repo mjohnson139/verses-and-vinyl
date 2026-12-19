@@ -145,8 +145,8 @@ export function DemoCard({ song }: { song: Song }) {
             {note}
           </Text>
         ) : null}
-        {demos.map((d) => (
-          <DemoRow key={d.id} demo={d} player={player} uri={demoStore.pathOf(d)} onShare={() => void open(d)} onDelete={() => remove(d)} />
+        {demos.map((d, i) => (
+          <DemoRow key={d.id} demo={d} before={demos[i + 1]} player={player} uri={demoStore.pathOf(d)} onShare={() => void open(d)} onDelete={() => remove(d)} />
         ))}
       </View>
     </View>

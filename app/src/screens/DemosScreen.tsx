@@ -123,8 +123,8 @@ export function DemosScreen({ entries, openId, onBack, onOpenSong }: Props) {
                   <Text style={styles.openSongText}>Open song</Text>
                 </Pressable>
               </View>
-              {g.demos.map((d) => (
-                <DemoRow key={d.id} demo={d} player={player} uri={demoStore.pathOf(d)} onShare={() => void share(d, title)} onDelete={() => remove(d)} />
+              {g.demos.map((d, i) => (
+                <DemoRow key={d.id} demo={d} before={g.demos[i + 1]} player={player} uri={demoStore.pathOf(d)} onShare={() => void share(d, title)} onDelete={() => remove(d)} />
               ))}
             </View>
           );

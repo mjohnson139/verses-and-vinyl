@@ -1,4 +1,5 @@
-import { demoSoundLine } from '@verses-and-vinyl/domain';
+import { demoSoundChanges, demoSoundParts } from '@verses-and-vinyl/domain';
+import type { DemoSound } from '@verses-and-vinyl/domain';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { PauseIcon, PlayIcon, ShareIcon, TrashIcon } from '../ui/icons';
@@ -14,6 +15,8 @@ export const whenText = (at: number) =>
 
 interface Props {
   demo: DemoInfo;
+  /** The demo of the same song made just before this one, to mark what changed (#209). */
+  before?: DemoInfo;
   player: DemoPlayerControls;
   uri: string;
   onShare: () => void;
@@ -21,14 +24,17 @@ interface Props {
 }
 
 /** One demo: Play or Pause, when it was made, Share and Delete, and the seek bar while it is loaded (#176, #185). */
-export function DemoRow({ demo: d, player, uri, onShare, onDelete }: Props) {
+export function DemoRow({ demo: d, before, player, uri, onShare, onDelete }: Props) {
   const { playback } = player;
   // Delete asks first (owner, 2026-12-16): a demo costs money, and a deleted demo does not come back.
   const [asking, setAsking] = useState(false);
   const on = playback.current === d.id;
   const playing = on && playback.playing;
   const when = whenText(d.at);
-  const sound = demoSoundLine(d.sound);
+  const parts = demoSoundParts(d.sound, before?.sound);
+  const changed = demoSoundChanges(d.sound, before?.sound);
+  const [open, setOpen] = useState(false);
+  const spoken = parts.map((p) => (p.changed ? `${p.text}, changed` : p.text)).join(', ');
   return (
     <View style={styles.item} testID="demo-row">
       <View style={styles.row}>
@@ -42,17 +48,32 @@ export function DemoRow({ demo: d, player, uri, onShare, onDelete }: Props) {
         >
           {playing ? <PauseIcon color="#FFFFFF" /> : <PlayIcon color="#FFFFFF" />}
         </Pressable>
-        <View style={styles.rowText}>
+        <Pressable
+          testID="demo-info"
+          style={({ pressed }) => [styles.rowText, pressed && d.sound && styles.pressed]}
+          onPress={d.sound ? () => setOpen((o) => !o) : undefined}
+          disabled={!d.sound}
+          accessibilityRole={d.sound ? 'button' : undefined}
+          accessibilityState={d.sound ? { expanded: open } : undefined}
+          accessibilityLabel={d.sound ? `Demo from ${when}. ${spoken}. ${open ? 'Hide' : 'Show'} its sound settings` : undefined}
+        >
           <Text style={styles.rowTitle} numberOfLines={2}>
             {when}
           </Text>
-          {sound ? (
-            <Text style={styles.rowSound} numberOfLines={2} testID="demo-sound">
-              {sound}
+          {parts.length ? (
+            <Text style={styles.rowSound} numberOfLines={3} testID="demo-sound">
+              {parts.map((p, i) => (
+                <Text key={p.field}>
+                  {i ? ' · ' : ''}
+                  <Text style={p.changed ? styles.changed : undefined} testID={p.changed ? 'demo-changed' : undefined}>
+                    {p.text.replace(/ /g, '\u00a0')}
+                  </Text>
+                </Text>
+              ))}
             </Text>
           ) : null}
-          <Text style={styles.rowMeta} numberOfLines={2}>{`${lyriaModel(d.model).name} · ${sizeText(d.bytes)}`}</Text>
-        </View>
+          <Text style={styles.rowMeta} numberOfLines={2}>{`${lyriaModel(d.model).name} · ${sizeText(d.bytes)}${d.sound ? (open ? ' · Less' : ' · More') : ''}`}</Text>
+        </Pressable>
         <Pressable testID="demo-open" style={({ pressed }) => [styles.bin, pressed && styles.pressed]} onPress={onShare} accessibilityRole="button" accessibilityLabel={`Share the demo from ${when}`}>
           <ShareIcon color={color.ink} />
         </Pressable>
@@ -60,6 +81,7 @@ export function DemoRow({ demo: d, player, uri, onShare, onDelete }: Props) {
           <TrashIcon color={color.muted} size={18} />
         </Pressable>
       </View>
+      {open && d.sound ? <SoundDetails sound={d.sound} changed={changed} /> : null}
       {asking ? (
         <View style={styles.ask} testID="demo-delete-ask" accessibilityLiveRegion="polite">
           <Text style={styles.askText}>Delete this demo? You cannot get it back.</Text>
@@ -82,6 +104,28 @@ export function DemoRow({ demo: d, player, uri, onShare, onDelete }: Props) {
         </View>
       ) : null}
       {on ? <SeekBar time={playback.time} duration={playback.duration} onSeek={player.seek} /> : null}
+    </View>
+  );
+}
+
+/** Every sound setting of one demo, with "changed" on each that differs from the demo before (#209). */
+function SoundDetails({ sound: s, changed }: { sound: DemoSound; changed: readonly string[] }) {
+  const rows: [field: string, label: string, value: string][] = [
+    ['sound', 'Sound', s.sound || 'None typed. The app made one from the song.'],
+    ['instruments', 'Instruments', s.instruments.length ? s.instruments.join('; ') : 'None'],
+    ['instrumental', 'Vocals', s.instrumental ? 'Instrumental, no vocals' : 'Sung lyrics'],
+    ['key', 'Key', s.key || 'None'],
+    ['bpm', 'Tempo', s.bpm ? `${s.bpm}\u00a0bpm` : 'None'],
+  ];
+  return (
+    <View style={styles.details} testID="demo-details">
+      {rows.map(([field, label, value]) => (
+        <Text key={field} style={styles.detailText} testID={`demo-detail-${field}`}>
+          <Text style={styles.detailLabel}>{`${label}: `}</Text>
+          {value}
+          {changed.includes(field) ? <Text style={styles.changedNote}>{' · changed'}</Text> : null}
+        </Text>
+      ))}
     </View>
   );
 }
@@ -138,6 +182,11 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 14, fontWeight: '800', color: color.ink },
   rowMeta: { fontSize: 13, color: color.muted },
   rowSound: { fontSize: 13, fontWeight: '700', color: color.ink },
+  changed: { color: color.pinkDeep, fontWeight: '800', textDecorationLine: 'underline' },
+  changedNote: { color: color.pinkDeep, fontWeight: '800' },
+  details: { backgroundColor: color.pinkSoft, borderRadius: 12, padding: 12, gap: 6, marginBottom: 4 },
+  detailText: { fontSize: 14, lineHeight: 20, color: color.ink },
+  detailLabel: { fontWeight: '800' },
   binGap: { marginLeft: 8 },
   ask: { gap: 8, paddingBottom: 4 },
   askText: { fontSize: 14, lineHeight: 20, fontWeight: '700', color: color.ink },
