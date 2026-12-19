@@ -52,3 +52,44 @@ export function demoSoundLine(s: DemoSound | null | undefined): string {
   if (!s) return '';
   return [s.key, s.bpm ? `${s.bpm}\u00a0bpm` : ''].filter(Boolean).join(' · ');
 }
+
+export type DemoSoundField = keyof DemoSound;
+
+/**
+ * The settings of `now` that are different from `before`, the demo made just before it (#209). No marks when
+ * either demo has no snapshot (a demo from before #208): there is nothing to compare.
+ */
+export function demoSoundChanges(now: DemoSound | null | undefined, before: DemoSound | null | undefined): DemoSoundField[] {
+  if (!now || !before) return [];
+  const out: DemoSoundField[] = [];
+  if (now.key !== before.key) out.push('key');
+  if (now.bpm !== before.bpm) out.push('bpm');
+  if (now.sound !== before.sound) out.push('sound');
+  if (now.instruments.join('\n') !== before.instruments.join('\n')) out.push('instruments');
+  if (now.instrumental !== before.instrumental) out.push('instrumental');
+  return out;
+}
+
+/** One part of the row line: its text, and whether it changed since the demo before. */
+export interface DemoSoundPart {
+  field: DemoSoundField;
+  text: string;
+  changed: boolean;
+}
+
+/**
+ * The row line as parts (#209): the key and tempo when set, then a short word for each other setting that changed
+ * ("New sound", "New instruments", "Instrumental" or "With vocals"). A removed key or tempo shows "No key" or
+ * "No tempo" when it changed, so a change is never invisible.
+ */
+export function demoSoundParts(now: DemoSound | null | undefined, before: DemoSound | null | undefined): DemoSoundPart[] {
+  if (!now) return [];
+  const changed = new Set(demoSoundChanges(now, before));
+  const parts: DemoSoundPart[] = [];
+  if (now.key || changed.has('key')) parts.push({ field: 'key', text: now.key || 'No key', changed: changed.has('key') });
+  if (now.bpm || changed.has('bpm')) parts.push({ field: 'bpm', text: now.bpm ? `${now.bpm}\u00a0bpm` : 'No tempo', changed: changed.has('bpm') });
+  if (changed.has('sound')) parts.push({ field: 'sound', text: now.sound ? 'New sound' : 'No sound', changed: true });
+  if (changed.has('instruments')) parts.push({ field: 'instruments', text: now.instruments.length ? 'New instruments' : 'No instruments', changed: true });
+  if (changed.has('instrumental')) parts.push({ field: 'instrumental', text: now.instrumental ? 'Instrumental' : 'With vocals', changed: true });
+  return parts;
+}

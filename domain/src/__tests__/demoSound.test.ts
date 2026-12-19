@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { demoSoundLine, demoSoundOf, parseDemoSound } from '../demoSound';
+import { demoSoundChanges, demoSoundLine, demoSoundOf, demoSoundParts, parseDemoSound } from '../demoSound';
 
 describe('demo sound snapshot (#208)', () => {
   it('R1: copies key, tempo, sound, instruments and Instrumental from the song', () => {
@@ -37,5 +37,42 @@ describe('demo sound snapshot (#208)', () => {
     expect(demoSoundLine(demoSoundOf({ key: 'A major' }))).toBe('A major');
     expect(demoSoundLine(demoSoundOf({ sound: 'only a sound' }))).toBe('');
     expect(demoSoundLine(undefined)).toBe('');
+  });
+});
+
+describe('what changed between demos (#209)', () => {
+  const base = demoSoundOf({ key: 'G major', bpm: 92, sound: 'warm folk', instruments: ['nylon guitar'] });
+
+  it('R5: marks each changed field, and no unchanged field', () => {
+    expect(demoSoundChanges(base, base)).toEqual([]);
+    expect(demoSoundChanges({ ...base, bpm: 72 }, base)).toEqual(['bpm']);
+    expect(demoSoundChanges({ ...base, key: 'D minor', sound: 'dusty soul' }, base)).toEqual(['key', 'sound']);
+    expect(demoSoundChanges({ ...base, instruments: ['nylon guitar', 'cello'], instrumental: true }, base)).toEqual(['instruments', 'instrumental']);
+  });
+
+  it('R5: no marks when either demo has no snapshot', () => {
+    expect(demoSoundChanges(base, null)).toEqual([]);
+    expect(demoSoundChanges(undefined, base)).toEqual([]);
+  });
+
+  it('R5: the parts show key and tempo, and a word for each other change', () => {
+    expect(demoSoundParts(base, base)).toEqual([
+      { field: 'key', text: 'G major', changed: false },
+      { field: 'bpm', text: '92\u00a0bpm', changed: false },
+    ]);
+    expect(demoSoundParts({ ...base, bpm: 72, sound: 'dusty soul' }, base).map((p) => [p.text, p.changed])).toEqual([
+      ['G major', false],
+      ['72\u00a0bpm', true],
+      ['New sound', true],
+    ]);
+    expect(demoSoundParts({ ...base, key: '', bpm: null, instruments: [], instrumental: true }, base).map((p) => p.text)).toEqual([
+      'No key',
+      'No tempo',
+      'No instruments',
+      'Instrumental',
+    ]);
+    // The oldest demo, or one after an old demo with no snapshot, has no marks.
+    expect(demoSoundParts(base, undefined).every((p) => !p.changed)).toBe(true);
+    expect(demoSoundParts(undefined, base)).toEqual([]);
   });
 });
