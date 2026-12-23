@@ -44,6 +44,10 @@ Owner, 2026-12-16: "I really want to try out the open router google Lyra song ge
 - **Demos stay on the device** (`demos/<song id>/`), not in the iCloud Drive or Google Drive backup. The demos of a deleted song (a tombstone) go at the next launch, so Undo of a delete keeps them. A song that is only missing from the list (a damaged file, a file from a newer app) keeps its demos.
 - **Play from the share sheet first.** An in-app player needs `expo-audio`, a native module, so it comes with the next native build. (Done: see "Play song demos in the app with expo-audio", 2026-12-16.)
 
+### 2026-12-23: iCloud backup uses react-native-cloud-storage, in the hidden app folder
+
+Spike #9, part 1 (`docs/solutions/spikes/icloud-backup-library.md`). Keep `react-native-cloud-storage` (3.3.x) for iCloud Drive, with the `AppData` scope: the root of the app's iCloud container, which the Files app does not show. Each test app has its own container (`iCloud.app.versesandvinyl`, `iCloud.app.versesandvinyl.preview`), so a preview build never touches the backup of the owner's real songs. The backup code talks to a small `CloudFolder` port, so a switch to a small native module (the fallback) changes one file. Pending: the owner's device checklist in that file. Google Drive is part 2, after launch (owner, 2026-12-18).
+
 ### 2026-12-18: Automatic cloud backup ships in 1.0
 
 Owner, 2026-12-18 (launch thread): "We should def have the iCloud backups." Version 1.0 does not launch until automatic iCloud Drive backup works on iPhone and iPad: epic #4 (#9, #10, #13 to #16). Owner, 2026-12-18: "Google cloud we can work on but I don't want to hold up the app in that." Google Drive backup for Android does not block 1.0: Android launches with songs on the device, the "Back up my songs" zip and Android's own device backup, and Google Drive follows in an update. The launch epic #203 waits on iCloud only.
