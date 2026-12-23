@@ -37,6 +37,16 @@ Owner, 2026-12-16: "I really want to try out the open router google Lyra song ge
 - **Demos stay on the device** (`demos/<song id>/`), not in the iCloud Drive or Google Drive backup. The demos of a deleted song (a tombstone) go at the next launch, so Undo of a delete keeps them. A song that is only missing from the list (a damaged file, a file from a newer app) keeps its demos.
 - **Play from the share sheet first.** An in-app player needs `expo-audio`, a native module, so it comes with the next native build. (Done: see "Play song demos in the app with expo-audio", 2026-12-16.)
 
+### 2026-12-18: Automatic cloud backup ships in 1.0
+
+Owner, 2026-12-18 (launch thread): "We should def have the iCloud backups." Version 1.0 does not launch until automatic iCloud Drive backup works on iPhone and iPad: epic #4 (#9, #10, #13 to #16). Owner, 2026-12-18: "Google cloud we can work on but I don't want to hold up the app in that." Google Drive backup for Android does not block 1.0: Android launches with songs on the device, the "Back up my songs" zip and Android's own device backup, and Google Drive follows in an update. The launch epic #203 waits on iCloud only.
+
+### 2026-12-18: Free, with a one-time Pro unlock
+
+Owner, 2026-12-18 (launch thread, decision card): "Free + one-time Pro ($9.99)". Core writing stays free. Pro is one purchase, no subscription, no ads, no server: the purchase goes through Apple or Google, and the device checks it. Backup is never in Pro. Defaults until the owner changes them: $6.99 in launch month; Pro = unlimited albums, full History, the helpers, themes; founders get Pro free. Reasons and the app changes: `docs/launch/business-model.md`. Work: #194, #195 (epic #203).
+
+Purchases use `expo-iap` on the device: StoreKit on iOS and Play Billing on Android, through the OS. The app sends nothing to a purchase server of ours or of a third party (never IAPKit or RevenueCat). Spike: `docs/solutions/spikes/in-app-purchase.md` (#194).
+
 ### 2026-12-14: A music helper: demos with Google Lyria, the songwriter's own key
 Owner, 2026-12-14: "I want to investigate if we could use ai music generation services to create the tracks for a song. ... I find myself trying the ideas in my Google flow music. I want to make this a feature. Configurable like the ai feature." The owner then chose "Yes, Google Lyria first" from four options (Lyria first, ElevenLabs first, phase 0 only, park it). Research: `docs/solutions/spikes/ai-music-demos-and-stems.md`. Epic: #168. Decision issue: #170.
 - **The app gets a music helper.** It makes a demo of a song, then stems and a mix in later phases.
