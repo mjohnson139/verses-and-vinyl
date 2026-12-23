@@ -45,12 +45,29 @@ So a preview build can never write over the backup of the owner's real songs. Th
 
 No manual steps in the Apple Developer portal are needed. EAS Build registers an iCloud container and assigns it to the App ID itself ("capability syncing"), but only with an Apple sign-in, which a cloud session does not have.
 
-1. Merge the native PR (part 2 of this spike), when it is ready.
-2. On the Mac, in `app/`, run `eas build --profile preview --platform ios`. Sign in to Apple when it asks. EAS adds the iCloud capability and the container `iCloud.app.versesandvinyl.preview`, and makes a new provisioning profile.
-3. Run `eas build --profile main --platform ios` the same way (container `iCloud.app.versesandvinyl`).
-4. Install both builds, and do the device checklist below.
+1. When part 2 is ready, paste the one command in the next section on the Mac, and sign in to Apple once. EAS makes both containers and new profiles, and builds both apps.
+2. Install both builds, and do the device checklist below.
 
 If capability syncing fails, make the containers by hand: Apple Developer → Identifiers → iCloud Containers → "+", then edit each App ID, turn on iCloud, and assign its container. Then build again.
+
+## Can the builds run without the owner's Mac? (checked 2026-12-23)
+
+Checked only: no build started and no credential changed.
+
+- **What EAS can do with no person:** a cloud build (`--non-interactive`) uses the credentials that EAS already holds. It can sync a capability (turn on iCloud for an App ID) only with an Apple session or an App Store Connect API key that can manage identifiers and profiles.
+- **What it cannot do with an API key:** Expo's docs, "iOS capabilities": iCloud containers "can all be automatically registered and assigned to your app. These assignments require Apple cookies authentication (running locally) as the official App Store Connect API does not support these operations." So making the container and assigning it to the App ID needs a person signed in to Apple at least once.
+- **What the account has now:** one App Store Connect API key in EAS, `[Expo] EAS Submit …`, role App Manager. EAS made it for `eas submit`. EAS does not use it for build credentials, and the role cannot manage certificates, identifiers and profiles.
+- **The provisioning profiles must change too.** The current internal profiles do not have the iCloud entitlement. After iCloud is on, EAS must make new ones, which a non-interactive cloud build cannot do without Apple access.
+
+**The smallest one-time step for the owner:** one paste in Terminal on the Mac, in `app/`, with one Apple sign-in:
+
+```sh
+eas build --profile preview --platform ios && eas build --profile main --platform ios
+```
+
+EAS then makes both containers, assigns them, turns on iCloud for both App IDs and makes new profiles. The builds run on EAS's servers, not on the Mac. After that, every later build and update runs from the cloud with no step by the owner, until another new capability.
+
+**A browser-only path (no Mac, more clicks):** in the Apple Developer site, make both containers and assign each to its App ID (Identifiers → iCloud Containers → "+"; then each App ID → iCloud → Configure). Then the owner must still delete the two old internal profiles in the Expo website (Project → Credentials → iOS), and a session's next cloud build will try to make new ones; that build fails without Apple access unless an App Store Connect API key with the Admin role is stored in EAS (an owner secret: `EXPO_ASC_API_KEY_PATH`, `EXPO_ASC_KEY_ID`, `EXPO_ASC_ISSUER_ID`, `EXPO_APPLE_TEAM_ID`). This is more work for the owner once, but it lets sessions handle later capability changes. Recommended only if more new capabilities come (for example push or in-app purchase changes).
 
 ## The port (for #14 and #16)
 
