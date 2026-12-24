@@ -5,8 +5,8 @@
  * song this device has newer, or different at the same time, is kept as a
  * version; a song it replaces is saved as a version first.
  */
-import { checkpoint, isAlbumFile, isNewerAlbum, isTombstone, makeVersion, newId, parseStoredSong, readAlbum, sameContent, snapshotOf } from '@verses-and-vinyl/domain';
-import type { Album, ID, IdFactory, Song, Version } from '@verses-and-vinyl/domain';
+import { checkpoint, isAlbumFile, isBandFile, isNewerAlbum, isNewerBand, isTombstone, makeVersion, newId, parseStoredSong, readAlbum, readBand, sameContent, snapshotOf } from '@verses-and-vinyl/domain';
+import type { Album, Band, ID, IdFactory, Song, Version } from '@verses-and-vinyl/domain';
 import { strFromU8, unzipSync } from 'fflate';
 import type { ExportedSong } from '../store';
 import { UNSAVED_CHANGES } from './backup';
@@ -24,6 +24,8 @@ export interface ReadResult {
   songs: Incoming[];
   /** Album files found next to the songs. Always set by `readIncoming`. */
   albums?: Album[];
+  /** Band files found next to the songs. */
+  bands?: Band[];
   unreadable: number;
   newer: number;
 }
@@ -56,6 +58,13 @@ function readOne(text: string, makeId: IdFactory, out: ReadResult): void {
     const album = readAlbum(raw);
     if (album) (out.albums ??= []).push(album);
     else if (isNewerAlbum(raw)) out.newer++;
+    else out.unreadable++;
+    return;
+  }
+  if (isBandFile(raw)) {
+    const band = readBand(raw);
+    if (band) (out.bands ??= []).push(band);
+    else if (isNewerBand(raw)) out.newer++;
     else out.unreadable++;
     return;
   }
@@ -125,6 +134,10 @@ export interface RestoreCounts {
   albumsUpdated?: number;
   /** Albums in the file that the device already had as they are. Missing means 0. */
   albumsUnchanged?: number;
+  /** As the album counts, for bands. A band this device deleted counts as unchanged. */
+  bandsAdded?: number;
+  bandsUpdated?: number;
+  bandsUnchanged?: number;
 }
 export interface RestorePlan {
   ops: RestoreOp[];
@@ -184,41 +197,63 @@ export function planRestore(read: ReadResult, device: DeviceView, now: number, m
   return { ops, counts };
 }
 
-export interface AlbumRestorePlan {
-  save: Album[];
+interface MergePlan<T> {
+  save: T[];
   added: number;
   updated: number;
   unchanged: number;
 }
+export type AlbumRestorePlan = MergePlan<Album>;
+export type BandRestorePlan = MergePlan<Band>;
 
-/** Merges albums by id: no device album with that id adds, an older one is replaced, else unchanged. Of two incoming copies, the newer wins. */
-export function planAlbumRestore(incoming: Album[], device: Album[]): AlbumRestorePlan {
-  const best = new Map<ID, Album>();
-  for (const a of incoming) {
-    const seen = best.get(a.id);
-    if (!seen || a.updatedAt > seen.updatedAt) best.set(a.id, a);
+/** Merges by id: no device item with that id adds, an older one is replaced, else unchanged. Of two incoming copies, the newer wins. */
+function mergeById<T extends { id: ID; updatedAt: number }>(incoming: T[], device: T[], isDeleted: (item: T) => boolean): MergePlan<T> {
+  const best = new Map<ID, T>();
+  for (const item of incoming) {
+    const seen = best.get(item.id);
+    if (!seen || item.updatedAt > seen.updatedAt) best.set(item.id, item);
   }
-  const mine = new Map(device.map((a) => [a.id, a] as const));
-  const plan: AlbumRestorePlan = { save: [], added: 0, updated: 0, unchanged: 0 };
-  for (const album of best.values()) {
-    const have = mine.get(album.id);
-    if (!have) plan.added++;
-    else if (have.updatedAt < album.updatedAt) plan.updated++;
-    else {
+  const mine = new Map(device.map((item) => [item.id, item] as const));
+  const plan: MergePlan<T> = { save: [], added: 0, updated: 0, unchanged: 0 };
+  for (const item of best.values()) {
+    const have = mine.get(item.id);
+    if (isDeleted(item) || (have && have.updatedAt >= item.updatedAt)) {
       plan.unchanged++;
       continue;
     }
-    plan.save.push(album);
+    if (have) plan.updated++;
+    else plan.added++;
+    plan.save.push(item);
   }
   return plan;
 }
 
+export function planAlbumRestore(incoming: Album[], device: Album[]): AlbumRestorePlan {
+  return mergeById(incoming, device, () => false);
+}
+
+/** As albums, but a band deleted on this device at or after the incoming copy's time stays deleted. */
+export function planBandRestore(incoming: Band[], device: Band[], deleted: { id: ID; updatedAt: number }[]): BandRestorePlan {
+  const deletedAt = new Map(deleted.map((d) => [d.id, d.updatedAt] as const));
+  return mergeById(incoming, device, (band) => (deletedAt.get(band.id) ?? -Infinity) >= band.updatedAt);
+}
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** "Added 2 albums, updated 1 album", or '' when nothing was added or updated. */
+function changedSentence(added: number, updated: number, one: string, many: string): string {
+  const group: string[] = [];
+  if (added) group.push(`Added ${plural(added, one, many)}`);
+  if (updated) group.push(`updated ${plural(updated, one, many)}`);
+  return group.join(', ').replace(/^./, (ch) => ch.toUpperCase());
+}
 
 /** What the library says afterwards. */
 export function restoreMessage(c: RestoreCounts): string {
-  const albumsAdded = c.albumsAdded ?? 0;
-  const albumsUpdated = c.albumsUpdated ?? 0;
+  const extras = [
+    changedSentence(c.albumsAdded ?? 0, c.albumsUpdated ?? 0, 'album', 'albums'),
+    changedSentence(c.bandsAdded ?? 0, c.bandsUpdated ?? 0, 'band', 'bands'),
+  ].filter(Boolean);
   const group: string[] = [];
   if (c.added) group.push(`Added ${plural(c.added, 'song', 'songs')}`);
   if (c.updated) group.push(`updated ${c.updated}`);
@@ -226,12 +261,10 @@ export function restoreMessage(c: RestoreCounts): string {
   const sentences: string[] = [];
   if (group.length) sentences.push(group.join(', ').replace(/^./, (ch) => ch.toUpperCase()));
   else if (c.unchanged > 0) sentences.push('Every song was already here');
-  else if (!albumsAdded && !albumsUpdated && c.albumsUnchanged) sentences.push('Every album was already here');
-  else if (!albumsAdded && !albumsUpdated && !c.unreadable && !c.newer) sentences.push('No songs in that file');
-  const albumGroup: string[] = [];
-  if (albumsAdded) albumGroup.push(`Added ${plural(albumsAdded, 'album', 'albums')}`);
-  if (albumsUpdated) albumGroup.push(`updated ${plural(albumsUpdated, 'album', 'albums')}`);
-  if (albumGroup.length) sentences.push(albumGroup.join(', ').replace(/^./, (ch) => ch.toUpperCase()));
+  else if (!extras.length && c.albumsUnchanged) sentences.push('Every album was already here');
+  else if (!extras.length && c.bandsUnchanged) sentences.push('Every band was already here');
+  else if (!extras.length && !c.unreadable && !c.newer) sentences.push('No songs in that file');
+  sentences.push(...extras);
   if (c.unreadable) sentences.push(`Couldn't read ${plural(c.unreadable, 'file', 'files')}`);
   if (c.newer) sentences.push(`${plural(c.newer, 'song needs', 'songs need')} a newer version of the app`);
   return sentences.join('. ');
@@ -248,6 +281,10 @@ export interface RestoreDeps {
   /** With `saveAlbum`: the albums on the device, and a way to save one. Without both, albums in the file are skipped. */
   listAlbums?: () => Promise<Album[]>;
   saveAlbum?: (album: Album) => Promise<void>;
+  /** As the album pair, for bands. `listDeletedBands` keeps a deleted band deleted. */
+  listBands?: () => Promise<Band[]>;
+  saveBand?: (band: Band) => Promise<void>;
+  listDeletedBands?: () => Promise<{ id: ID; updatedAt: number }[]>;
   now: () => number;
   makeId?: IdFactory;
 }
@@ -302,7 +339,17 @@ export async function restoreSongs(files: IncomingFile[], deps: RestoreDeps): Pr
       }
       Object.assign(counts, { albumsAdded: albums.added, albumsUpdated: albums.updated, albumsUnchanged: albums.unchanged });
     }
-    return { message: restoreMessage(counts), changed: ops.length > 0 || albumsChanged };
+    let bandsChanged = false;
+    if (deps.listBands && deps.saveBand && read.bands?.length) {
+      const deleted = deps.listDeletedBands ? await deps.listDeletedBands() : [];
+      const bands = planBandRestore(read.bands, await deps.listBands(), deleted);
+      for (const band of bands.save) {
+        await deps.saveBand(band);
+        applied = bandsChanged = true;
+      }
+      Object.assign(counts, { bandsAdded: bands.added, bandsUpdated: bands.updated, bandsUnchanged: bands.unchanged });
+    }
+    return { message: restoreMessage(counts), changed: ops.length > 0 || albumsChanged || bandsChanged };
   } catch {
     return { message: RESTORE_FAILED, changed: applied };
   }

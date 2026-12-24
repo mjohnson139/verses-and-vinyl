@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import {
-  BAND_NAME_MAX, PLAYERS_MAX, cleanPlayers, createBand, deleteBand, isNewerBand, makeBandTombstone, playerPrompt, readBand, renameBand,
-  setBand, setBandPlayers, songPlayers, songWithBand, songsUsingBand, type Band,
+  BAND_NAME_MAX, PLAYERS_MAX, cleanPlayers, createBand, deleteBand, isBandFile, isNewerBand, makeBandTombstone, playerPrompt, readBand, renameBand,
+  setBand, setBandPlayers, sortBands, songPlayers, songWithBand, songsUsingBand, type Band,
 } from '../bands';
 import { demoPrompt, flowMusicText, soundBrief, soundPrompt } from '../sound';
 import { parseStoredSong } from '../stored';
@@ -154,5 +154,17 @@ describe('band edits', () => {
     expect(renameBand(b, 'Night Bus').name).toBe('Night Bus');
     expect(setBandPlayers(b, [{ instrument: 'banjo' }])).toBe(b);
     expect(setBandPlayers(b, []).players).toEqual([]);
+  });
+});
+
+describe('band files and order', () => {
+  it('isBandFile takes a players list with no sections and no trackIds', () => {
+    expect(isBandFile({ id: 'a', players: [] })).toBe(true);
+    for (const raw of [null, [], {}, { players: 'x' }, { players: [], sections: {} }, { players: [], trackIds: [] }]) expect(isBandFile(raw)).toBe(false);
+  });
+
+  it('sortBands orders by name ignoring case, then id', () => {
+    const list = [{ id: '2', name: 'bravo' }, { id: '3', name: 'Alpha' }, { id: '1', name: 'Bravo' }];
+    expect(sortBands(list).map((b) => b.id)).toEqual(['3', '1', '2']);
   });
 });

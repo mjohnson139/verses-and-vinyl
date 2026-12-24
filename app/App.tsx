@@ -178,6 +178,7 @@ export default function App() {
         },
         exportSongs: () => store.exportSongs(),
         exportAlbums: () => store.exportAlbums(),
+        exportBands: () => store.exportBands(),
         share: shareFile,
         now: Date.now,
       }),
@@ -202,6 +203,9 @@ export default function App() {
           saveVersion: (id, version) => store.saveVersion(id, version),
           listAlbums: () => store.listAlbums(),
           saveAlbum: (album) => store.saveAlbum(album),
+          listBands: () => store.listBands(),
+          saveBand: (band) => store.saveBand(band),
+          listDeletedBands: () => store.listDeletedBands(),
           now: Date.now,
         });
         if (changed) {

@@ -8,7 +8,7 @@
 import { displayTitle } from '@verses-and-vinyl/domain';
 import { strToU8, zipSync } from 'fflate';
 import type { Zippable } from 'fflate';
-import type { ExportedAlbum, ExportedSong } from '../store';
+import type { ExportedAlbum, ExportedBand, ExportedSong } from '../store';
 
 export interface BackupFile {
   /** Path inside the zip: `<folder>/<song>.json`. */
@@ -74,6 +74,14 @@ export function albumBackupFiles(albums: ExportedAlbum[], folder: string): Backu
   );
 }
 
+/** One file per band in `<folder>/Bands/`, named as album files are. */
+export function bandBackupFiles(bands: ExportedBand[], folder: string): BackupFile[] {
+  return namedFiles(
+    bands.map((b) => ({ title: b.name, text: b.text, updatedAt: b.updatedAt })),
+    `${folder}/Bands`,
+  );
+}
+
 // A zip can only date a file between 1980 and 2099.
 const ZIP_MIN = Date.UTC(1980, 0, 2);
 const ZIP_MAX = Date.UTC(2099, 11, 30);
@@ -96,6 +104,8 @@ export interface BackupDeps {
   exportSongs: () => Promise<ExportedSong[]>;
   /** Every album as file text; when missing, no albums go in the zip. */
   exportAlbums?: () => Promise<ExportedAlbum[]>;
+  /** Every band as file text; when missing, no bands go in the zip. */
+  exportBands?: () => Promise<ExportedBand[]>;
   /** Hands the file to the share sheet (devices) or the browser's download (web). Resolves when the sheet closes. */
   share: (fileName: string, bytes: Uint8Array, mimeType: string) => Promise<void>;
   now: () => number;
@@ -117,7 +127,8 @@ export async function backUpSongs(deps: BackupDeps): Promise<BackupResult> {
     const now = deps.now();
     const name = backupName(new Date(now));
     const albums = deps.exportAlbums ? await deps.exportAlbums() : [];
-    const files = [...backupFiles(songs, name), ...albumBackupFiles(albums, name)];
+    const bands = deps.exportBands ? await deps.exportBands() : [];
+    const files = [...backupFiles(songs, name), ...albumBackupFiles(albums, name), ...bandBackupFiles(bands, name)];
     await deps.share(`${name}.zip`, zipBackup(files, now), BACKUP_MIME);
     return null;
   } catch {
