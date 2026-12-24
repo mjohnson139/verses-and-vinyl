@@ -541,3 +541,55 @@ test('R5, R6: changed settings are marked against the demo before; a tap shows e
   await page.getByTestId('demo-card').getByTestId('demo-row').first().scrollIntoViewIfNeeded();
   await shot(page, 'changes-all-1180');
 });
+
+// Use a demo's settings again (#210, epic #207: R7).
+test('R7: Use these settings puts a demo\'s settings into the song; one Undo puts the old ones back', async ({ page }) => {
+  await openApp(page);
+  await turnOnDemos(page);
+  await openSound(page);
+  const rows = page.getByTestId('demo-card').getByTestId('demo-row');
+  await makeDemo(page);
+  await page.getByTestId('sound-bpm').fill('72');
+  await page.getByTestId('sound-input').fill('dusty soul, tape hiss');
+  await makeDemo(page);
+  await expect(page.getByTestId('bpm-tag')).toHaveText('72 bpm');
+
+  // The newest demo has the song's settings now: no button.
+  await rows.nth(0).getByTestId('demo-info').click();
+  await expect(rows.nth(0).getByTestId('demo-use')).toHaveCount(0);
+  await expect(rows.nth(0).getByTestId('demo-use-same')).toHaveText('The song has these settings now.');
+  await rows.nth(0).getByTestId('demo-info').click();
+
+  // The older demo: its tempo and sound go back into the song.
+  await rows.nth(1).getByTestId('demo-info').click();
+  await shot(page, 'use-390');
+  await rows.nth(1).getByTestId('demo-use').click();
+  await expect(page.getByTestId('bpm-tag')).toHaveText('92 bpm');
+  await expect(page.getByTestId('sound-input')).toHaveValue('');
+  await expect(page.getByTestId('demo-note')).toContainText('To go back, tap Undo.');
+  await expect(rows.nth(1).getByTestId('demo-use-same')).toBeVisible();
+  await shot(page, 'used-390');
+
+  // One Undo puts both back.
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('bpm-tag')).toHaveText('72 bpm');
+  await expect(page.getByTestId('sound-input')).toHaveValue('dusty soul, tape hiss');
+  expect(await sent(page)).toHaveLength(2);
+
+  // The Demos library has no button: the song is not open there.
+  await page.getByTestId('back').click();
+  await page.getByTestId('demos-row').click();
+  const lib = page.getByTestId('demos-screen').getByTestId('demo-row');
+  await lib.nth(1).getByTestId('demo-info').click();
+  await expect(lib.nth(1).getByTestId('demo-details')).toBeVisible();
+  await expect(page.getByTestId('demos-screen').getByTestId('demo-use')).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.getByTestId('demos-open-song').click();
+  await page.getByTestId('mode-sound').click();
+  await page.getByTestId('demo-card').getByTestId('demo-row').nth(1).getByTestId('demo-info').click();
+  await page.getByTestId('demo-card').getByTestId('demo-use').scrollIntoViewIfNeeded();
+  await shot(page, 'use-320');
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await expect(page.getByTestId('demo-card').getByTestId('demo-use')).toBeVisible();
+  await shot(page, 'use-1180');
+});
