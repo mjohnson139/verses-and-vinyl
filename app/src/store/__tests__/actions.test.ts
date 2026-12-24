@@ -1,6 +1,7 @@
 import { createAlbum, createSong } from '@verses-and-vinyl/domain';
 import type { Album, IdFactory, Song } from '@verses-and-vinyl/domain';
 import { describe, expect, it } from 'vitest';
+import { songEntry } from '../core';
 import { libraryState, onActionRejected, REJECTED_TEXT, runAction, runSongAction, tryRunSongAction } from '../actions';
 
 const counter = (): IdFactory => {
@@ -74,5 +75,20 @@ describe('rejection notice', () => {
     await Promise.resolve();
     expect(seen).toEqual([REJECTED_TEXT, REJECTED_TEXT]);
     stop();
+  });
+});
+
+describe('runSongAction with bands (#214)', () => {
+  const band = { id: 'b1', name: 'The Porch', players: [{ instrument: 'banjo' }], createdAt: 1, updatedAt: 1, schemaVersion: 1 };
+
+  it('links a song to a band it is told about, and refuses an unknown one', () => {
+    const song = createSong(0);
+    expect(runSongAction(song, 'setBand', { bandId: 'b1' }, undefined, [band]).bandId).toBe('b1');
+    expect(tryRunSongAction(song, 'setBand', { bandId: 'b1' })).toBeNull();
+  });
+
+  it('the library row keeps the band link, for "Used in N songs"', () => {
+    expect(songEntry({ ...createSong(0), bandId: 'b1' }).bandId).toBe('b1');
+    expect(songEntry(createSong(0))).not.toHaveProperty('bandId');
   });
 });

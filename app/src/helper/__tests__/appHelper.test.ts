@@ -6,6 +6,7 @@ import { runReadTool } from '../appHelperRead';
 import { fakeToolProvider, toolEnd, toolUse } from '../chatProvider';
 import { ASKS, BLUE, fixtureLibrary, NOW, OLD, ROAD, scriptFor } from './fixtures/appHelperAsks';
 
+const BAND_ACTIONS = ['createBand', 'renameBand', 'setBandPlayers'];
 let n = 0;
 const makeId = () => `new${++n}`;
 const base = (provider: ReturnType<typeof fakeToolProvider>, ask = 'do it', state: AppState = fixtureLibrary()) => ({ ask, state, provider, now: NOW, makeId });
@@ -51,13 +52,25 @@ describe('askHelper', () => {
     await askHelper(base(provider, 'hello'));
     const req = provider.requests[0]!;
     expect(req.system).toBe(APP_HELPER_SYSTEM);
-    expect(req.tools.map((t) => t.name)).toEqual(['listSongs', 'listAlbums', 'readSong', 'searchSongs', ...catalogTools().map((t) => t.name)]);
+    const offered = catalogTools().map((t) => t.name).filter((name) => !BAND_ACTIONS.includes(name));
+    expect(req.tools.map((t) => t.name)).toEqual(['listSongs', 'listAlbums', 'readSong', 'searchSongs', ...offered]);
     const first = req.turns[0]!;
     if (first.role !== 'user') throw new Error('first turn');
     expect(first.text).toContain('hello');
     expect(first.text).toContain(`${BLUE} | Blue hours`);
     expect(first.text).toContain(`${ROAD} | Road songs | 2 songs`);
     expect(first.text).not.toContain('start_of_verse');
+  });
+
+  it('has no band action until the helper supports bands (#217), and refuses one that is called anyway', async () => {
+    const calls = BAND_ACTIONS.map((name) => ({ name, input: { name: 'The Porch', bandId: 'b1', players: [] } }));
+    const provider = fakeToolProvider([toolUse(calls), toolEnd('ok')]);
+    const out = await askHelper(base(provider, 'make a band'));
+    const tools = provider.requests[0]!.tools.map((t) => t.name);
+    for (const name of BAND_ACTIONS) expect(tools).not.toContain(name);
+    if (!out.ok) throw new Error(out.code);
+    expect(out.rows).toEqual([]);
+    expect(out.dropped.map((d) => d.name)).toEqual(BAND_ACTIONS);
   });
 
   it('caps the library summary', () => {

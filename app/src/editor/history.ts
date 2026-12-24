@@ -90,9 +90,13 @@ export const stepKey = {
   /** Typing in the Sound box on the Sound tab. */
   sound: 'sound',
   instrumental: 'instrumental',
-  /** Typing in one Instruments row on the Sound tab. */
+  /** Typing in one player's fields on the Band card. */
   instrument: (row: number) => `instrument:${row}`,
-  /** Adding or removing an Instruments row. */
+  qualities: (row: number) => `qualities:${row}`,
+  playerName: (row: number) => `player-name:${row}`,
+  /** Adding or removing a player row. */
   instrumentRows: 'instrument-rows',
+  /** Picking a band for the song. */
+  band: 'band',
   nudge: (chordId: ID) => `nudge:${chordId}`,
 } as const;

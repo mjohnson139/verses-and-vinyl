@@ -92,7 +92,7 @@ export interface DemoSoundPart {
 
 /**
  * The row line as parts (#209): the key and tempo when set, then a short word for each other setting that changed
- * ("New sound", "New instruments", "Instrumental" or "With vocals"). A removed key or tempo shows "No key" or
+ * ("New sound", "New band", "Instrumental" or "With vocals"). A removed key or tempo shows "No key" or
  * "No tempo" when it changed, so a change is never invisible.
  */
 export function demoSoundParts(now: DemoSound | null | undefined, before: DemoSound | null | undefined): DemoSoundPart[] {
@@ -102,7 +102,7 @@ export function demoSoundParts(now: DemoSound | null | undefined, before: DemoSo
   if (now.key || changed.has('key')) parts.push({ field: 'key', text: now.key || 'No key', changed: changed.has('key') });
   if (now.bpm || changed.has('bpm')) parts.push({ field: 'bpm', text: now.bpm ? `${now.bpm}\u00a0bpm` : 'No tempo', changed: changed.has('bpm') });
   if (changed.has('sound')) parts.push({ field: 'sound', text: now.sound ? 'New sound' : 'No sound', changed: true });
-  if (changed.has('instruments')) parts.push({ field: 'instruments', text: now.instruments.length ? 'New instruments' : 'No instruments', changed: true });
+  if (changed.has('instruments')) parts.push({ field: 'instruments', text: now.instruments.length ? 'New band' : 'No band', changed: true });
   if (changed.has('instrumental')) parts.push({ field: 'instrumental', text: now.instrumental ? 'Instrumental' : 'With vocals', changed: true });
   return parts;
 }

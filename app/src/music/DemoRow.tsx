@@ -117,7 +117,7 @@ export function DemoRow({ demo: d, before, onUse, player, uri, onShare, onDelete
 function SoundDetails({ sound: s, changed, onUse }: { sound: DemoSound; changed: readonly string[]; onUse?: (() => void) | null }) {
   const rows: [field: string, label: string, value: string][] = [
     ['sound', 'Sound', s.sound || 'None typed. The app made one from the song.'],
-    ['instruments', 'Instruments', s.instruments.length ? s.instruments.join('; ') : 'None'],
+    ['instruments', 'Band', s.instruments.length ? s.instruments.join('; ') : 'None'],
     ['instrumental', 'Vocals', s.instrumental ? 'Instrumental, no vocals' : 'Sung lyrics'],
     ['key', 'Key', s.key || 'None'],
     ['bpm', 'Tempo', s.bpm ? `${s.bpm}\u00a0bpm` : 'None'],
@@ -132,7 +132,7 @@ function SoundDetails({ sound: s, changed, onUse }: { sound: DemoSound; changed:
         </Text>
       ))}
       {onUse ? (
-        <Pressable testID="demo-use" style={({ pressed }) => [styles.useBtn, pressed && styles.pressed]} onPress={onUse} accessibilityRole="button" accessibilityHint="Puts this demo's key, tempo, sound, instruments and vocals into the song. Undo puts them back.">
+        <Pressable testID="demo-use" style={({ pressed }) => [styles.useBtn, pressed && styles.pressed]} onPress={onUse} accessibilityRole="button" accessibilityHint="Puts this demo's key, tempo, sound, band and vocals into the song. Undo puts them back.">
           <Text style={styles.useBtnText}>Use these settings</Text>
         </Pressable>
       ) : onUse === null ? (

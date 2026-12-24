@@ -1,5 +1,7 @@
 import type { Album } from '../../albums';
 import { counter, paperPlanets } from '../../__tests__/fixtures';
+import { songWithBand } from '../../bands';
+import { soundPrompt } from '../../sound';
 import type { Song } from '../../types';
 import { runCatalogAction, type AppState } from '..';
 
@@ -336,5 +338,45 @@ describe('album actions', () => {
     const st = run(before, 'deleteAlbum', { albumId: 'a1' });
     expect(st.albums.map((a) => a.id)).toEqual(['a2']);
     expect(st.songs).toBe(before.songs);
+  });
+});
+
+describe('band actions (#214)', () => {
+  const players = [{ instrument: 'banjo', qualities: 'bright' }];
+  const porch = () => run(demo(), 'createBand', { name: '  The   Porch ', players, songId: 's1' });
+
+  it('createBand saves the band, and links the song in the same action', () => {
+    const st = porch();
+    const band = st.bands![0]!;
+    expect(band).toMatchObject({ name: 'The Porch', players });
+    expect(song(st).bandId).toBe(band.id);
+    const unlinked = run(demo(), 'createBand', { name: 'Attic' });
+    expect(unlinked.bands![0]!.players).toEqual([]);
+    expect(unlinked.songs.map((s) => s.bandId)).toEqual(demo().songs.map(() => undefined));
+    expect(reject(demo(), 'createBand', { name: '  ' })).toMatch(/must not be empty/);
+    expect(reject(demo(), 'createBand', { name: 'x', songId: 'nope' })).toMatch(/No song/);
+  });
+
+  it('R1: one edit to a band shows in the prompt of both songs that use it', () => {
+    let st = porch();
+    const bandId = st.bands![0]!.id;
+    st = run(st, 'setBand', { songId: 's2', bandId });
+    st = run(st, 'setBandPlayers', { bandId, players: [{ instrument: 'banjo', qualities: 'slow and dry' }] });
+    for (const id of ['s1', 's2']) {
+      const prompt = soundPrompt(songWithBand(st.songs.find((s) => s.id === id)!, st.bands!));
+      expect(prompt).toContain('banjo (slow and dry)');
+      expect(prompt).not.toContain('bright');
+    }
+  });
+
+  it('renameBand and setBandPlayers stamp a changed band, and leave an unchanged one', () => {
+    const st = porch();
+    const bandId = st.bands![0]!.id;
+    expect(run(st, 'renameBand', { bandId, name: 'The Porch' })).toBe(st);
+    expect(run(st, 'setBandPlayers', { bandId, players })).toBe(st);
+    const later = runCatalogAction(st, 'renameBand', { bandId, name: 'Loft' }, { now: 999_999, makeId: () => 'x' });
+    expect(later.ok && later.state.bands![0]).toMatchObject({ name: 'Loft', updatedAt: 999_999 });
+    expect(reject(st, 'renameBand', { bandId: 'nope', name: 'x' })).toMatch(/no band/);
+    expect(reject(st, 'setBandPlayers', { bandId: 'nope', players: [] })).toMatch(/no band/);
   });
 });

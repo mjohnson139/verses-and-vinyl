@@ -24,7 +24,11 @@ function fixture(): AppState {
   const a = { ...paperPlanets(), id: 's1' };
   const b: Song = { ...paperPlanets(), id: 's2', title: 'Second 🎵' };
   b.sections = { ...b.sections, v1: { ...b.sections.v1!, lines: [{ id: 'e1', text: 'Emoji 🎵 line', chords: [{ id: 'e1c', symbol: 'C', offset: 6 }] }] } };
-  return { songs: [a, b], albums: [album('a1', ['s1', 's2']), album('a2', ['s2']), album('a3', [])] };
+  return {
+    songs: [a, b],
+    albums: [album('a1', ['s1', 's2']), album('a2', ['s2']), album('a3', [])],
+    bands: [{ id: 'b1', name: 'The Porch', players: [{ instrument: 'banjo' }], createdAt: 1, updatedAt: 1, schemaVersion: 1 }],
+  };
 }
 
 /** Real ids from the state, plus some that are not there. */
@@ -34,7 +38,7 @@ function ids(state: AppState) {
   const lines = songs.flatMap((s) => Object.values(s.sections).flatMap((x) => x.lines.map((l) => l.id)));
   const chords = songs.flatMap((s) => Object.values(s.sections).flatMap((x) => x.lines.flatMap((l) => l.chords.map((c) => c.id))));
   const occs = songs.flatMap((s) => s.arrangement.map((o) => o.id));
-  return { songs: songs.map((s) => s.id), albums: state.albums.map((a) => a.id), sections, lines, chords, occs };
+  return { songs: songs.map((s) => s.id), albums: state.albums.map((a) => a.id), bands: (state.bands ?? []).map((x) => x.id), sections, lines, chords, occs };
 }
 
 const JUNK: unknown[] = [null, undefined, 0, -1, 1.5, NaN, Infinity, '', 'x', 'x'.repeat(5000), true, [], [[]], {}, { a: { b: { c: [{}] } } }, JSON.parse('{"__proto__": {"songId": "s1"}}'), JSON.parse('{"constructor": 1}')];
@@ -59,7 +63,7 @@ function shaped(r: Rand, name: string, state: AppState): Record<string, unknown>
   const base: Record<string, () => unknown> = {
     songId: () => any(id.songs), albumId: () => any(id.albums), sectionId: () => any(id.sections), lineId: () => any(id.lines), afterLineId: () => any(id.lines),
     chordId: () => any(id.chords), occurrenceId: () => any(id.occs), title: () => pick(r, TEXTS), key: () => pick(r, ['', 'G major', 'E minor', 'H minor']),
-    bpm: () => pick(r, [null, 29, 30, 120, 300, 301, 99.5]), sound: () => pick(r, TEXTS), players: () => Array.from({ length: int(r, 0, 10) }, () => (r() < 0.2 ? pick(r, TEXTS) : { instrument: pick(r, TEXTS), qualities: pick(r, TEXTS) })), bandId: () => pick(r, [null, 'b1', 'nope', 7]), on: () => r() < 0.5, kind: () => pick(r, ['verse', 'chorus', 'bridge', 'solo']),
+    bpm: () => pick(r, [null, 29, 30, 120, 300, 301, 99.5]), sound: () => pick(r, TEXTS), players: () => Array.from({ length: int(r, 0, 10) }, () => (r() < 0.2 ? pick(r, TEXTS) : { instrument: pick(r, TEXTS), qualities: pick(r, TEXTS) })), bandId: () => pick(r, [null, 'b1', 'nope', 7, ...id.bands]), on: () => r() < 0.5, kind: () => pick(r, ['verse', 'chorus', 'bridge', 'solo']),
     name: () => pick(r, ['Road', '  ', 'x'.repeat(100), 'Pre-chorus']), delta: () => pick(r, [-1, 1, 0, 2]), dir: () => pick(r, [-1, 1, 0]),
     text: () => pick(r, TEXTS), at: () => int(r, -2, 60), offset: () => int(r, -2, 60), symbol: () => pick(r, NAMES), color: () => pick(r, ['pink', 'gold', 'red']),
     sections: () => newSections(r), songIds: () => Array.from({ length: int(r, 0, 3) }, () => any(id.songs)), to: () => int(r, -2, 5),
@@ -89,7 +93,10 @@ function valid(r: Rand, name: string, state: AppState): Record<string, unknown> 
     renameSong: { songId: song.id, title: pick(r, TEXTS) }, deleteSong: { songId: song.id }, setKey: { songId: song.id, key: pick(r, ['', 'A minor']) },
     setTempo: { songId: song.id, bpm: pick(r, [null, 60]) }, setSound: { songId: song.id, sound: pick(r, TEXTS) }, setInstrumental: { songId: song.id, on: r() < 0.5 },
     setPlayers: { songId: song.id, players: Array.from({ length: int(r, 0, 4) }, () => ({ instrument: pick(r, ['nylon guitar', '', ' brushed drums ']), qualities: pick(r, ['warm', '']) })) },
-    setBand: { songId: song.id, bandId: null },
+    setBand: { songId: song.id, bandId: r() < 0.5 ? null : state.bands?.[0]?.id ?? null },
+    createBand: { name: pick(r, ['Porch', 'Attic']), players: [{ instrument: pick(r, ['cello', '']) }], songId: r() < 0.5 ? song.id : undefined },
+    renameBand: { bandId: state.bands?.[0]?.id, name: pick(r, ['Attic', 'Loft']) },
+    setBandPlayers: { bandId: state.bands?.[0]?.id, players: Array.from({ length: int(r, 0, 3) }, () => ({ instrument: pick(r, ['cello', '']), qualities: pick(r, ['warm', '']) })) },
     addSection: { songId: song.id, kind: pick(r, ['verse', 'chorus', 'bridge', 'custom']), name: pick(r, ['', 'Mid']) }, repeatChorus: { songId: song.id },
     moveSection: { songId: song.id, occurrenceId: occ?.id, delta: pick(r, [-1, 1]) }, removeSection: { songId: song.id, occurrenceId: occ?.id },
     unlinkSection: { songId: song.id, occurrenceId: occ?.id }, renameSection: { songId: song.id, sectionId: section.id, name: pick(r, ['Verse 9', 'Hook']) },
@@ -137,9 +144,9 @@ function expectStamped(before: AppState, after: AppState, raw: unknown, now: num
     else if (v && typeof v === 'object') Object.values(v).forEach(walk);
   };
   walk(raw);
-  for (const [list, key] of [['songs', 'songs'], ['albums', 'albums']] as const) {
-    for (const item of after[key] as { id: string; updatedAt: number }[]) {
-      const old = (before[list] as { id: string }[]).find((x) => x.id === item.id);
+  for (const [list, key] of [['songs', 'songs'], ['albums', 'albums'], ['bands', 'bands']] as const) {
+    for (const item of (after[key] ?? []) as { id: string; updatedAt: number }[]) {
+      const old = ((before[list] ?? []) as { id: string }[]).find((x) => x.id === item.id);
       if (old === undefined || old === item) continue;
       expect(item.updatedAt).toBe(now);
     }

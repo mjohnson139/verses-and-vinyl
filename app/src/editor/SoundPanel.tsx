@@ -1,17 +1,21 @@
-import { INSTRUMENT_MAX, PLAYERS_MAX, flowMusicText, newId, soundBrief, soundPrompt, SOUND_MAX } from '@verses-and-vinyl/domain';
-import type { Player, Song } from '@verses-and-vinyl/domain';
+import { flowMusicText, newId, songWithBand, soundBrief, soundPrompt, SOUND_MAX } from '@verses-and-vinyl/domain';
+import type { Band, Song } from '@verses-and-vinyl/domain';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type { TextStyle } from 'react-native';
-import { ChevronDownIcon, PlusIcon, TrashIcon } from '../ui/icons';
+import { ChevronDownIcon } from '../ui/icons';
 import { TextField } from '../ui/TextField';
-import { cardShadow, color, line, radius } from '../ui/theme';
+import { color } from '../ui/theme';
 import { DemoCard } from '../music/DemoCard';
 import { applyDemoSound } from '../music/demoSettings';
 import { useMusicEnabled } from '../music/useMusic';
 import { runSongAction } from '../store/actions';
+import type { OnBandAction } from '../store/actions';
+import type { SongEntry } from '../store';
+import { BandCard } from './BandCard';
 import { copyText } from './clipboard';
 import { stepKey } from './history';
+import { soundStyles } from './soundStyles';
 import { setTempoFromText } from './tempo';
 
 interface Props {
@@ -22,6 +26,10 @@ interface Props {
   onOpenKey: () => void;
   /** Every text box here is editable unless the song helper's review is on screen. */
   editable?: boolean;
+  /** The saved bands, the changes to them, and every other song's row (for the Band card). */
+  bands: Band[];
+  onBandAction: OnBandAction;
+  otherSongs: readonly Pick<SongEntry, 'bandId'>[];
 }
 
 type Copied = 'prompt' | 'brief' | 'flow' | null;
@@ -33,7 +41,7 @@ const noOutline = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as Tex
  * The Sound tab (prototype `soundHTML`, without artist profiles): what the song should sound like, its tempo,
  * key and Instrumental switch, and the prompt and brief for a music tool, the same text as in Export.
  */
-export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props) {
+export function SoundPanel({ song, onChange, onOpenKey, editable = true, bands, onBandAction, otherSongs }: Props) {
   const stored = String(song.bpm ?? '');
   // The tempo as typed; it shows the stored tempo again when the field is left.
   const [draft, setDraft] = useState(stored);
@@ -43,18 +51,13 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const prompt = soundPrompt(song);
+  // The song with its band's players, for the prompt, brief and demo. Never saved.
+  const played = songWithBand(song, bands);
+  const prompt = soundPrompt(played);
   // Song demos (#183) show only with their switch on and an OpenRouter key saved.
   const demosOn = useMusicEnabled();
-  // Each row edits one player's instrument; the player's name and qualities stay (the Band card, #214, edits them).
-  const players = song.players ?? [];
-  // Each add or remove is an Undo step of its own; typing in a row joins only the typing in that row.
-  const rowStep = useRef(0);
-  const rowsKey = () => `${stepKey.instrumentRows}:${++rowStep.current}`;
-  const setRows = (edit: (rows: Player[]) => Player[], key: string) =>
-    onChange((latest) => runSongAction(latest, 'setPlayers', { players: edit([...(latest.players ?? [])]) }), key);
   const copy = async (which: Exclude<Copied, null>) => {
-    const text = which === 'prompt' ? prompt : which === 'brief' ? soundBrief(song) : flowMusicText(song);
+    const text = which === 'prompt' ? prompt : which === 'brief' ? soundBrief(played) : flowMusicText(played);
     // No clipboard on the device yet: the share sheet has Copy (as in Export).
     if (!copyText) {
       await Share.share({ message: text }).catch(() => undefined);
@@ -73,17 +76,17 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
 
   return (
     <View testID="sound-panel">
-      <View style={styles.sec}>
-        <View style={styles.sechd}>
-          <Text style={styles.stag}>Sound</Text>
+      <View style={soundStyles.sec}>
+        <View style={soundStyles.sechd}>
+          <Text style={soundStyles.stag}>Sound</Text>
         </View>
-        <View style={styles.card}>
+        <View style={soundStyles.card}>
           <TextInput
             testID="sound-input"
             style={styles.sound}
             value={song.sound ?? ''}
             onChangeText={(text) => onChange((latest) => runSongAction(latest, 'setSound', { sound: text }), stepKey.sound)}
-            placeholder="Describe the sound: genre, instruments, mood, production…"
+            placeholder="Describe the sound: genre, mood, production…"
             placeholderTextColor={color.faint}
             accessibilityLabel="Sound description"
             multiline
@@ -94,58 +97,13 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
         </View>
       </View>
 
-      <View style={styles.sec}>
-        <View style={styles.sechd}>
-          <Text style={styles.stag}>Instruments</Text>
-        </View>
-        <View style={styles.card} testID="instruments">
-          {players.map(({ instrument: text }, row) => (
-            <View key={row} style={styles.instRow}>
-              <TextField
-                testID="instrument-input"
-                boxStyle={styles.instInput}
-                style={styles.input}
-                value={text}
-                onChangeText={(next) => setRows((rows) => rows.map((x, i) => (i === row ? { ...x, instrument: next } : x)), stepKey.instrument(row))}
-                placeholder={row === 0 ? 'e.g. fingerpicked nylon guitar' : 'Another instrument'}
-                maxLength={INSTRUMENT_MAX}
-                editable={editable}
-                accessibilityLabel={`Instrument ${row + 1}`}
-              />
-              <Pressable
-                testID="instrument-remove"
-                style={({ pressed }) => [styles.remove, pressed && styles.pressed]}
-                onPress={() => setRows((rows) => rows.filter((_, i) => i !== row), rowsKey())}
-                disabled={!editable}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove instrument ${row + 1}`}
-                hitSlop={4}
-              >
-                <TrashIcon color={color.muted} size={18} />
-              </Pressable>
-            </View>
-          ))}
-          {players.length < PLAYERS_MAX ? (
-            <Pressable
-              testID="instrument-add"
-              style={({ pressed }) => [styles.add, pressed && styles.pressed]}
-              onPress={() => setRows((rows) => [...rows, { instrument: '' }], rowsKey())}
-              disabled={!editable}
-              accessibilityRole="button"
-            >
-              <PlusIcon color={color.ink} size={16} />
-              <Text style={styles.addText}>Add instrument</Text>
-            </Pressable>
-          ) : null}
-          <Text style={styles.hint}>Each instrument is a short prompt. The prompt below uses them, in this order.</Text>
-        </View>
-      </View>
+      <BandCard song={song} bands={bands} otherSongs={otherSongs} onChange={onChange} onBandAction={onBandAction} editable={editable} />
 
-      <View style={styles.sec}>
-        <View style={styles.sechd}>
-          <Text style={styles.stag}>Details</Text>
+      <View style={soundStyles.sec}>
+        <View style={soundStyles.sechd}>
+          <Text style={soundStyles.stag}>Details</Text>
         </View>
-        <View style={styles.card}>
+        <View style={soundStyles.card}>
           <View style={styles.dets}>
             <View style={styles.field}>
               <Text style={styles.label}>Tempo</Text>
@@ -173,7 +131,7 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
               <Text style={styles.label}>Key</Text>
               <Pressable
                 testID="sound-key"
-                style={({ pressed }) => [styles.input, styles.select, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.input, styles.select, pressed && soundStyles.pressed]}
                 onPress={onOpenKey}
                 disabled={!editable}
                 accessibilityRole="button"
@@ -205,18 +163,18 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
         </View>
       </View>
 
-      <View style={styles.sec}>
-        <View style={styles.sechd}>
-          <Text style={styles.stag}>Prompt</Text>
+      <View style={soundStyles.sec}>
+        <View style={soundStyles.sechd}>
+          <Text style={soundStyles.stag}>Prompt</Text>
         </View>
-        <View style={styles.card}>
+        <View style={soundStyles.card}>
           <Text style={styles.preview} testID="sound-preview" selectable>
             {prompt}
           </Text>
           <View style={styles.buttons}>
             <Pressable
               testID="sound-copy-prompt"
-              style={({ pressed }) => [styles.use, copied === 'prompt' && styles.useDone, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.use, copied === 'prompt' && styles.useDone, pressed && soundStyles.pressed]}
               onPress={() => void copy('prompt')}
               accessibilityRole="button"
             >
@@ -224,7 +182,7 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
             </Pressable>
             <Pressable
               testID="sound-copy-brief"
-              style={({ pressed }) => [styles.use, styles.alt, copied === 'brief' && styles.useDone, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.use, styles.alt, copied === 'brief' && styles.useDone, pressed && soundStyles.pressed]}
               onPress={() => void copy('brief')}
               accessibilityRole="button"
             >
@@ -232,23 +190,24 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
             </Pressable>
             <Pressable
               testID="sound-copy-flow"
-              style={({ pressed }) => [styles.use, styles.alt, copied === 'flow' && styles.useDone, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.use, styles.alt, copied === 'flow' && styles.useDone, pressed && soundStyles.pressed]}
               onPress={() => void copy('flow')}
               accessibilityRole="button"
             >
               <Text style={[styles.useText, styles.altText, copied === 'flow' && styles.useTextDone]}>{copied === 'flow' ? 'Copied' : 'Copy for Flow Music'}</Text>
             </Pressable>
           </View>
-          <Text style={styles.hint}>Paste the prompt into the Sound box of Flow Music or another music tool. Copy for Flow Music adds the lyrics with their section labels. The brief spells out every setting for agents and other systems.</Text>
+          <Text style={soundStyles.hint}>Paste the prompt into the Sound box of Flow Music or another music tool. Copy for Flow Music adds the lyrics with their section labels. The brief spells out every setting for agents and other systems.</Text>
         </View>
       </View>
       {demosOn ? (
         <DemoCard
           key={song.id}
           song={song}
+          bands={bands}
           // One edit, with an Undo step of its own (a new id, so two uses never join, even after a tab switch), so one
           // Undo puts all five settings back (#210).
-          onUse={editable ? (s) => onChange((latest) => applyDemoSound(latest, s), `demo-settings:${newId()}`) : undefined}
+          onUse={editable ? (s) => onChange((latest) => applyDemoSound(latest, s, bands), `demo-settings:${newId()}`) : undefined}
         />
       ) : null}
     </View>
@@ -256,28 +215,6 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
 }
 
 const styles = StyleSheet.create({
-  sec: { marginBottom: 24 },
-  sechd: { flexDirection: 'row', gap: 8, marginBottom: 8, marginLeft: 2, minHeight: 36, alignItems: 'center' },
-  // The grey-violet tag of the prototype's Sound page (`.stag.sound`).
-  stag: {
-    fontSize: 14,
-    fontWeight: '800',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    overflow: 'hidden',
-    transform: [{ rotate: '-2deg' }],
-    backgroundColor: color.otherBg,
-    color: color.ink,
-  },
-  card: {
-    backgroundColor: color.card,
-    borderWidth: line.width,
-    borderColor: line.color,
-    borderRadius: radius.card,
-    padding: 14,
-    ...cardShadow,
-  },
   sound: { ...noOutline, minHeight: 120, padding: 0, fontSize: 17, lineHeight: 25, fontWeight: '500', color: color.ink },
   dets: { flexDirection: 'row', gap: 12 },
   field: { flex: 1, gap: 6 },
@@ -296,11 +233,4 @@ const styles = StyleSheet.create({
   altText: { color: color.verseInk },
   useDone: { backgroundColor: color.pink },
   useTextDone: { color: '#FFFFFF' },
-  pressed: { opacity: 0.7 },
-  hint: { fontSize: 14, lineHeight: 20, color: color.muted },
-  instRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-  instInput: { flex: 1 },
-  remove: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  add: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, minHeight: 44, paddingHorizontal: 12, borderRadius: 12, borderWidth: 2, borderColor: color.border, marginBottom: 10 },
-  addText: { fontSize: 14, fontWeight: '800', color: color.ink },
 });

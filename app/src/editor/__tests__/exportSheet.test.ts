@@ -23,6 +23,18 @@ function song(): Song {
   return { ...s, title: 'Morning Light' };
 }
 
+describe('exportText with a band (#214)', () => {
+  it('puts the band players in the prompt and the brief', () => {
+    const band = { id: 'b1', name: 'The Porch', players: [{ instrument: 'banjo', name: 'Sam' }], createdAt: 1, updatedAt: 1, schemaVersion: 1 };
+    const s = { ...song(), bandId: 'b1', players: [{ instrument: 'cello' }] };
+    for (const format of ['prompt', 'brief'] as const) {
+      expect(exportText(s, format, [band])).toContain('banjo');
+      expect(exportText(s, format, [band])).not.toMatch(/cello|Sam/);
+      expect(exportText(s, format)).toContain('cello');
+    }
+  });
+});
+
 describe('exportText', () => {
   it('writes the repeated chorus out each time in Lyrics', () => {
     expect(exportText(song(), 'lyrics')).toBe('[Verse 1]\nFirst line\nSecond line\n\n[Chorus]\nSing it\n\n[Chorus]\nSing it');

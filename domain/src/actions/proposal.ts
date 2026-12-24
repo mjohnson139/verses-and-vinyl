@@ -147,7 +147,7 @@ export interface Changed {
 }
 
 /** The ids of songs and albums that differ between two states: a different updatedAt, or added or gone. */
-// Bands are not compared yet: no action edits a band. Add them here with the first band action (#217).
+// Bands are not compared yet: the helper has no band tool. Add them here when it gets them (#217).
 export function stateChanged(base: AppState, current: AppState): Changed {
   const diff = (a: { id: string; updatedAt: number }[], b: { id: string; updatedAt: number }[]) => {
     const before = new Map(a.map((x) => [x.id, x.updatedAt]));

@@ -20,6 +20,11 @@ const SUMMARY_ALBUMS_MAX = 100;
 export const MAX_ROWS = 200;
 export const OUT_OF_TURNS_NOTE = 'I ran out of steps, so this list may be missing something.';
 
+/** The catalog's band actions, which the helper does not have until it supports bands (#217). */
+const HELD_BACK = new Set(['createBand', 'renameBand', 'setBandPlayers']);
+const helperTools = () => catalogTools().filter((t) => !HELD_BACK.has(t.name));
+const helperAction = (name: string) => (HELD_BACK.has(name) ? undefined : actionByName(name));
+
 export interface AskArgs {
   ask: string;
   state: AppState;
@@ -109,7 +114,7 @@ export async function askHelper(args: AskArgs): Promise<AskResult> {
 
 async function runAsk(args: AskArgs): Promise<AskResult> {
   const { ask, state, provider, now, makeId, signal, maxTurns = MAX_TURNS } = args;
-  const tools = [...READ_TOOLS, ...catalogTools()];
+  const tools = [...READ_TOOLS, ...helperTools()];
   const turns: ToolTurn[] = [{ role: 'user', text: buildAskMessage(ask, state, args.unreadable) }];
   const rows: ProposalRow[] = [];
   const dropped: { name: string; reason: string }[] = [];
@@ -121,7 +126,7 @@ async function runAsk(args: AskArgs): Promise<AskResult> {
       dropped.push({ name: name.slice(0, 80), reason });
       return { id: call.id, content: `Not proposed: ${reason}`, isError: true };
     };
-    const action = actionByName(name);
+    const action = helperAction(name);
     if (!action) return fail(`There is no tool called "${name.slice(0, 80)}".`);
     if (rows.length >= MAX_ROWS) return fail(`Too many changes in one ask (the most is ${MAX_ROWS}).`);
     const v = action.validate(call.input, draft);
