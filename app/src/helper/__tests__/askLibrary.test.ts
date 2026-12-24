@@ -64,7 +64,7 @@ describe('createLibraryLoader', () => {
 describe('discardCommitted', () => {
   it('forgets the unsaved copy of every song that was saved or deleted, and no other', async () => {
     const discarded: string[] = [];
-    await discardCommitted({ discard: async (id) => void discarded.push(id) }, { savedSongs: ['a'], deletedSongs: ['b'], savedAlbums: ['c'], deletedAlbums: ['d'] });
+    await discardCommitted({ discard: async (id) => void discarded.push(id) }, { savedSongs: ['a'], deletedSongs: ['b'], savedAlbums: ['c'], deletedAlbums: ['d'], savedBands: ['e'], deletedBands: ['f'] });
     expect(discarded.sort()).toEqual(['a', 'b']);
   });
 });

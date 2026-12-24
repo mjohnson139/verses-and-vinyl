@@ -187,6 +187,16 @@ export function deleteBand<S extends Pick<Song, 'id' | 'bandId' | 'players'>>(
   return { songs: next, bands: bands.filter((b) => b.id !== bandId), changedSongIds: changed };
 }
 
+/** Bands sorted by name (case and accents ignored), then id. */
+export function sortBands<B extends Pick<Band, 'id' | 'name'>>(bands: readonly B[]): B[] {
+  return [...bands].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** True for a plain object with a `players` list and no `sections` or `trackIds`: a band file, not a song or album file. */
+export function isBandFile(raw: unknown): boolean {
+  return isObj(raw) && Array.isArray(raw.players) && !('sections' in raw) && !('trackIds' in raw);
+}
+
 /** An id that is safe as a file name: letters, digits, '_' and '-', 1 to 64 characters. */
 export function isSafeBandId(id: unknown): id is ID {
   return typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id);

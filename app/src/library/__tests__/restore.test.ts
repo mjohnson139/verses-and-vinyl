@@ -1,11 +1,12 @@
 import { createSong, parseStoredSong, snapshotOf } from '@verses-and-vinyl/domain';
-import type { Album, IdFactory, Song, Version } from '@verses-and-vinyl/domain';
+import type { Album, Band, IdFactory, Song, Version } from '@verses-and-vinyl/domain';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { createStore } from '../../store/core';
+import { createMemoryFs } from '../../store/memoryFs';
 import { createFakeFs } from '../../store/__tests__/fakeFs';
-import { UNSAVED_CHANGES, albumBackupFiles, backupFiles, zipBackup } from '../backup';
-import { RESTORE_FAILED, planAlbumRestore, planRestore, readIncoming, restoreMessage, restoreSongs } from '../restore';
+import { UNSAVED_CHANGES, albumBackupFiles, backUpSongs, backupFiles, zipBackup } from '../backup';
+import { RESTORE_FAILED, planAlbumRestore, planBandRestore, planRestore, readIncoming, restoreMessage, restoreSongs } from '../restore';
 import type { DeviceView, IncomingFile, ReadResult, RestoreDeps } from '../restore';
 import type { ExportedSong } from '../../store';
 
@@ -402,5 +403,92 @@ describe('albums on restore', () => {
     expect(await restoreSongs(files, base)).toEqual({ message: 'Added 1 album', changed: true });
     expect(saved).toHaveLength(1);
     expect((await restoreSongs(files, fake().deps)).changed).toBe(false);
+  });
+});
+
+describe('R4: bands in a restore', () => {
+  const band = (id: string, name: string, updatedAt: number): Band => ({ id, name, players: [{ instrument: 'banjo' }], createdAt: 1, updatedAt, schemaVersion: 1 });
+  const storeAt = (at: number) => createStore(createMemoryFs(), '/data', { now: () => at });
+  type S = ReturnType<typeof storeAt>;
+
+  async function backupOf(from: S): Promise<IncomingFile> {
+    let bytes: Uint8Array = new Uint8Array();
+    await from.saveSong(make('s1', 'words', 10));
+    await backUpSongs({
+      saveAll: async () => true,
+      exportSongs: () => from.exportSongs(),
+      exportBands: () => from.exportBands(),
+      share: async (_n, b) => void (bytes = b),
+      now: () => NOW,
+    });
+    return { name: 'B.zip', bytes };
+  }
+  const restoreInto = (to: S, f: IncomingFile) =>
+    restoreSongs([f], {
+      saveAll: async () => true,
+      exportSongs: () => to.exportSongs(),
+      listVersions: (id) => to.listVersions(id),
+      saveSong: (s) => to.saveSong(s),
+      saveVersion: (id, v) => to.saveVersion(id, v),
+      listBands: () => to.listBands(),
+      saveBand: (b) => to.saveBand(b),
+      listDeletedBands: () => to.listDeletedBands(),
+      now: () => NOW,
+    });
+  async function backupWith(b: Band) {
+    const from = storeAt(1);
+    await from.saveBand(b);
+    return backupOf(from);
+  }
+
+  it('R4: a backup brings a band back into an empty device', async () => {
+    const to = storeAt(1);
+    const b = band('b1', 'Porch', 20);
+    expect(await restoreInto(to, await backupWith(b))).toEqual({ message: 'Added 1 song. Added 1 band', changed: true });
+    expect(await to.listBands()).toEqual([b]);
+  });
+
+  it('R4: replaces an older device copy', async () => {
+    const to = storeAt(1);
+    await to.saveBand(band('b1', 'Old', 10));
+    await restoreInto(to, await backupWith(band('b1', 'New', 20)));
+    expect((await to.listBands()).map((b) => b.name)).toEqual(['New']);
+  });
+
+  it('R4: keeps a newer device copy', async () => {
+    const to = storeAt(1);
+    await to.saveBand(band('b1', 'Mine', 30));
+    await restoreInto(to, await backupWith(band('b1', 'Theirs', 20)));
+    expect((await to.listBands()).map((b) => b.name)).toEqual(['Mine']);
+  });
+
+  it.each([20, 25])('R4: a band deleted at %i stays deleted against a copy from 20', async (deletedAt) => {
+    const to = storeAt(deletedAt);
+    await to.saveBand(band('b1', 'Porch', 5));
+    await to.deleteBand('b1');
+    await restoreInto(to, await backupWith(band('b1', 'Porch', 20)));
+    expect(await to.listBands()).toEqual([]);
+    expect(await to.listDeletedBands()).toEqual([{ id: 'b1', updatedAt: deletedAt }]);
+  });
+
+  it('R4: a copy newer than the delete comes back, and the newer of two copies wins', () => {
+    const plan = planBandRestore([band('b1', 'v1', 30), band('b1', 'v2', 31)], [], [{ id: 'b1', updatedAt: 20 }]);
+    expect(plan.save.map((b) => b.name)).toEqual(['v2']);
+    expect(plan).toMatchObject({ added: 1, updated: 0, unchanged: 0 });
+  });
+
+  it('never reads a band file as a song or an album, and counts a newer one', () => {
+    const newer = { ...band('z', 'Future', 1), schemaVersion: 99 };
+    const read = readIncoming([file('b.json', JSON.stringify(band('b1', 'Porch', 1))), file('z.json', JSON.stringify(newer))]);
+    expect(read).toMatchObject({ songs: [], newer: 1, unreadable: 0 });
+    expect(read.albums).toBeUndefined();
+    expect(read.bands).toEqual([band('b1', 'Porch', 1)]);
+  });
+
+  it('says what happened to bands', () => {
+    const c = { added: 0, updated: 0, keptOlder: 0, unchanged: 0, unreadable: 0, newer: 0 };
+    expect(restoreMessage({ ...c, bandsAdded: 2 })).toBe('Added 2 bands');
+    expect(restoreMessage({ ...c, albumsAdded: 1, bandsUpdated: 1 })).toBe('Added 1 album. Updated 1 band');
+    expect(restoreMessage({ ...c, bandsUnchanged: 1 })).toBe('Every band was already here');
   });
 });

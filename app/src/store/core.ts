@@ -11,19 +11,25 @@
 import {
   addVersion,
   isAlbumTombstone,
+  isBandTombstone,
   isNewerAlbum,
+  isNewerBand,
   isSafeAlbumId,
+  isSafeBandId,
   isTombstone,
   makeAlbumTombstone,
+  makeBandTombstone,
   makeTombstone,
   parseStoredSong,
   parseVersion,
   readAlbum,
+  readBand,
   songFromVersion,
   songSummary,
   sortAlbums,
+  sortBands,
 } from '@verses-and-vinyl/domain';
-import type { Album, ID, Song, Version } from '@verses-and-vinyl/domain';
+import type { Album, Band, ID, Song, Version } from '@verses-and-vinyl/domain';
 import type { Fs } from './fs';
 
 export interface SongEntry {
@@ -46,6 +52,14 @@ export interface ExportedAlbum {
   name: string;
   updatedAt: number;
   /** JSON, the same format as albums/<id>.json. */
+  text: string;
+}
+/** One band file as a backup carries it: the text the store would write, and what to name it by. */
+export interface ExportedBand {
+  id: ID;
+  name: string;
+  updatedAt: number;
+  /** JSON, the same format as bands/<id>.json. */
   text: string;
 }
 /** One song file as a backup carries it: the text the store would write, and what to name it by. */
@@ -85,6 +99,16 @@ export interface Store {
   deleteAlbum(id: ID): Promise<void>;
   /** Every live album as file text for a backup, sorted by name; a file from a newer app is copied raw. */
   exportAlbums(): Promise<ExportedAlbum[]>;
+  /** Every readable, live band, sorted by name. Bands from a newer app and deleted bands are left out. */
+  listBands(): Promise<Band[]>;
+  /** Writes bands/<id>.json. Overwrites a tombstone. Does nothing when the file there is from a newer app. */
+  saveBand(band: Band): Promise<void>;
+  /** Replaces the band with a tombstone. Songs are never touched. Does nothing for a file from a newer app. */
+  deleteBand(id: ID): Promise<void>;
+  /** Every live band as file text for a backup, sorted by name; a file from a newer app is copied raw. */
+  exportBands(): Promise<ExportedBand[]>;
+  /** The deleted bands, so a restore does not bring one back. */
+  listDeletedBands(): Promise<{ id: ID; updatedAt: number }[]>;
   /** The song's versions, newest `at` first. */
   listVersions(songId: ID): Promise<Version[]>;
   /** Writes the version, then deletes the files of the versions that fall off (domain `addVersion`, latest 60). */
@@ -146,8 +170,6 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
   const songsDir = `${base}/songs`;
   const indexPath = `${base}/index.json`;
   const quarantineDir = `${base}/quarantine`;
-  const albumsDir = `${base}/albums`;
-  const albumPath = (id: ID) => `${albumsDir}/${id}.json`;
   const songPath = (id: ID) => `${songsDir}/${id}.json`;
   const versionsDir = (songId: ID) => `${base}/versions/${songId}`;
   const versionPath = (songId: ID, id: ID) => `${versionsDir(songId)}/${id}.json`;
@@ -311,46 +333,22 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
     return out.sort(newestFirst);
   }
 
-  // ---- albums ----
+  // ---- albums and bands: one JSON file each, with a tombstone for a delete ----
 
-  type AlbumRead = { kind: 'album'; album: Album } | { kind: 'newer'; text: string } | { kind: 'none' };
-
-  /** A damaged album file is replaced from its backup, else set aside. Never throws. */
-  function healAlbum(id: ID): Album | null {
-    const path = albumPath(id);
-    const bakText = fs.readText(`${path}.bak`);
-    let album: Album | null = null;
-    try {
-      album = bakText === null ? null : readAlbum(JSON.parse(bakText));
-    } catch {
-      album = null;
-    }
-    if (album) writeSafe(path, JSON.stringify(album), 'quarantine');
-    else quarantine(path);
-    return album;
+  interface NamedKind<T> {
+    dir: string;
+    label: string;
+    read: (raw: unknown) => T | null;
+    isTombstone: (raw: unknown) => boolean;
+    isNewer: (raw: unknown) => boolean;
+    isSafeId: (id: unknown) => boolean;
+    makeTombstone: (id: ID, at: number) => object;
+    sort: <E extends { id: ID; name: string }>(list: readonly E[]) => E[];
   }
 
-  function readAlbumFile(id: ID): AlbumRead {
-    const text = fs.readText(albumPath(id));
-    if (text === null) return { kind: 'none' };
-    let raw: unknown;
-    try {
-      raw = JSON.parse(text);
-    } catch {
-      raw = undefined;
-    }
-    if (isAlbumTombstone(raw)) return { kind: 'none' };
-    if (isNewerAlbum(raw)) return { kind: 'newer', text };
-    const read = readAlbum(raw);
-    // The file name is the id: a file whose inner id differs is used under its file name, so a save never makes a second file.
-    const album = read ? (read.id === id ? read : { ...read, id }) : healAlbum(id);
-    return album ? { kind: 'album', album } : { kind: 'none' };
-  }
+  type NamedRead<T> = { kind: 'live'; item: T } | { kind: 'deleted'; updatedAt: number } | { kind: 'newer'; text: string } | { kind: 'none' };
 
-  const albumIds = () => fs.list(albumsDir).filter((n) => n.endsWith('.json')).map((n) => stripSuffix(n, '.json'));
-  const isLockedAlbum = (id: ID) => readAlbumFile(id).kind === 'newer';
-
-  function rawAlbumInfo(text: string): { name: string; updatedAt: number } {
+  function rawNamedInfo(text: string): { name: string; updatedAt: number } {
     try {
       const o = JSON.parse(text) as Record<string, unknown>;
       return { name: typeof o.name === 'string' ? o.name : '', updatedAt: typeof o.updatedAt === 'number' ? o.updatedAt : 0 };
@@ -359,24 +357,99 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
     }
   }
 
-  function listAllAlbums(): Album[] {
-    const out: Album[] = [];
-    for (const id of albumIds()) {
-      const r = readAlbumFile(id);
-      if (r.kind === 'album') out.push(r.album);
+  function namedFiles<T extends { id: ID; name: string; updatedAt: number }>(kind: NamedKind<T>) {
+    const pathOf = (id: ID) => `${kind.dir}/${id}.json`;
+    const ids = () => fs.list(kind.dir).filter((n) => n.endsWith('.json')).map((n) => stripSuffix(n, '.json'));
+
+    /** A damaged file is replaced from its backup, else set aside. Never throws. */
+    function healFile(id: ID): T | null {
+      const path = pathOf(id);
+      const bakText = fs.readText(`${path}.bak`);
+      let item: T | null = null;
+      try {
+        item = bakText === null ? null : kind.read(JSON.parse(bakText));
+      } catch {
+        item = null;
+      }
+      if (item) writeSafe(path, JSON.stringify(item), 'quarantine');
+      else quarantine(path);
+      return item;
     }
-    return sortAlbums(out);
+
+    function readFile(id: ID): NamedRead<T> {
+      const text = fs.readText(pathOf(id));
+      if (text === null) return { kind: 'none' };
+      let raw: unknown;
+      try {
+        raw = JSON.parse(text);
+      } catch {
+        raw = undefined;
+      }
+      if (kind.isTombstone(raw)) return { kind: 'deleted', updatedAt: rawNamedInfo(text).updatedAt };
+      if (kind.isNewer(raw)) return { kind: 'newer', text };
+      const read = kind.read(raw);
+      // The file name is the id: a file whose inner id differs is used under its file name, so a save never makes a second file.
+      const item = read ? (read.id === id ? read : { ...read, id }) : healFile(id);
+      return item ? { kind: 'live', item } : { kind: 'none' };
+    }
+
+    const isLocked = (id: ID) => readFile(id).kind === 'newer';
+
+    return {
+      list(): T[] {
+        const out: T[] = [];
+        for (const id of ids()) {
+          const r = readFile(id);
+          if (r.kind === 'live') out.push(r.item);
+        }
+        return kind.sort(out);
+      },
+      save(item: T): void {
+        if (!kind.isSafeId(item.id)) throw new Error(`${kind.label} id is not safe as a file name`);
+        if (!isLocked(item.id)) writeSafe(pathOf(item.id), JSON.stringify(item));
+      },
+      remove(id: ID): void {
+        if (!kind.isSafeId(id)) return;
+        if (!isLocked(id)) writeSafe(pathOf(id), JSON.stringify(kind.makeTombstone(id, now())));
+      },
+      exportFiles(): { id: ID; name: string; updatedAt: number; text: string }[] {
+        const out = [];
+        for (const id of ids()) {
+          const r = readFile(id);
+          if (r.kind === 'live') out.push({ id, name: r.item.name, updatedAt: r.item.updatedAt, text: JSON.stringify(r.item) });
+          else if (r.kind === 'newer') out.push({ id, ...rawNamedInfo(r.text), text: r.text });
+        }
+        return kind.sort(out);
+      },
+      listDeleted(): { id: ID; updatedAt: number }[] {
+        return ids().flatMap((id) => {
+          const r = readFile(id);
+          return r.kind === 'deleted' ? [{ id, updatedAt: r.updatedAt }] : [];
+        });
+      },
+    };
   }
 
-  function exportAllAlbums(): ExportedAlbum[] {
-    const out: ExportedAlbum[] = [];
-    for (const id of albumIds()) {
-      const r = readAlbumFile(id);
-      if (r.kind === 'album') out.push({ id, name: r.album.name, updatedAt: r.album.updatedAt, text: JSON.stringify(r.album) });
-      else if (r.kind === 'newer') out.push({ id, ...rawAlbumInfo(r.text), text: r.text });
-    }
-    return sortAlbums(out);
-  }
+  const albums = namedFiles<Album>({
+    dir: `${base}/albums`,
+    label: 'album',
+    read: readAlbum,
+    isTombstone: isAlbumTombstone,
+    isNewer: isNewerAlbum,
+    isSafeId: isSafeAlbumId,
+    makeTombstone: makeAlbumTombstone,
+    sort: sortAlbums,
+  });
+  const bands = namedFiles<Band>({
+    dir: `${base}/bands`,
+    label: 'band',
+    read: readBand,
+    isTombstone: isBandTombstone,
+    isNewer: isNewerBand,
+    isSafeId: isSafeBandId,
+    makeTombstone: makeBandTombstone,
+    sort: sortBands,
+  });
 
   // ---- the index: a cache, never the source of truth ----
 
@@ -465,18 +538,15 @@ export function createStore(fs: Fs, root: string, options: StoreOptions = {}): S
         updateIndex((entries) => entries.filter((e) => e.id !== id));
       }),
     exportSongs: () => run(exportAll),
-    listAlbums: () => run(listAllAlbums),
-    saveAlbum: (album) =>
-      run(() => {
-        if (!isSafeAlbumId(album.id)) throw new Error('album id is not safe as a file name');
-        if (!isLockedAlbum(album.id)) writeSafe(albumPath(album.id), JSON.stringify(album));
-      }),
-    deleteAlbum: (id) =>
-      run(() => {
-        if (!isSafeAlbumId(id)) return;
-        if (!isLockedAlbum(id)) writeSafe(albumPath(id), JSON.stringify(makeAlbumTombstone(id, now())));
-      }),
-    exportAlbums: () => run(exportAllAlbums),
+    listAlbums: () => run(albums.list),
+    saveAlbum: (album) => run(() => albums.save(album)),
+    deleteAlbum: (id) => run(() => albums.remove(id)),
+    exportAlbums: () => run(albums.exportFiles),
+    listBands: () => run(bands.list),
+    saveBand: (band) => run(() => bands.save(band)),
+    deleteBand: (id) => run(() => bands.remove(id)),
+    exportBands: () => run(bands.exportFiles),
+    listDeletedBands: () => run(bands.listDeleted),
     listVersions: (songId) => run(() => readVersions(songId)),
     saveVersion: (songId, version) =>
       run(() => {
