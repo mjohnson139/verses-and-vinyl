@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { demoSoundChanges, demoSoundLine, demoSoundOf, demoSoundParts, parseDemoSound } from '../demoSound';
+import { demoSoundChanges, demoSoundLine, demoSoundOf, demoSoundParts, parseDemoSound, playersFromPrompts } from '../demoSound';
 
 describe('demo sound snapshot (#208)', () => {
   it('R1: copies key, tempo, sound, instruments and Instrumental from the song', () => {
-    const s = demoSoundOf({ key: 'D minor', bpm: 90, sound: '  dusty lo-fi soul  ', instruments: [' nylon guitar ', '', 'brushed drums'], instrumental: true });
+    const s = demoSoundOf({ key: 'D minor', bpm: 90, sound: '  dusty lo-fi soul  ', players: [{ instrument: ' nylon guitar ', name: 'Nava' }, { instrument: '' }, { instrument: 'brushed drums' }], instrumental: true });
     expect(s).toEqual({ key: 'D minor', bpm: 90, sound: 'dusty lo-fi soul', instruments: ['nylon guitar', 'brushed drums'], instrumental: true });
   });
 
@@ -41,7 +41,7 @@ describe('demo sound snapshot (#208)', () => {
 });
 
 describe('what changed between demos (#209)', () => {
-  const base = demoSoundOf({ key: 'G major', bpm: 92, sound: 'warm folk', instruments: ['nylon guitar'] });
+  const base = demoSoundOf({ key: 'G major', bpm: 92, sound: 'warm folk', players: [{ instrument: 'nylon guitar' }] });
 
   it('R5: marks each changed field, and no unchanged field', () => {
     expect(demoSoundChanges(base, base)).toEqual([]);
@@ -74,5 +74,20 @@ describe('what changed between demos (#209)', () => {
     // The oldest demo, or one after an old demo with no snapshot, has no marks.
     expect(demoSoundParts(base, undefined).every((p) => !p.changed)).toBe(true);
     expect(demoSoundParts(undefined, base)).toEqual([]);
+  });
+});
+
+describe('players and demos (epic #211)', () => {
+  it('saves each player as its prompt, with qualities and never the name', () => {
+    const s = demoSoundOf({ players: [{ instrument: 'cello', qualities: 'warm, low', name: 'Kit' }] });
+    expect(s.instruments).toEqual(['cello (warm, low)']);
+    expect(JSON.stringify(s)).not.toContain('Kit');
+  });
+
+  it('playersFromPrompts gives players that make the same prompts again', () => {
+    const prompts = ['cello (warm, low)', 'brushed drums', 'guitar (12 string) (bright)'];
+    const players = playersFromPrompts(prompts);
+    expect(players[0]).toEqual({ instrument: 'cello', qualities: 'warm, low' });
+    expect(demoSoundOf({ players }).instruments).toEqual(prompts);
   });
 });

@@ -1,4 +1,5 @@
 import type { Album } from '../albums';
+import type { Band } from '../bands';
 import type { IdFactory, Song } from '../types';
 import type { JsonSchema } from './schema';
 
@@ -6,6 +7,8 @@ import type { JsonSchema } from './schema';
 export interface AppState {
   songs: Song[];
   albums: Album[];
+  /** The saved bands (epic #211). Optional, so callers with no bands need not pass them. */
+  bands?: Band[];
 }
 
 /** The things an action may not decide for itself: the time and new ids. */

@@ -26,16 +26,28 @@ export interface Song {
   /** Parked for version 1. */
   instrumental?: boolean;
   /**
-   * The instruments, each a short prompt such as "fingerpicked nylon guitar" (owner, 2026-12-14:
-   * "Instruments are just prompts"). Optional, so older songs load. Feeds the sound prompt and, later,
-   * the music helper (epic #168).
+   * This song's own players (epic #211), used when the song has no band. Each has an instrument prompt such as
+   * "fingerpicked nylon guitar" (owner, 2026-12-14: "Instruments are just prompts"). Replaces the old
+   * `instruments` list: an old file loads with one player for each instrument. Optional, so older songs load.
    */
-  instruments?: string[];
+  players?: Player[];
+  /** The saved band this song uses (`domain/src/bands.ts`). Its players take the place of `players`. */
+  bandId?: ID;
   /** Parked for version 1: artist profile. */
   profileId?: ID | null;
   /** ms since epoch, for sync. Stamped by the caller, never by an edit function. */
   updatedAt: number;
   schemaVersion: number;
+}
+
+/** One member of a band, or of a song's own players (epic #211). */
+export interface Player {
+  /** A label for the songwriter, such as "Nava". Never in a prompt. */
+  name?: string;
+  /** A short prompt, such as "fingerpicked nylon guitar". */
+  instrument: string;
+  /** How the player plays, a short prompt such as "warm, a little behind the beat". */
+  qualities?: string;
 }
 
 export interface Section {

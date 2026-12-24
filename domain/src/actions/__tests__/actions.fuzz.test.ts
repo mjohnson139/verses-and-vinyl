@@ -59,7 +59,7 @@ function shaped(r: Rand, name: string, state: AppState): Record<string, unknown>
   const base: Record<string, () => unknown> = {
     songId: () => any(id.songs), albumId: () => any(id.albums), sectionId: () => any(id.sections), lineId: () => any(id.lines), afterLineId: () => any(id.lines),
     chordId: () => any(id.chords), occurrenceId: () => any(id.occs), title: () => pick(r, TEXTS), key: () => pick(r, ['', 'G major', 'E minor', 'H minor']),
-    bpm: () => pick(r, [null, 29, 30, 120, 300, 301, 99.5]), sound: () => pick(r, TEXTS), instruments: () => Array.from({ length: int(r, 0, 10) }, () => pick(r, TEXTS)), on: () => r() < 0.5, kind: () => pick(r, ['verse', 'chorus', 'bridge', 'solo']),
+    bpm: () => pick(r, [null, 29, 30, 120, 300, 301, 99.5]), sound: () => pick(r, TEXTS), players: () => Array.from({ length: int(r, 0, 10) }, () => (r() < 0.2 ? pick(r, TEXTS) : { instrument: pick(r, TEXTS), qualities: pick(r, TEXTS) })), bandId: () => pick(r, [null, 'b1', 'nope', 7]), on: () => r() < 0.5, kind: () => pick(r, ['verse', 'chorus', 'bridge', 'solo']),
     name: () => pick(r, ['Road', '  ', 'x'.repeat(100), 'Pre-chorus']), delta: () => pick(r, [-1, 1, 0, 2]), dir: () => pick(r, [-1, 1, 0]),
     text: () => pick(r, TEXTS), at: () => int(r, -2, 60), offset: () => int(r, -2, 60), symbol: () => pick(r, NAMES), color: () => pick(r, ['pink', 'gold', 'red']),
     sections: () => newSections(r), songIds: () => Array.from({ length: int(r, 0, 3) }, () => any(id.songs)), to: () => int(r, -2, 5),
@@ -88,7 +88,8 @@ function valid(r: Rand, name: string, state: AppState): Record<string, unknown> 
     newSong: { title: pick(r, TEXTS), key: 'D major', bpm: 90, sections: [{ kind: 'verse', lines: [{ chords: [{ symbol: 'G' }, { symbol: 'C' }] }, { text: 'la la', chords: [{ symbol: 'Em' }] }] }] },
     renameSong: { songId: song.id, title: pick(r, TEXTS) }, deleteSong: { songId: song.id }, setKey: { songId: song.id, key: pick(r, ['', 'A minor']) },
     setTempo: { songId: song.id, bpm: pick(r, [null, 60]) }, setSound: { songId: song.id, sound: pick(r, TEXTS) }, setInstrumental: { songId: song.id, on: r() < 0.5 },
-    setInstruments: { songId: song.id, instruments: Array.from({ length: int(r, 0, 4) }, () => pick(r, ['nylon guitar', '', ' brushed drums '])) },
+    setPlayers: { songId: song.id, players: Array.from({ length: int(r, 0, 4) }, () => ({ instrument: pick(r, ['nylon guitar', '', ' brushed drums ']), qualities: pick(r, ['warm', '']) })) },
+    setBand: { songId: song.id, bandId: null },
     addSection: { songId: song.id, kind: pick(r, ['verse', 'chorus', 'bridge', 'custom']), name: pick(r, ['', 'Mid']) }, repeatChorus: { songId: song.id },
     moveSection: { songId: song.id, occurrenceId: occ?.id, delta: pick(r, [-1, 1]) }, removeSection: { songId: song.id, occurrenceId: occ?.id },
     unlinkSection: { songId: song.id, occurrenceId: occ?.id }, renameSection: { songId: song.id, sectionId: section.id, name: pick(r, ['Verse 9', 'Hook']) },

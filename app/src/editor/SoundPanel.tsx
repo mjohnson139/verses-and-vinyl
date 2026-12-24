@@ -1,5 +1,5 @@
-import { INSTRUMENT_MAX, INSTRUMENTS_MAX, flowMusicText, newId, soundBrief, soundPrompt, SOUND_MAX } from '@verses-and-vinyl/domain';
-import type { Song } from '@verses-and-vinyl/domain';
+import { INSTRUMENT_MAX, PLAYERS_MAX, flowMusicText, newId, soundBrief, soundPrompt, SOUND_MAX } from '@verses-and-vinyl/domain';
+import type { Player, Song } from '@verses-and-vinyl/domain';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type { TextStyle } from 'react-native';
@@ -46,12 +46,13 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
   const prompt = soundPrompt(song);
   // Song demos (#183) show only with their switch on and an OpenRouter key saved.
   const demosOn = useMusicEnabled();
-  const instruments = song.instruments ?? [];
+  // Each row edits one player's instrument; the player's name and qualities stay (the Band card, #214, edits them).
+  const players = song.players ?? [];
   // Each add or remove is an Undo step of its own; typing in a row joins only the typing in that row.
   const rowStep = useRef(0);
   const rowsKey = () => `${stepKey.instrumentRows}:${++rowStep.current}`;
-  const setRows = (edit: (rows: string[]) => string[], key: string) =>
-    onChange((latest) => runSongAction(latest, 'setInstruments', { instruments: edit([...(latest.instruments ?? [])]) }), key);
+  const setRows = (edit: (rows: Player[]) => Player[], key: string) =>
+    onChange((latest) => runSongAction(latest, 'setPlayers', { players: edit([...(latest.players ?? [])]) }), key);
   const copy = async (which: Exclude<Copied, null>) => {
     const text = which === 'prompt' ? prompt : which === 'brief' ? soundBrief(song) : flowMusicText(song);
     // No clipboard on the device yet: the share sheet has Copy (as in Export).
@@ -98,14 +99,14 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
           <Text style={styles.stag}>Instruments</Text>
         </View>
         <View style={styles.card} testID="instruments">
-          {instruments.map((text, row) => (
+          {players.map(({ instrument: text }, row) => (
             <View key={row} style={styles.instRow}>
               <TextField
                 testID="instrument-input"
                 boxStyle={styles.instInput}
                 style={styles.input}
                 value={text}
-                onChangeText={(next) => setRows((rows) => rows.map((x, i) => (i === row ? next : x)), stepKey.instrument(row))}
+                onChangeText={(next) => setRows((rows) => rows.map((x, i) => (i === row ? { ...x, instrument: next } : x)), stepKey.instrument(row))}
                 placeholder={row === 0 ? 'e.g. fingerpicked nylon guitar' : 'Another instrument'}
                 maxLength={INSTRUMENT_MAX}
                 editable={editable}
@@ -124,11 +125,11 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
               </Pressable>
             </View>
           ))}
-          {instruments.length < INSTRUMENTS_MAX ? (
+          {players.length < PLAYERS_MAX ? (
             <Pressable
               testID="instrument-add"
               style={({ pressed }) => [styles.add, pressed && styles.pressed]}
-              onPress={() => setRows((rows) => [...rows, ''], rowsKey())}
+              onPress={() => setRows((rows) => [...rows, { instrument: '' }], rowsKey())}
               disabled={!editable}
               accessibilityRole="button"
             >

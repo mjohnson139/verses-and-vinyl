@@ -19,6 +19,7 @@ Owner, 2026-12-18: "instead of instruments, maybe that should be called band. An
 - **Default, until the owner says otherwise:** a player name is only a label and never goes into a prompt.
 - **Default, until the owner says otherwise:** deleting a band gives each song that used it a copy of the players, so no song loses its sound.
 - **Bands go in the backup**, as albums do. Demos keep a copy of the band, not a link.
+- **Limits and prompt text (#212):** at most 8 players; an instrument and the qualities hold 80 characters each, a player name and a band name 40. A player gives "instrument (qualities)" to a prompt. The brief says "Band:". The demo request keeps "Instruments:", so an old song sends the same request.
 
 ### 2026-12-19: A free test demo, made on the device
 Owner, 2026-12-19: "Testing these things is getting pricy." Then: "Yeah a test mode that we can just test with makes sense." Issue: #229. Epic: #168 (R12).
