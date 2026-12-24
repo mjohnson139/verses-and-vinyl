@@ -142,6 +142,22 @@ describe('helper state', () => {
 describe('two providers (epic #162)', () => {
   const OR_KEY = 'sk-or-v1-secret-000000abcd';
 
+  it('saves and removes the OpenRouter key for song demos with the helper off and Anthropic picked (#186)', async () => {
+    const { open, keys } = setup();
+    const state = open();
+    expect(state.getSnapshot()).toMatchObject({ enabled: false, provider: 'anthropic' });
+    expect(await state.saveKey(' short ', 'openrouter')).toBe(false);
+    expect(await state.saveKey(` ${OR_KEY} `, 'openrouter')).toBe(true);
+    expect(await keys.get('openrouter')).toBe(OR_KEY);
+    expect(await keys.get('anthropic')).toBeNull();
+    expect(state.keyTailFor('openrouter')).toBe('abcd');
+    expect(state.getSnapshot().keyTail).toBeNull();
+    expect(helperEnabled(state.getSnapshot())).toBe(false);
+    await state.removeKey('openrouter');
+    expect(await keys.get('openrouter')).toBeNull();
+    expect(state.keyTailFor('openrouter')).toBeNull();
+  });
+
   it('keeps one key for each provider, and the gate needs a model for OpenRouter', async () => {
     const { open, keys, files } = setup();
     const state = open();

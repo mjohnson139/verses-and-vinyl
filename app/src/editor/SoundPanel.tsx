@@ -1,4 +1,4 @@
-import { INSTRUMENT_MAX, PLAYERS_MAX, flowMusicText, soundBrief, soundPrompt, SOUND_MAX } from '@verses-and-vinyl/domain';
+import { INSTRUMENT_MAX, PLAYERS_MAX, flowMusicText, newId, soundBrief, soundPrompt, SOUND_MAX } from '@verses-and-vinyl/domain';
 import type { Player, Song } from '@verses-and-vinyl/domain';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
@@ -7,6 +7,7 @@ import { ChevronDownIcon, PlusIcon, TrashIcon } from '../ui/icons';
 import { TextField } from '../ui/TextField';
 import { cardShadow, color, line, radius } from '../ui/theme';
 import { DemoCard } from '../music/DemoCard';
+import { applyDemoSound } from '../music/demoSettings';
 import { useMusicEnabled } from '../music/useMusic';
 import { runSongAction } from '../store/actions';
 import { copyText } from './clipboard';
@@ -241,7 +242,15 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
           <Text style={styles.hint}>Paste the prompt into the Sound box of Flow Music or another music tool. Copy for Flow Music adds the lyrics with their section labels. The brief spells out every setting for agents and other systems.</Text>
         </View>
       </View>
-      {demosOn ? <DemoCard key={song.id} song={song} /> : null}
+      {demosOn ? (
+        <DemoCard
+          key={song.id}
+          song={song}
+          // One edit, with an Undo step of its own (a new id, so two uses never join, even after a tab switch), so one
+          // Undo puts all five settings back (#210).
+          onUse={editable ? (s) => onChange((latest) => applyDemoSound(latest, s), `demo-settings:${newId()}`) : undefined}
+        />
+      ) : null}
     </View>
   );
 }

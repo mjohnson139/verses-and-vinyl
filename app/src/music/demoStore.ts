@@ -3,6 +3,9 @@
  * (#183; decided 2026-12-14: audio is not in the backup). The audio file is written first, then the record, so a
  * kill between the two leaves no demo in the list. The record never holds the key.
  */
+import { parseDemoSound } from '@verses-and-vinyl/domain';
+import type { DemoSound } from '@verses-and-vinyl/domain';
+
 export interface DemoInfo {
   id: string;
   songId: string;
@@ -13,6 +16,8 @@ export interface DemoInfo {
   file: string;
   mime: string;
   bytes: number;
+  /** The sound settings that made it (#208). A demo from before #208 has none. */
+  sound?: DemoSound;
 }
 
 export const DEMOS_DIR = 'demos';
@@ -37,7 +42,7 @@ export function parseDemoInfo(text: string | null, songId: string): DemoInfo | n
     const x = JSON.parse(text) as Partial<DemoInfo>;
     if (typeof x.id !== 'string' || !ID_RE.test(x.id) || x.songId !== songId) return null;
     if (typeof x.file !== 'string' || !/^[\w-]+\.(mp3|wav|flac)$/.test(x.file)) return null;
-    return {
+    const info: DemoInfo = {
       id: x.id,
       songId,
       at: typeof x.at === 'number' ? x.at : 0,
@@ -46,6 +51,9 @@ export function parseDemoInfo(text: string | null, songId: string): DemoInfo | n
       mime: typeof x.mime === 'string' ? x.mime : 'audio/mpeg',
       bytes: typeof x.bytes === 'number' ? x.bytes : 0,
     };
+    const sound = parseDemoSound(x.sound);
+    if (sound) info.sound = sound;
+    return info;
   } catch {
     return null;
   }
@@ -54,7 +62,7 @@ export function parseDemoInfo(text: string | null, songId: string): DemoInfo | n
 export interface DemoStore {
   /** The song's demos, newest first. */
   list(songId: string): DemoInfo[];
-  save(songId: string, bytes: Uint8Array, meta: { id: string; at: number; model: string; mime: string; ext: string }): DemoInfo;
+  save(songId: string, bytes: Uint8Array, meta: { id: string; at: number; model: string; mime: string; ext: string; sound?: DemoSound }): DemoInfo;
   remove(demo: DemoInfo): void;
   /**
    * Removes the demos of each song that `isDeleted` says was deleted (a tombstone), at launch. A song that is only
@@ -98,6 +106,9 @@ export function createDemoStore(files: DemoFiles, root: string): DemoStore {
       files.mkdirp(d);
       const file = `${meta.id}.${meta.ext}`;
       const info: DemoInfo = { id: meta.id, songId, at: meta.at, model: meta.model, file, mime: meta.mime, bytes: bytes.length };
+      // Only the parsed snapshot goes in the record: the five sound fields and nothing else (#208, R3).
+      const sound = meta.sound ? parseDemoSound(meta.sound) : null;
+      if (sound) info.sound = sound;
       // Temp file first, then a move: a kill never leaves half an audio file under its real name.
       try {
         files.writeBytes(`${d}/${meta.id}.tmp`, bytes);

@@ -4,6 +4,13 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-18: The licence is PolyForm Shield 1.0.0
+Owner, 2026-12-18: "I want one where someone can not compete with me." The owner picked PolyForm Shield 1.0.0 from four options (PolyForm Shield, Functional Source License, all rights reserved, keep MIT).
+- **People can read, use, change and share the code, but not to make a product that competes with Verses & Vinyl.** The licence has no end date.
+- **It is source-available, not OSI open source.** The README says so.
+- **Versions published before 2026-12-18 stay under MIT** for people who got them then. The new licence covers this version and all later versions.
+- The SPDX id `PolyForm-Shield-1.0.0` is in the root `package.json`. This replaces the default "Licence: MIT" that was open on #3.
+
 ### 2026-12-18: "Instruments" becomes "Band", and one band can serve many songs
 Owner, 2026-12-18: "instead of instruments, maybe that should be called band. And it'd be nice to be able to have like one band available across multiple songs." Epic: #211. Plan: `docs/plans/2026-12-18-bands.md`.
 - **The Sound tab says "Band".** A band is a named group of players. Each player has an instrument and qualities, and an optional name.
@@ -13,6 +20,13 @@ Owner, 2026-12-18: "instead of instruments, maybe that should be called band. An
 - **Default, until the owner says otherwise:** deleting a band gives each song that used it a copy of the players, so no song loses its sound.
 - **Bands go in the backup**, as albums do. Demos keep a copy of the band, not a link.
 - **Limits and prompt text (#212):** at most 8 players; an instrument and the qualities hold 80 characters each, a player name and a band name 40. A player gives "instrument (qualities)" to a prompt. The brief says "Band:". The demo request keeps "Instruments:", so an old song sends the same request.
+
+### 2026-12-19: A free test demo, made on the device
+Owner, 2026-12-19: "Testing these things is getting pricy." Then: "Yeah a test mode that we can just test with makes sense." Issue: #229. Epic: #168 (R12).
+- **"Test sample" is one more row in the music model picker**, with the price "Free". It is on the demo card and in Settings, like the Lyria rows. It is not a separate switch.
+- **The app makes the test demo on the device**: a WAV of about 20 seconds, from the song's chords and tempo. It sends nothing and costs nothing. The app bundles no audio file.
+- **The rest of the flow does not change.** The demo card still shows only with Song demos on and an OpenRouter key saved. A test demo is saved, played, shared and listed in Demos like a Lyria demo.
+- A cheaper paid provider (ACE-Step or MiniMax on fal) needs a new host, so it waits for an owner decision.
 
 ### 2026-12-16: Play song demos in the app with expo-audio
 Owner, 2026-12-16, after testing #183 on V&V Preview: "We can't play the song in The app. I think this is a successful pass but you need to plan another pass for adding a player." The iOS share sheet showed the MP3 but did not play it. Issue: #176. Epic: #168.
@@ -30,6 +44,16 @@ Owner, 2026-12-16: "I really want to try out the open router google Lyra song ge
 - **One confirmed tap, one request.** The Sound tab shows the cost first. The app never retries a demo by itself. Stop ends the request, and nothing is saved.
 - **Demos stay on the device** (`demos/<song id>/`), not in the iCloud Drive or Google Drive backup. The demos of a deleted song (a tombstone) go at the next launch, so Undo of a delete keeps them. A song that is only missing from the list (a damaged file, a file from a newer app) keeps its demos.
 - **Play from the share sheet first.** An in-app player needs `expo-audio`, a native module, so it comes with the next native build. (Done: see "Play song demos in the app with expo-audio", 2026-12-16.)
+
+### 2026-12-18: Automatic cloud backup ships in 1.0
+
+Owner, 2026-12-18 (launch thread): "We should def have the iCloud backups." Version 1.0 does not launch until automatic iCloud Drive backup works on iPhone and iPad: epic #4 (#9, #10, #13 to #16). Owner, 2026-12-18: "Google cloud we can work on but I don't want to hold up the app in that." Google Drive backup for Android does not block 1.0: Android launches with songs on the device, the "Back up my songs" zip and Android's own device backup, and Google Drive follows in an update. The launch epic #203 waits on iCloud only.
+
+### 2026-12-18: Free, with a one-time Pro unlock
+
+Owner, 2026-12-18 (launch thread, decision card): "Free + one-time Pro ($9.99)". Core writing stays free. Pro is one purchase, no subscription, no ads, no server: the purchase goes through Apple or Google, and the device checks it. Backup is never in Pro. Defaults until the owner changes them: $6.99 in launch month; Pro = unlimited albums, full History, the helpers, themes; founders get Pro free. Reasons and the app changes: `docs/launch/business-model.md`. Work: #194, #195 (epic #203).
+
+Purchases use `expo-iap` on the device: StoreKit on iOS and Play Billing on Android, through the OS. The app sends nothing to a purchase server of ours or of a third party (never IAPKit or RevenueCat). Spike: `docs/solutions/spikes/in-app-purchase.md` (#194).
 
 ### 2026-12-14: A music helper: demos with Google Lyria, the songwriter's own key
 Owner, 2026-12-14: "I want to investigate if we could use ai music generation services to create the tracks for a song. ... I find myself trying the ideas in my Google flow music. I want to make this a feature. Configurable like the ai feature." The owner then chose "Yes, Google Lyria first" from four options (Lyria first, ElevenLabs first, phase 0 only, park it). Research: `docs/solutions/spikes/ai-music-demos-and-stems.md`. Epic: #168. Decision issue: #170.
@@ -295,7 +319,6 @@ Each has a default the work proceeds on. Answer on #3 and the answer moves up in
 
 - **App name:** "Verses & Vinyl", the repo name, until one is picked (needed before store listings).
 - **Bundle ID / package name:** `app.versesandvinyl`, set in `app/app.json`. It is baked into the iCloud container and the Google OAuth client ids, so it must be final before the developer accounts (#6), and it can't change after the first store build.
-- **Licence:** MIT, as in words-and-waffles.
 - **iPhone users on Google Drive:** iOS offers both iCloud Drive and Google Drive, iCloud first, so mixed households can share a library.
 - **Cloud folder:** the hidden app folder (iCloud container not shown in Files; Google Drive `appDataFolder`), confirmed or changed after #9.
 - **Offline edits on two devices:** newest edit wins per song; the other copy is kept as a "From another device" version.

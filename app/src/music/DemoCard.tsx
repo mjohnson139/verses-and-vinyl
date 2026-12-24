@@ -1,5 +1,5 @@
-import { demoPrompt, newId } from '@verses-and-vinyl/domain';
-import type { Song } from '@verses-and-vinyl/domain';
+import { demoPrompt, demoSoundChanges, demoSoundOf, newId } from '@verses-and-vinyl/domain';
+import type { DemoSound, Song } from '@verses-and-vinyl/domain';
 import { fetch as expoFetch } from 'expo/fetch';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -8,21 +8,38 @@ import { demoStore, openDemo } from './deviceDemos';
 import type { DemoInfo } from './demoStore';
 import { useDemoPlayer } from './demoPlayer';
 import { DEMO_ERRORS, lyriaModel, makeDemo, priceText } from './lyria';
+import type { DemoResult } from './lyria';
 import { LyriaPicker } from './LyriaPicker';
-import { DemoRow } from './DemoRow';
+import { makeTestDemo, TEST_MODEL } from './testDemo';
+import { DemoRow, whenText } from './DemoRow';
 import { musicState, useMusic } from './useMusic';
 
 type Phase = 'idle' | 'confirm' | 'making';
 
 const clock = () => Date.now();
 
+/**
+ * The free test demo (#229): wait a moment, so the songwriter sees the making step and can tap Stop, then make the
+ * tune on the device. Nothing is sent.
+ */
+async function testDemo(song: Song, signal: AbortSignal) {
+  await new Promise<void>((done) => {
+    const t = setTimeout(done, 1500);
+    signal.addEventListener('abort', () => {
+      clearTimeout(t);
+      done();
+    });
+  });
+  if (signal.aborted) return { ok: false as const, code: 'cancelled' as const };
+  return { ok: true as const, bytes: makeTestDemo(song), mime: 'audio/wav', ext: 'wav', text: '' };
+}
 
 /**
  * Song demos on the Sound tab (#183): the songwriter confirms the cost, then Lyria (through OpenRouter, with their
  * own key) makes a demo of the song. One confirmed tap sends one request; nothing retries by itself. Rendered only
  * when the Song demos switch is on and an OpenRouter key is saved. Keyed by song id, so a new song starts fresh.
  */
-export function DemoCard({ song }: { song: Song }) {
+export function DemoCard({ song, onUse }: { song: Song; onUse?: (sound: DemoSound) => void }) {
   const { model } = useMusic();
   const m = lyriaModel(model);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -43,24 +60,32 @@ export function DemoCard({ song }: { song: Song }) {
     const controller = new AbortController();
     abort.current = controller;
     try {
-      const key = await musicState.getKey();
-      if (!key) {
-        setNote('Save an OpenRouter key in Settings first.');
-        return;
+      // The settings at the time of the tap, so an edit while Lyria works does not change what the record says.
+      const sound = demoSoundOf(song);
+      const test = m.id === TEST_MODEL;
+      let result: DemoResult;
+      if (test) {
+        result = await testDemo(song, controller.signal);
+      } else {
+        const key = await musicState.getKey();
+        if (!key) {
+          setNote('Save an OpenRouter key in Settings first.');
+          return;
+        }
+        const g = globalThis as { __VV_E2E_FETCH__?: never };
+        const fetchImpl = (Platform.OS === 'web' ? (g.__VV_E2E_FETCH__ ?? ((u: string, i: RequestInit) => fetch(u, i))) : expoFetch) as never;
+        result = await makeDemo({ key, model: m.id, prompt: demoPrompt(song), fetchImpl, signal: controller.signal });
       }
-      const g = globalThis as { __VV_E2E_FETCH__?: never };
-      const fetchImpl = (Platform.OS === 'web' ? (g.__VV_E2E_FETCH__ ?? ((u: string, i: RequestInit) => fetch(u, i))) : expoFetch) as never;
-      const result = await makeDemo({ key, model: m.id, prompt: demoPrompt(song), fetchImpl, signal: controller.signal });
       if (!result.ok) {
-        setNote(DEMO_ERRORS[result.code]);
+        setNote(result.code === 'cancelled' && test ? 'Stopped. Nothing was saved.' : DEMO_ERRORS[result.code]);
         return;
       }
       // Stop tapped (or the song closed) after the last byte came: still nothing is saved.
       if (controller.signal.aborted) {
-        setNote(DEMO_ERRORS.cancelled);
+        setNote(test ? 'Stopped. Nothing was saved.' : DEMO_ERRORS.cancelled);
         return;
       }
-      demoStore.save(song.id, result.bytes, { id: newId(), at: clock(), model: m.id, mime: result.mime, ext: result.ext });
+      demoStore.save(song.id, result.bytes, { id: newId(), at: clock(), model: m.id, mime: result.mime, ext: result.ext, sound });
       setDemos(safeList(song.id));
       setNote('Demo ready.');
       AccessibilityInfo.announceForAccessibility('Demo ready');
@@ -71,6 +96,19 @@ export function DemoCard({ song }: { song: Song }) {
       abort.current = null;
       setPhase('idle');
     }
+  };
+
+  const now = demoSoundOf(song);
+  // Null when the song has these settings now, so the button is not a no-op; undefined when the song cannot change.
+  const settingsAction = (d: DemoInfo) => {
+    if (!onUse || !d.sound) return undefined;
+    const s = d.sound;
+    if (demoSoundChanges(now, s).length === 0) return null;
+    return () => {
+      onUse(s);
+      setNote(`You used the settings of the demo from ${whenText(d.at)}. To go back, tap Undo.`);
+      AccessibilityInfo.announceForAccessibility('Settings are in the song');
+    };
   };
 
   const open = async (d: DemoInfo) => {
@@ -113,7 +151,11 @@ export function DemoCard({ song }: { song: Song }) {
                 if (!musicState.setModel(id)) setNote('Could not save this setting.');
               }}
             />
-            <Text style={styles.confirmText}>{`Make a demo with ${m.name} (${m.note.toLowerCase()})? It costs about ${priceText(m.price)} on your OpenRouter account. The app sends the song to OpenRouter, and OpenRouter sends it to Google.`}</Text>
+            <Text style={styles.confirmText}>
+              {m.id === TEST_MODEL
+                ? 'Make a free test demo? The app makes a short tune from your chords and tempo on this device. It sends nothing and costs nothing. Use it to test demos.'
+                : `Make a demo with ${m.name} (${m.note.toLowerCase()})? It costs about ${priceText(m.price)} on your OpenRouter account. The app sends the song to OpenRouter, and OpenRouter sends it to Google.`}
+            </Text>
             <View style={styles.buttons}>
               <Pressable testID="demo-go" style={({ pressed }) => [styles.use, pressed && styles.pressed]} onPress={() => void make()} accessibilityRole="button">
                 <Text style={styles.useText}>{`Make it · ${priceText(m.price)}`}</Text>
@@ -127,7 +169,7 @@ export function DemoCard({ song }: { song: Song }) {
         {phase === 'making' ? (
           <View testID="demo-making" style={styles.making}>
             <ActivityIndicator color={color.pink} />
-            <Text style={styles.confirmText}>Making the demo. This can take a minute or two. Stay on this screen.</Text>
+            <Text style={styles.confirmText}>{m.id === TEST_MODEL ? 'Making the test demo.' : 'Making the demo. This can take a minute or two. Stay on this screen.'}</Text>
             <Pressable testID="demo-stop" style={({ pressed }) => [styles.use, styles.alt, pressed && styles.pressed]} onPress={() => abort.current?.abort()} accessibilityRole="button">
               <Text style={[styles.useText, styles.altText]}>Stop</Text>
             </Pressable>
@@ -143,8 +185,8 @@ export function DemoCard({ song }: { song: Song }) {
             {note}
           </Text>
         ) : null}
-        {demos.map((d) => (
-          <DemoRow key={d.id} demo={d} player={player} uri={demoStore.pathOf(d)} onShare={() => void open(d)} onDelete={() => remove(d)} />
+        {demos.map((d, i) => (
+          <DemoRow key={d.id} demo={d} before={demos[i + 1]} onUse={settingsAction(d)} player={player} uri={demoStore.pathOf(d)} onShare={() => void open(d)} onDelete={() => remove(d)} />
         ))}
       </View>
     </View>

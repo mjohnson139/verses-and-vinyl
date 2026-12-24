@@ -1,0 +1,464 @@
+{
+  "id": "sample-porch-light-waltz",
+  "title": "Porch Light Waltz",
+  "sections": {
+    "plw-intro": {
+      "id": "plw-intro",
+      "kind": "intro",
+      "name": "Intro",
+      "lines": [
+        {
+          "id": "plw-intro-l1",
+          "text": "Mm, mm, mm, mm, mm, mm",
+          "chords": [
+            {
+              "id": "plw-intro-l1-c1",
+              "symbol": "G",
+              "offset": 0
+            },
+            {
+              "id": "plw-intro-l1-c2",
+              "symbol": "Cadd9",
+              "offset": 8
+            },
+            {
+              "id": "plw-intro-l1-c3",
+              "symbol": "G",
+              "offset": 16
+            },
+            {
+              "id": "plw-intro-l1-c4",
+              "symbol": "D/F#",
+              "offset": 20
+            }
+          ]
+        }
+      ]
+    },
+    "plw-v1": {
+      "id": "plw-v1",
+      "kind": "verse",
+      "name": "Verse 1",
+      "lines": [
+        {
+          "id": "plw-v1-l1",
+          "text": "The screen door sings a rusty little tune",
+          "chords": [
+            {
+              "id": "plw-v1-l1-c1",
+              "symbol": "G",
+              "offset": 4
+            },
+            {
+              "id": "plw-v1-l1-c2",
+              "symbol": "C",
+              "offset": 24
+            },
+            {
+              "id": "plw-v1-l1-c3",
+              "symbol": "G",
+              "offset": 37
+            }
+          ]
+        },
+        {
+          "id": "plw-v1-l2",
+          "text": "The kettle hums its answer to the moon",
+          "chords": [
+            {
+              "id": "plw-v1-l2-c1",
+              "symbol": "Em",
+              "offset": 4
+            },
+            {
+              "id": "plw-v1-l2-c2",
+              "symbol": "C",
+              "offset": 20
+            },
+            {
+              "id": "plw-v1-l2-c3",
+              "symbol": "D",
+              "offset": 34
+            }
+          ]
+        },
+        {
+          "id": "plw-v1-l3",
+          "text": "You kick your boots off by the cedar chair",
+          "chords": [
+            {
+              "id": "plw-v1-l3-c1",
+              "symbol": "G",
+              "offset": 4
+            },
+            {
+              "id": "plw-v1-l3-c2",
+              "symbol": "C",
+              "offset": 24
+            },
+            {
+              "id": "plw-v1-l3-c3",
+              "symbol": "G",
+              "offset": 37
+            }
+          ]
+        },
+        {
+          "id": "plw-v1-l4",
+          "text": "And summer still is tangled in your hair",
+          "chords": [
+            {
+              "id": "plw-v1-l4-c1",
+              "symbol": "Em",
+              "offset": 4
+            },
+            {
+              "id": "plw-v1-l4-c2",
+              "symbol": "Am7",
+              "offset": 20
+            },
+            {
+              "id": "plw-v1-l4-c3",
+              "symbol": "D",
+              "offset": 36
+            }
+          ]
+        }
+      ]
+    },
+    "plw-v2": {
+      "id": "plw-v2",
+      "kind": "verse",
+      "name": "Verse 2",
+      "lines": [
+        {
+          "id": "plw-v2-l1",
+          "text": "The radio is playing something old",
+          "chords": [
+            {
+              "id": "plw-v2-l1-c1",
+              "symbol": "G",
+              "offset": 4
+            },
+            {
+              "id": "plw-v2-l1-c2",
+              "symbol": "C",
+              "offset": 13
+            },
+            {
+              "id": "plw-v2-l1-c3",
+              "symbol": "G",
+              "offset": 31
+            }
+          ]
+        },
+        {
+          "id": "plw-v2-l2",
+          "text": "A song about a river and the cold",
+          "chords": [
+            {
+              "id": "plw-v2-l2-c1",
+              "symbol": "Em",
+              "offset": 2
+            },
+            {
+              "id": "plw-v2-l2-c2",
+              "symbol": "C",
+              "offset": 15
+            },
+            {
+              "id": "plw-v2-l2-c3",
+              "symbol": "D",
+              "offset": 29
+            }
+          ]
+        },
+        {
+          "id": "plw-v2-l3",
+          "text": "We never learned the words to the refrain",
+          "chords": [
+            {
+              "id": "plw-v2-l3-c1",
+              "symbol": "G",
+              "offset": 3
+            },
+            {
+              "id": "plw-v2-l3-c2",
+              "symbol": "C",
+              "offset": 21
+            },
+            {
+              "id": "plw-v2-l3-c3",
+              "symbol": "G",
+              "offset": 34
+            }
+          ]
+        },
+        {
+          "id": "plw-v2-l4",
+          "text": "So we just hum it softly, once again",
+          "chords": [
+            {
+              "id": "plw-v2-l4-c1",
+              "symbol": "Em",
+              "offset": 3
+            },
+            {
+              "id": "plw-v2-l4-c2",
+              "symbol": "Am7",
+              "offset": 18
+            },
+            {
+              "id": "plw-v2-l4-c3",
+              "symbol": "D",
+              "offset": 32
+            }
+          ]
+        }
+      ]
+    },
+    "plw-ch": {
+      "id": "plw-ch",
+      "kind": "chorus",
+      "name": "Chorus",
+      "lines": [
+        {
+          "id": "plw-ch-l1",
+          "text": "So leave the porch light on",
+          "chords": [
+            {
+              "id": "plw-ch-l1-c1",
+              "symbol": "C",
+              "offset": 3
+            },
+            {
+              "id": "plw-ch-l1-c2",
+              "symbol": "G",
+              "offset": 25
+            }
+          ]
+        },
+        {
+          "id": "plw-ch-l2",
+          "text": "I know the way back home",
+          "chords": [
+            {
+              "id": "plw-ch-l2-c1",
+              "symbol": "D",
+              "offset": 2
+            },
+            {
+              "id": "plw-ch-l2-c2",
+              "symbol": "Em",
+              "offset": 20
+            }
+          ]
+        },
+        {
+          "id": "plw-ch-l3",
+          "text": "One, two, three, we turn around the floor",
+          "chords": [
+            {
+              "id": "plw-ch-l3-c1",
+              "symbol": "C",
+              "offset": 10
+            },
+            {
+              "id": "plw-ch-l3-c2",
+              "symbol": "G",
+              "offset": 20
+            },
+            {
+              "id": "plw-ch-l3-c3",
+              "symbol": "D/F#",
+              "offset": 26
+            },
+            {
+              "id": "plw-ch-l3-c4",
+              "symbol": "Em",
+              "offset": 36
+            }
+          ]
+        },
+        {
+          "id": "plw-ch-l4",
+          "text": "Leave the porch light on, and open up the door",
+          "chords": [
+            {
+              "id": "plw-ch-l4-c1",
+              "symbol": "Am7",
+              "offset": 10
+            },
+            {
+              "id": "plw-ch-l4-c2",
+              "symbol": "D",
+              "offset": 22
+            },
+            {
+              "id": "plw-ch-l4-c3",
+              "symbol": "G",
+              "offset": 30
+            }
+          ]
+        }
+      ]
+    },
+    "plw-br": {
+      "id": "plw-br",
+      "kind": "bridge",
+      "name": "Bridge",
+      "lines": [
+        {
+          "id": "plw-br-l1",
+          "text": "Moths around the lamp like little stars",
+          "chords": [
+            {
+              "id": "plw-br-l1-c1",
+              "symbol": "Em",
+              "offset": 0
+            },
+            {
+              "id": "plw-br-l1-c2",
+              "symbol": "D",
+              "offset": 17
+            },
+            {
+              "id": "plw-br-l1-c3",
+              "symbol": "C",
+              "offset": 34
+            }
+          ]
+        },
+        {
+          "id": "plw-br-l2",
+          "text": "Every one of them as lost as ours",
+          "chords": [
+            {
+              "id": "plw-br-l2-c1",
+              "symbol": "Em",
+              "offset": 0
+            },
+            {
+              "id": "plw-br-l2-c2",
+              "symbol": "D",
+              "offset": 13
+            },
+            {
+              "id": "plw-br-l2-c3",
+              "symbol": "C",
+              "offset": 29
+            }
+          ]
+        },
+        {
+          "id": "plw-br-l3",
+          "text": "But they find the light, they always do",
+          "chords": [
+            {
+              "id": "plw-br-l3-c1",
+              "symbol": "Am7",
+              "offset": 0
+            },
+            {
+              "id": "plw-br-l3-c2",
+              "symbol": "D",
+              "offset": 18
+            },
+            {
+              "id": "plw-br-l3-c3",
+              "symbol": "Dsus4",
+              "offset": 37
+            },
+            {
+              "id": "plw-br-l3-c4",
+              "symbol": "D",
+              "offset": 39
+            }
+          ]
+        }
+      ]
+    },
+    "plw-outro": {
+      "id": "plw-outro",
+      "kind": "outro",
+      "name": "Outro",
+      "lines": [
+        {
+          "id": "plw-outro-l1",
+          "text": "Leave the porch light on",
+          "chords": [
+            {
+              "id": "plw-outro-l1-c1",
+              "symbol": "C",
+              "offset": 10
+            },
+            {
+              "id": "plw-outro-l1-c2",
+              "symbol": "G",
+              "offset": 22
+            }
+          ]
+        },
+        {
+          "id": "plw-outro-l2",
+          "text": "Leave it on for me",
+          "chords": [
+            {
+              "id": "plw-outro-l2-c1",
+              "symbol": "C",
+              "offset": 0
+            },
+            {
+              "id": "plw-outro-l2-c2",
+              "symbol": "D",
+              "offset": 9
+            },
+            {
+              "id": "plw-outro-l2-c3",
+              "symbol": "G",
+              "offset": 16
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "arrangement": [
+    {
+      "id": "sample-porch-light-waltz-o1",
+      "sectionId": "plw-intro"
+    },
+    {
+      "id": "sample-porch-light-waltz-o2",
+      "sectionId": "plw-v1"
+    },
+    {
+      "id": "sample-porch-light-waltz-o3",
+      "sectionId": "plw-ch"
+    },
+    {
+      "id": "sample-porch-light-waltz-o4",
+      "sectionId": "plw-v2"
+    },
+    {
+      "id": "sample-porch-light-waltz-o5",
+      "sectionId": "plw-ch"
+    },
+    {
+      "id": "sample-porch-light-waltz-o6",
+      "sectionId": "plw-br"
+    },
+    {
+      "id": "sample-porch-light-waltz-o7",
+      "sectionId": "plw-ch"
+    },
+    {
+      "id": "sample-porch-light-waltz-o8",
+      "sectionId": "plw-outro"
+    }
+  ],
+  "key": "G major",
+  "bpm": 92,
+  "updatedAt": 1796472000000,
+  "schemaVersion": 1
+}

@@ -52,6 +52,7 @@ Titles read like the commit that will close them, scope optional: `feat(backup):
      - A push to a PR when no PR holds the channel publishes, and the PR gets `on-preview`.
      - A push to another PR publishes nothing. That PR gets `waiting-for-preview`, and its run is green with the note "PR #<n> holds the preview channel".
      - When the holder is merged or closed, the oldest waiting PR (lowest number) gets `on-preview` and publishes its newest commit. No push and no person is needed.
+     - A preview publishes only a PR that has every commit on `main`. If the PR is behind, the run fails with "This PR does not have every commit on main", and the update on the channel stays. Merge `main` into the PR branch and push. The push publishes. This happens to the next waiting PR each time the holder is merged, because the merge changes `main`.
      - To hand the channel on without a merge (for example, the owner stops a test), remove `on-preview` from the holder. The oldest waiting PR publishes. Never add `on-preview` by hand: two holders would publish over each other.
      - Don't push to the holder while the owner tests it, unless it is the fix they asked for: each push replaces the update under test. Keep docs and other commits until the test ends.
      - A session can open and push other PRs while the owner tests the holder. The test stays on its PR branch until the owner says it passes. Then merge it, and the next PR goes to preview.

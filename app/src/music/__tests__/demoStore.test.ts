@@ -68,3 +68,41 @@ describe('demo store (#183)', () => {
     expect(files.list('/r/demos/s1')).toEqual([]);
   });
 });
+
+describe('demo store: sound settings with each demo (#208)', () => {
+  const sound = { key: 'D minor', bpm: 90, sound: 'dusty soul', instruments: ['nylon guitar'], instrumental: false };
+
+  it('R1: saves the snapshot in the record and reads it back', () => {
+    const files = createMemoryDemoFiles();
+    const store = createDemoStore(files, '/r');
+    store.save('s1', bytes, { ...meta('d1', 1), sound });
+    expect(store.list('s1')[0]!.sound).toEqual(sound);
+    expect(JSON.parse(files.readText('/r/demos/s1/d1.json')!).sound).toEqual(sound);
+  });
+
+  it('R2: a record from before #208 still lists, with no snapshot', () => {
+    const files = createMemoryDemoFiles();
+    const store = createDemoStore(files, '/r');
+    store.save('s1', bytes, meta('d1', 1));
+    const d = store.list('s1')[0]!;
+    expect(d.id).toBe('d1');
+    expect(d.sound).toBeUndefined();
+    expect(parseDemoInfo(JSON.stringify({ id: 'd2', songId: 's1', file: 'd2.mp3', sound: { key: 'nope', bpm: 'x' } }), 's1')!.sound).toEqual({
+      key: '',
+      bpm: null,
+      sound: '',
+      instruments: [],
+      instrumental: false,
+    });
+  });
+
+  it('R3: extra fields given to save never reach the record', () => {
+    const files = createMemoryDemoFiles();
+    const store = createDemoStore(files, '/r');
+    store.save('s1', bytes, { ...meta('d1', 1), sound: { ...sound, lyrics: 'words', apiKey: 'sk-or-v1-x' } as typeof sound });
+    const text = files.readText('/r/demos/s1/d1.json')!;
+    expect(text).not.toContain('sk-or-v1');
+    expect(text).not.toContain('words');
+    expect(Object.keys(JSON.parse(text)).sort()).toEqual(['at', 'bytes', 'file', 'id', 'mime', 'model', 'songId', 'sound']);
+  });
+});

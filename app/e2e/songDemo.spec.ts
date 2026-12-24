@@ -106,6 +106,37 @@ test('R1: no demo card with Song demos off, or on without an OpenRouter key; no 
   expect(await sent(page)).toEqual([]);
 });
 
+test('R1, R3 (#186): the OpenRouter key saves in Song demos with the helper off; Remove key hides the demo card', async ({ page }) => {
+  await openApp(page);
+  await settings(page);
+  await page.getByTestId('music-switch').getByRole('switch').click({ force: true });
+  await expect(page.getByTestId('music-needs-key')).toBeVisible();
+  await page.getByTestId('music-key').fill(OR_KEY);
+  await page.getByTestId('music-key-save').click();
+  await expect(page.getByTestId('music-key-note')).toHaveText('Key saved');
+  await expect(page.getByTestId('music-key-tail')).toHaveText('••••••••abcd');
+  await expect(page.getByTestId('music-needs-key')).toHaveCount(0);
+  await expect(page.getByTestId('helper-switch').getByRole('switch')).not.toBeChecked();
+  await page.getByTestId('settings-back').click();
+  await openSound(page);
+  await expect(page.getByTestId('demo-card')).toBeVisible();
+  await page.getByTestId('demo-make').click();
+  await page.getByTestId('demo-go').click();
+  await expect(page.getByTestId('demo-row')).toHaveCount(1);
+  expect((await sent(page)).map((c) => c.auth)).toEqual([`Bearer ${OR_KEY}`]);
+  // The key is in no file the app writes (settings, songs, demo records).
+  const files = await page.evaluate(() => localStorage.getItem('verses-and-vinyl:files') ?? '');
+  expect(files).not.toContain(OR_KEY);
+  await page.getByTestId('back').click();
+  await settings(page);
+  await page.getByTestId('music-key-remove').click();
+  await expect(page.getByTestId('music-key-note')).toHaveText('Key removed');
+  await expect(page.getByTestId('music-needs-key')).toBeVisible();
+  await page.getByTestId('settings-back').click();
+  await openSound(page);
+  await expect(page.getByTestId('demo-card')).toHaveCount(0);
+});
+
 test('R2, R5: Cancel at the cost step sends nothing; one confirmed tap sends one Lyria request and keeps the demo', async ({ page }) => {
   await openApp(page);
   await turnOnDemos(page);
@@ -350,4 +381,215 @@ test('R10: the Demos screen at 320 and 1180 wide', async ({ page }) => {
     await page.getByTestId('back').click();
     await shot(page, `my-songs-${w}`);
   }
+});
+
+// Sound settings with each demo (#208, epic #207: R4). A record from before #208 has no snapshot and shows no line.
+test('R4: each new demo row shows the key and tempo that made it; an old demo shows nothing extra', async ({ page }) => {
+  await page.addInitScript(() => {
+    (globalThis as unknown as { __VV_E2E_DEMOS__: unknown }).__VV_E2E_DEMOS__ = {
+      s1: [{ record: { id: 'old', songId: 's1', at: Date.parse('2026-05-01T12:00:00Z'), model: 'google/lyria-3-pro-preview', file: 'old.mp3', mime: 'audio/mpeg', bytes: 4000 }, bytes: 4000 }],
+    };
+  });
+  await openApp(page);
+  await turnOnDemos(page);
+  await openSound(page);
+  const rows = page.getByTestId('demo-card').getByTestId('demo-row');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.getByTestId('demo-sound')).toHaveCount(0);
+
+  await makeDemo(page);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().getByTestId('demo-sound')).toHaveText('G\u00a0major · 92\u00a0bpm');
+
+  // A new tempo and sound, then another demo: each row keeps its own settings.
+  await page.getByTestId('sound-bpm').fill('72');
+  await makeDemo(page);
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0).getByTestId('demo-sound')).toHaveText('G\u00a0major · 72\u00a0bpm');
+  await expect(rows.nth(1).getByTestId('demo-sound')).toHaveText('G\u00a0major · 92\u00a0bpm');
+  await expect(rows.nth(2).getByTestId('demo-sound')).toHaveCount(0);
+  await expect(rows.nth(2)).toContainText('Lyria 3 Pro · 4 KB');
+  await shot(page, 'sound-rows-390');
+
+  // The Demos library shows the same lines.
+  await page.getByTestId('back').click();
+  await page.getByTestId('demos-row').click();
+  const lib = page.getByTestId('demos-screen').getByTestId('demo-row');
+  await expect(lib).toHaveCount(3);
+  await expect(lib.nth(0).getByTestId('demo-sound')).toHaveText('G\u00a0major · 72\u00a0bpm');
+  await expect(lib.nth(1).getByTestId('demo-sound')).toHaveText('G\u00a0major · 92\u00a0bpm');
+  await expect(lib.nth(2).getByTestId('demo-sound')).toHaveCount(0);
+  await shot(page, 'sound-library-390');
+  for (const width of [320, 1180]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 820 });
+    await expect(lib.nth(0).getByTestId('demo-sound')).toBeVisible();
+    await shot(page, `sound-library-${width}`);
+  }
+});
+
+test('#229 R12, R2, R5: the free Test sample makes and keeps a demo with no request', async ({ page }) => {
+  await openApp(page);
+  await turnOnDemos(page);
+  await openSound(page);
+  await page.getByTestId('demo-make').click();
+  await expect(page.getByTestId('demo-model-test/sample')).toContainText('Free');
+  await page.getByTestId('demo-model-test/sample').click();
+  await expect(page.getByTestId('demo-confirm')).toContainText('Make a free test demo?');
+  await expect(page.getByTestId('demo-go')).toHaveText('Make it · Free');
+  await page.getByTestId('demo-go').click();
+  await expect(page.getByTestId('demo-making')).toContainText('Making the test demo.');
+  await expect(page.getByTestId('demo-note')).toHaveText('Demo ready.');
+  await expect(page.getByTestId('demo-row')).toHaveCount(1);
+  await expect(page.getByTestId('demo-row')).toContainText('Test sample');
+  expect(await sent(page)).toEqual([]);
+  await page.getByTestId('demo-play').click();
+  await expect(page.getByTestId('demo-play')).toHaveAttribute('aria-label', /^Pause the demo/);
+});
+
+test('#229 R6: Stop during a test demo saves nothing', async ({ page }) => {
+  await openApp(page);
+  await turnOnDemos(page);
+  await settings(page);
+  await page.getByTestId('music-model-test/sample').click();
+  await page.getByTestId('settings-back').click();
+  await openSound(page);
+  await page.getByTestId('demo-make').click();
+  await page.getByTestId('demo-go').click();
+  await page.getByTestId('demo-stop').click();
+  await expect(page.getByTestId('demo-note')).toHaveText('Stopped. Nothing was saved.');
+  await expect(page.getByTestId('demo-row')).toHaveCount(0);
+  expect(await sent(page)).toEqual([]);
+});
+
+test('#229 R10: the Test sample on the demo card at 320, 390 and 1180 wide', async ({ page }) => {
+  test.skip(!shotDir, 'Screenshots for the PR only');
+  await openApp(page);
+  await turnOnDemos(page);
+  await openSound(page);
+  for (const [w, h] of [[320, 568], [390, 844], [1180, 820]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.getByTestId('demo-make').click();
+    await page.getByTestId('demo-model-test/sample').click();
+    await page.getByTestId('demo-confirm').scrollIntoViewIfNeeded();
+    await shot(page, `test-confirm-${w}`);
+    await page.getByTestId('demo-go').click();
+    await expect(page.getByTestId('demo-note')).toHaveText('Demo ready.');
+    await page.getByTestId('demo-row').first().scrollIntoViewIfNeeded();
+    await shot(page, `test-ready-${w}`);
+  }
+});
+
+// What changed between demos (#209, epic #207: R5, R6).
+test('R5, R6: changed settings are marked against the demo before; a tap shows every sound setting of a demo', async ({ page }) => {
+  await openApp(page);
+  await turnOnDemos(page);
+  await openSound(page);
+  const rows = page.getByTestId('demo-card').getByTestId('demo-row');
+  await makeDemo(page);
+  await page.getByTestId('sound-bpm').fill('72');
+  await makeDemo(page);
+  await page.getByTestId('sound-input').fill('dusty soul, tape hiss');
+  await makeDemo(page);
+  await expect(rows).toHaveCount(3);
+
+  // Newest: only the sound changed. Middle: only the tempo. Oldest: nothing to compare with.
+  await expect(rows.nth(0).getByTestId('demo-sound')).toHaveText('G\u00a0major · 72\u00a0bpm · New\u00a0sound');
+  await expect(rows.nth(0).getByTestId('demo-changed')).toHaveText(['New\u00a0sound']);
+  await expect(rows.nth(1).getByTestId('demo-changed')).toHaveText(['72\u00a0bpm']);
+  await expect(rows.nth(2).getByTestId('demo-changed')).toHaveCount(0);
+
+  // A tap shows the settings; the sound is the one typed, marked as changed. A second tap hides them.
+  await rows.nth(0).getByTestId('demo-info').click();
+  await expect(rows.nth(0).getByTestId('demo-details')).toBeVisible();
+  await expect(rows.nth(0).getByTestId('demo-detail-sound')).toHaveText('Sound: dusty soul, tape hiss · changed');
+  await expect(rows.nth(0).getByTestId('demo-detail-bpm')).toHaveText('Tempo: 72\u00a0bpm');
+  await rows.nth(2).getByTestId('demo-info').click();
+  await expect(rows.nth(2).getByTestId('demo-detail-sound')).toHaveText('Sound: None typed. The app made one from the song.');
+  await shot(page, 'changes-390');
+  await rows.nth(0).getByTestId('demo-info').click();
+  await expect(rows.nth(0).getByTestId('demo-details')).toHaveCount(0);
+
+  // The Demos library marks the same changes.
+  await page.getByTestId('back').click();
+  await page.getByTestId('demos-row').click();
+  const lib = page.getByTestId('demos-screen').getByTestId('demo-row');
+  await expect(lib.nth(0).getByTestId('demo-changed')).toHaveText(['New\u00a0sound']);
+  await expect(lib.nth(1).getByTestId('demo-changed')).toHaveText(['72\u00a0bpm']);
+  await lib.nth(0).getByTestId('demo-info').click();
+  await expect(lib.nth(0).getByTestId('demo-detail-sound')).toContainText('dusty soul, tape hiss');
+  await shot(page, 'changes-library-390');
+  for (const width of [320, 1180]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 820 });
+    await shot(page, `changes-library-${width}`);
+  }
+
+  // Every setting changed (1180 wide: the narrow Demos column and the song side by side): all five marks show, none is cut.
+  await page.getByTestId('demos-open-song').click();
+  await page.getByTestId('mode-sound').click();
+  await page.getByTestId('sound-bpm').fill('120');
+  await page.getByTestId('sound-input').fill('bright pop');
+  await page.getByTestId('sound-instrumental').click();
+  await page.getByTestId('key-tag').click();
+  await page.getByTestId('key-option-D minor').click();
+  await page.getByTestId('details-done').click();
+  await page.getByTestId('instrument-add').click();
+  await page.getByTestId('instrument-input').first().fill('cello');
+  await makeDemo(page);
+  const all = page.getByTestId('demo-card').getByTestId('demo-row').first().getByTestId('demo-changed');
+  await expect(all).toHaveText(['D\u00a0minor', '120\u00a0bpm', 'New\u00a0sound', 'New\u00a0instruments', 'Instrumental']);
+  for (let i = 0; i < 5; i++) await expect(all.nth(i)).toBeInViewport();
+  await page.getByTestId('demo-card').getByTestId('demo-row').first().scrollIntoViewIfNeeded();
+  await shot(page, 'changes-all-1180');
+});
+
+// Use a demo's settings again (#210, epic #207: R7).
+test('R7: Use these settings puts a demo\'s settings into the song; one Undo puts the old ones back', async ({ page }) => {
+  await openApp(page);
+  await turnOnDemos(page);
+  await openSound(page);
+  const rows = page.getByTestId('demo-card').getByTestId('demo-row');
+  await makeDemo(page);
+  await page.getByTestId('sound-bpm').fill('72');
+  await page.getByTestId('sound-input').fill('dusty soul, tape hiss');
+  await makeDemo(page);
+  await expect(page.getByTestId('bpm-tag')).toHaveText('72 bpm');
+
+  // The newest demo has the song's settings now: no button.
+  await rows.nth(0).getByTestId('demo-info').click();
+  await expect(rows.nth(0).getByTestId('demo-use')).toHaveCount(0);
+  await expect(rows.nth(0).getByTestId('demo-use-same')).toHaveText('The song has these settings now.');
+  await rows.nth(0).getByTestId('demo-info').click();
+
+  // The older demo: its tempo and sound go back into the song.
+  await rows.nth(1).getByTestId('demo-info').click();
+  await shot(page, 'use-390');
+  await rows.nth(1).getByTestId('demo-use').click();
+  await expect(page.getByTestId('bpm-tag')).toHaveText('92 bpm');
+  await expect(page.getByTestId('sound-input')).toHaveValue('');
+  await expect(page.getByTestId('demo-note')).toContainText('To go back, tap Undo.');
+  await expect(rows.nth(1).getByTestId('demo-use-same')).toBeVisible();
+  await shot(page, 'used-390');
+
+  // One Undo puts both back.
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('bpm-tag')).toHaveText('72 bpm');
+  await expect(page.getByTestId('sound-input')).toHaveValue('dusty soul, tape hiss');
+  expect(await sent(page)).toHaveLength(2);
+
+  // The Demos library has no button: the song is not open there.
+  await page.getByTestId('back').click();
+  await page.getByTestId('demos-row').click();
+  const lib = page.getByTestId('demos-screen').getByTestId('demo-row');
+  await lib.nth(1).getByTestId('demo-info').click();
+  await expect(lib.nth(1).getByTestId('demo-details')).toBeVisible();
+  await expect(page.getByTestId('demos-screen').getByTestId('demo-use')).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.getByTestId('demos-open-song').click();
+  await page.getByTestId('mode-sound').click();
+  await page.getByTestId('demo-card').getByTestId('demo-row').nth(1).getByTestId('demo-info').click();
+  await page.getByTestId('demo-card').getByTestId('demo-use').scrollIntoViewIfNeeded();
+  await shot(page, 'use-320');
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await expect(page.getByTestId('demo-card').getByTestId('demo-use')).toBeVisible();
+  await shot(page, 'use-1180');
 });
