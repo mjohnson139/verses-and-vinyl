@@ -11,6 +11,12 @@ Owner, 2026-12-18: "I want one where someone can not compete with me." The owner
 - **Versions published before 2026-12-18 stay under MIT** for people who got them then. The new licence covers this version and all later versions.
 - The SPDX id `PolyForm-Shield-1.0.0` is in the root `package.json`. This replaces the default "Licence: MIT" that was open on #3.
 
+### 2026-12-25: A test of Suno through its MCP server, and no songs sent before Suno's answer
+The owner chose "Yes, test the Suno connection" from three options (test the connection, copy and import only, park Suno). Research: `docs/solutions/spikes/suno-mcp-demos.md`. Issue: #242. Epic: #168.
+- **This is permission for a test, not for a released feature.** The hard line on hosts does not change yet.
+- **Default, until the owner says otherwise:** the app sends no song to Suno before Suno confirms in writing that an app like ours can use the server. Suno's terms prohibit use for "competing products or services" and do not name MCP.
+- **Never use an unofficial Suno API.**
+
 ### 2026-12-18: "Instruments" becomes "Band", and one band can serve many songs
 Owner, 2026-12-18: "instead of instruments, maybe that should be called band. And it'd be nice to be able to have like one band available across multiple songs." Epic: #211. Plan: `docs/plans/2026-12-18-bands.md`.
 - **The Sound tab says "Band".** A band is a named group of players. Each player has an instrument and qualities, and an optional name.
