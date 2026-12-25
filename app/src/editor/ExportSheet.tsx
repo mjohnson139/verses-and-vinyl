@@ -1,5 +1,5 @@
 import { chordSheetHtml, displayTitle } from "@verses-and-vinyl/domain";
-import type { Song } from "@verses-and-vinyl/domain";
+import type { Band, Song } from "@verses-and-vinyl/domain";
 import { useEffect, useRef, useState } from "react";
 import type { TextStyle } from "react-native";
 import {
@@ -70,10 +70,13 @@ export function ExportButton({ onPress }: { onPress: () => void }) {
 export function ExportSheet({
   open,
   song,
+  bands,
   onClose,
 }: {
   open: boolean;
   song: Song;
+  /** The saved bands, so the prompt and brief name the players of the song's band. */
+  bands: Band[];
   onClose: () => void;
 }) {
   const [format, setFormat] = useState<ExportFormat>("lyrics");
@@ -99,7 +102,7 @@ export function ExportSheet({
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
 
-  const text = exportText(song, format);
+  const text = exportText(song, format, bands);
   const words = hasWords(song);
   const flash = (message: string) => {
     clearTimeout(timer.current);

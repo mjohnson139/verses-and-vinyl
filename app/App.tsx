@@ -1,5 +1,5 @@
 import { isBlankSong, newId } from '@verses-and-vinyl/domain';
-import type { AppState as ActionState, Album, ID, ProposalRow, Song, SongView } from '@verses-and-vinyl/domain';
+import type { AppState as ActionState, Album, Band, ID, ProposalRow, Song, SongView } from '@verses-and-vinyl/domain';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -88,6 +88,7 @@ export default function App() {
   const [askPrefill, setAskPrefill] = useState<AskPrefill>({ id: 0, text: '' });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [albums, setAlbums] = useState<Album[]>([]);
+  const [bands, setBands] = useState<Band[]>([]);
   const [view, setView] = useState<SongView>('singles');
   // The album screen takes the place of My Songs; on a phone Back from a song returns to it because this stays set.
   const [openAlbumId, setOpenAlbumId] = useState<ID | null>(null);
@@ -109,6 +110,7 @@ export default function App() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const entriesRef = useRef(entries);
   const albumsRef = useRef(albums);
+  const bandsRef = useRef(bands);
   // The editor's newest copy (Back reads this, not the copy it opened with), and a guard so a leave runs once.
   const editing = useRef<Song | null>(null);
   const leaving = useRef(false);
@@ -120,6 +122,9 @@ export default function App() {
   useEffect(() => {
     albumsRef.current = albums;
   }, [albums]);
+  useEffect(() => {
+    bandsRef.current = bands;
+  }, [bands]);
 
   const autosave = useMemo(() => createAutosave({ save: (song) => store.saveSong(song), onStatus: setStatus }), []);
 
@@ -127,10 +132,11 @@ export default function App() {
   useEffect(() => {
     let live = true;
     void (async () => {
-      const [first, firstAlbums] = await Promise.all([store.listSongs(), store.listAlbums().catch(() => [])]);
+      const [first, firstAlbums, firstBands] = await Promise.all([store.listSongs(), store.listAlbums().catch(() => []), store.listBands().catch(() => [])]);
       if (!live) return;
       setEntries(first);
       setAlbums(firstAlbums);
+      setBands(firstBands);
       setLoaded(true);
       const before = edits.current;
       const fresh = await store.rescan();
@@ -214,6 +220,8 @@ export default function App() {
           if (fresh) setEntries(fresh);
           const freshAlbums = await store.listAlbums().catch(() => null);
           if (freshAlbums) setAlbums(freshAlbums);
+          const freshBands = await store.listBands().catch(() => null);
+          if (freshBands) setBands(freshBands);
           setNow(Date.now());
         }
         return message;
@@ -380,18 +388,35 @@ export default function App() {
   const resyncAlbums = () => {
     store.listAlbums().then(setAlbumList, () => undefined);
   };
+  const setBandList = (next: Band[]) => {
+    bandsRef.current = next;
+    setBands(next);
+  };
+  const resyncBands = () => {
+    store.listBands().then(setBandList, () => undefined);
+  };
   // The state the actions check ids against: the songs in the list, and the open one (a new song is not in the list yet).
   const listState = (): ActionState => {
     const entries = entriesRef.current;
     const song = editing.current;
-    return libraryState(song && !entries.some((e) => e.id === song.id) ? [...entries, song] : entries, albumsRef.current);
+    return libraryState(song && !entries.some((e) => e.id === song.id) ? [...entries, song] : entries, albumsRef.current, bandsRef.current);
   };
   // Every change goes through the catalog; what changed is written by `commitState`.
   const write = (before: ActionState, after: ActionState) => {
     void commitState(store, before, after).catch(() => {
       setStatus('error');
       resyncAlbums();
+      resyncBands();
     });
+  };
+  // A band change from the Band card. It changes no song; the card links a song with its own song edit.
+  const runBandAction = (name: string, input: object) => {
+    const before: ActionState = { songs: [], albums: albumsRef.current, bands: bandsRef.current };
+    const result = runAction(before, name, input);
+    if (!result.ok) return null;
+    setBandList(result.state.bands ?? []);
+    write(before, result.state);
+    return result.state.bands ?? [];
   };
   const showAlbumToast = (text: string, undo: AlbumCall) => {
     clearTimeout(toastTimer.current);
@@ -454,7 +479,7 @@ export default function App() {
     showToast(null);
     await leaveOpen();
     // Not saved yet: the autosave writes it with its first word, and a blank one is dropped on leaving.
-    const made = runAction({ songs: [], albums: [] }, 'newSong', {});
+    const made = runAction({ songs: [], albums: [], bands: bandsRef.current }, 'newSong', {});
     const song = made.ok ? made.state.songs[0] : undefined;
     if (song) edit(song);
   };
@@ -482,7 +507,7 @@ export default function App() {
       const subject = song ?? libraryState(entriesRef.current.filter((e) => e.id === id), []).songs[0];
       // Read now, after the waits above: an album changed meanwhile must not be written over.
       const albumsBefore = albumsRef.current;
-      const before: ActionState = { songs: subject ? [subject] : [], albums: albumsBefore };
+      const before: ActionState = { songs: subject ? [subject] : [], albums: albumsBefore, bands: bandsRef.current };
       const result = tryRunAction(before, 'deleteSong', { songId: id });
       if (result.ok) {
         // The action also takes the song off its albums: the places are kept for Undo.
@@ -524,8 +549,9 @@ export default function App() {
     try {
       // The song comes back with its places on the albums that still exist.
       const albums = albumsRef.current;
-      const before: ActionState = { songs: [], albums };
-      let after: ActionState = { songs: [song], albums };
+      const bands = bandsRef.current;
+      const before: ActionState = { songs: [], albums, bands };
+      let after: ActionState = { songs: [song], albums, bands };
       for (const p of placed) {
         const put = runAction(after, 'addToAlbum', { albumId: p.albumId, songIds: [song.id], at: p.at });
         if (put.ok) after = put.state;
@@ -559,22 +585,24 @@ export default function App() {
   // Every song and album, once the autosave has written everything (it throws when a save did not go through).
   // Full songs are cached by id and updatedAt, so a second load reads only what changed.
   const [loadLibrary] = useState(() => createLibraryLoader({ autosave, store }));
-  const loadFullState = () => loadLibrary(() => albumsRef.current);
+  const loadFullState = () => loadLibrary(() => albumsRef.current, () => bandsRef.current);
   // `commitState`, then forget the autosave's copies of what it wrote, so a retry cannot write an old copy back.
   const commitAsk = async (before: ActionState, after: ActionState) => {
     try {
       await discardCommitted(autosave, await commitState(store, before, after));
     } catch (e) {
       resyncAlbums();
+      resyncBands();
       throw e;
     }
   };
   const createdAtById = () => Object.fromEntries(entriesRef.current.flatMap((e) => (e.createdAt === undefined ? [] : [[e.id, e.createdAt] as const])));
   // After a write: the list and albums come from the store (it keeps each song's createdAt); the open song shows what changed.
   const showWritten = async (before: ActionState, after: ActionState, openNew: boolean) => {
-    const [fresh, freshAlbums] = await Promise.all([store.listSongs(), store.listAlbums()]);
+    const [fresh, freshAlbums, freshBands] = await Promise.all([store.listSongs(), store.listAlbums(), store.listBands()]);
     setEntries(fresh);
     setAlbumList(freshAlbums);
+    setBandList(freshBands);
     setNow(Date.now());
     const kept = new Set(after.songs.map((s) => s.id));
     for (const gone of before.songs) if (!kept.has(gone.id)) removeChat(deviceFs, storeRoot, gone.id);
@@ -706,7 +734,7 @@ export default function App() {
                   <View style={styles.root} {...hidden}>
                     {/* `open` changes only when the app itself replaces the song (a helper change, an Undo), never per keystroke:
                         a keystroke would remount the editor and lose the cursor. */}
-                    <EditorScreen key={`${open.id}:${open.updatedAt}`} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} hideBack={split} backTo={openAlbum ? 'Album' : demosOpen ? 'Demos' : albumsOpen ? 'Albums' : 'My Songs'} column={columnFor(layout)} onAddToAlbum={() => addToAlbum(open.id)} />
+                    <EditorScreen key={`${open.id}:${open.updatedAt}`} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} hideBack={split} backTo={openAlbum ? 'Album' : demosOpen ? 'Demos' : albumsOpen ? 'Albums' : 'My Songs'} column={columnFor(layout)} onAddToAlbum={() => addToAlbum(open.id)} bands={bands} onBandAction={runBandAction} otherSongs={entries.filter((e) => e.id !== open.id)} />
                   </View>
                 ) : split ? (
                   <View style={[styles.root, styles.none]} testID="no-song-open" {...hidden}>

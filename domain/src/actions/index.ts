@@ -3,6 +3,7 @@
  * Screens and the song helper both go through `runCatalogAction`.
  */
 import { albumActions } from './albumActions';
+import { bandActions } from './bandActions';
 import { songActions } from './songActions';
 import type { JsonSchema } from './schema';
 import type { Action, ActionCtx, AppState } from './types';
@@ -13,7 +14,7 @@ export * from './proposal';
 export { SONG_TITLE_MAX, LINE_TEXT_MAX } from './define';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the list holds actions with different inputs
-export const CATALOG: readonly Action<any>[] = [...songActions, ...albumActions];
+export const CATALOG: readonly Action<any>[] = [...songActions, ...albumActions, ...bandActions];
 
 const BY_NAME = new Map<string, Action<unknown>>(CATALOG.map((a) => [a.name, a]));
 

@@ -30,7 +30,7 @@ export function removeEntry(list: SongEntry[], id: ID): SongEntry[] {
 /** True when two lists show the same rows in the same order (after a rescan). */
 export function sameEntries(a: SongEntry[], b: SongEntry[]): boolean {
   const same = (e: SongEntry, f: SongEntry) =>
-    e.id === f.id && e.title === f.title && e.updatedAt === f.updatedAt && e.createdAt === f.createdAt && e.firstLine === f.firstLine && e.parts === f.parts && e.chords === f.chords;
+    e.id === f.id && e.title === f.title && e.updatedAt === f.updatedAt && e.createdAt === f.createdAt && e.firstLine === f.firstLine && e.parts === f.parts && e.chords === f.chords && e.bandId === f.bandId;
   return a.length === b.length && a.every((e, i) => same(e, b[i]!));
 }
 
