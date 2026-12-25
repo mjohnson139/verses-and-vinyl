@@ -196,7 +196,10 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 14, fontWeight: '800', color: color.ink },
   rowMeta: { fontSize: 13, color: color.muted },
   rowSound: { fontSize: 13, fontWeight: '700', color: color.ink },
-  changed: { color: color.pinkDeep, fontWeight: '800', textDecorationLine: 'underline' },
+  // A soft pink mark behind the text, not an underline: iOS breaks an underline around descenders ("g", "p"),
+  // so it looked broken and touched the letters (owner's iPhone, 2026-12-24). Deep pink and bold too, so the mark
+  // is never only a color.
+  changed: { color: color.pinkDeep, fontWeight: '800', backgroundColor: color.pinkSoft },
   changedNote: { color: color.pinkDeep, fontWeight: '800' },
   useBtn: { minHeight: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: color.ink, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start', marginTop: 4 },
   useBtnText: { fontSize: 14, fontWeight: '800', color: '#FFFFFF' },
