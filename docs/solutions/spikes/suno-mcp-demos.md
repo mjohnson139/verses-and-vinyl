@@ -14,15 +14,15 @@ Can Verses & Vinyl make demos with Suno through MCP, and play them in the app?
 
 Owner, 2026-12-24: "Curve ball requirement. Start a research thread for supporting Suno mcp". Then, with a screenshot of a Suno card in a chat assistant: "I like how in chat got you can listen to the Suno song generated". The card has two takes. Each take has cover art, a style line, its length and a play button. The chat text says that both takes play while Suno finishes them.
 
-**Short answer:** probably, but two points can stop it: Suno's terms for third-party apps, and sign-in from a phone app. Test these two points first (#242). If one fails, use the hand-off: copy the song for Suno, then import the file (#235).
+**Short answer:** the sign-in can work, but Suno's terms do not clearly permit it. Get a written answer from Suno before the app sends a song (#242). Until then, use the hand-off: copy the song for Suno, then import the file (#235).
 
 Issue: #241. Epic: #168. Nothing is built.
 
-**Limits of this research.** The session could not open `suno.com`, `help.suno.com` or `api.suno.com`. The facts below come from search results that quote those pages, and from other developers' pull requests. No request was sent to Suno. Read the terms and the real tool list before any work starts.
+**How sure this is.** On 2026-12-25 we read Suno's terms, its MCP page, its MCP help pages and the public sign-in data of the server. The tool names, the playback facts and the prices still come from other developers' reports and third-party pages. No song was sent to Suno.
 
 ## What Suno offers now
 
-- **An official MCP server**, in beta since 2026-10-28: `https://api.suno.com/mcp`. It is for all Suno plans, Free included. The user signs in with their Suno account (OAuth). There is no API key. This replaces "No public API" in the [research of 2026-12-14](ai-music-demos-and-stems.md) as a route for us.
+- **An official MCP server**, in beta since 2026-10-28: `https://api.suno.com/mcp`. It is for all Suno plans, Free included. The user signs in with their Suno account (OAuth). There is no API key. The server publishes these permissions: `credits:spend`, `download`, `library:read`, `library:search`, `library:write`, `profile:read`, `offline_access` and `api:v0`. So an app can ask to make songs without the permission to download. This replaces "No public API" in the [research of 2026-12-14](ai-music-demos-and-stems.md) as a route for us.
 - **The developer API** is different. It is a beta for selected partners, with no public price or sign-up.
 - **Tools**, as other developers report them: `audio-create`, `audio-wait`, `audio-retrieve` and `audio-download`. One create request makes two takes. It takes lyrics (maximum 5,000 characters) and a style (maximum 1,000). It needs an idempotency key, which helps to prevent a double charge.
 - **An app can call the tools directly.** MCP does not need an AI model or a chat. One developer's text-adventure app does this, but from a server.
@@ -34,7 +34,7 @@ Issue: #241. Epic: #168. Nothing is built.
 | Price | $0 | $10 a month | $0.08 for a song (Lyria 3 Pro) |
 | Credits | 50 a day | 2,500 a month | none |
 | One request (2 takes, 10 credits) | 5 requests a day | about $0.04 | not applicable |
-| File downloads | about 7 in total, as a trial | 20 a month | no limit from the app |
+| File downloads | Accounts from before 2026-09-03: up to 7 trial downloads. Later accounts: trial downloads now and then. More can be bought | 20 a month | no limit from the app |
 | Use of the song | Personal, not commercial | Commercial, for permitted downloads | See the research of 2026-12-14 |
 
 The $0.04 is $10 divided by 250 requests. The 10 credits come from Suno's Create page. We did not confirm that MCP uses the same amount. The Pro price is from third-party pages.
@@ -51,14 +51,27 @@ To listen costs less than Lyria. **To keep a file is the limit**: 20 downloads a
 
 ## What can stop us
 
-1. **Terms.** Suno's terms forbid robots, scraping, and copies made outside the download channels that Suno provides. We found no rule for or against a third-party app that uses the MCP server. Read the full terms. Ask Suno if they are not clear.
-2. **Sign-in return address.** After sign-in, Suno sends the user back to an address. Suno does not document which addresses it accepts. One developer got `invalid_redirect_uri`. Reports say that Suno compares the address exactly. A phone app needs its own scheme (`versesandvinyl://`) or an https address that opens the app. An https address needs our website (#197).
+1. **Terms: not clear.** We read the [terms](https://suno.com/terms-of-service) (revised 2026-08-10). They do not name MCP, and no clause permits an app like ours.
+   - For us: Suno's help says that the server is for "other supported MCP clients" and AI tools that take a custom MCP server. It does not say who is "supported".
+   - Against us: users agree not to use Suno "to create, develop or improve any competing products or services". Any use that is not "specifically authorized" is prohibited. Verses & Vinyl makes demos with Lyria, so Suno can say that it competes.
+   - Also: users must not "frame" the service without permission. This can apply to Suno's embed page in a web view. A copy of a song by any way other than Suno's download channel is prohibited.
+   - **Result: check S1 does not pass yet.** We need a written answer from Suno before the app sends a song.
+2. **Sign-in return address: solved on paper, but it needs an https page.** After sign-in, Suno sends the user back to an address. On 2026-12-25 we sent four registration requests to Suno's public endpoint, with a neutral name and example addresses:
+
+   | Return address | Result |
+   |---|---|
+   | `exampleapp://oauth/callback` (an app scheme) | Refused, `invalid_redirect_uri` |
+   | `com.example.app:/oauth/callback` (an app scheme) | Refused, `invalid_redirect_uri` |
+   | `https://example.com/oauth/callback` | Accepted, with no secret |
+   | `http://127.0.0.1:8765/callback` | Accepted, with no secret (for computers, not for our app) |
+
+   So Suno accepts an app that has no server and no secret (PKCE, S256). But the app cannot use `versesandvinyl://` directly. It needs one static https page that sends the user back to the app, or an https link that opens the app. The website (#197) can hold this page. Suno used the address's domain as the client name (`example.com`), so the sign-in screen will probably show our domain. **Check S2 passes when that page exists.** No person has signed in yet.
 3. **Beta.** Suno can change the tools or stop access. Keep Lyria.
 
 ## Our rules
 
-- **No server of ours: possible.** The app can call Suno directly. A report says that registration gives no secret, which is what a phone app needs.
-- **New host: needs the owner's yes.** `api.suno.com`, and Suno's player hosts. The app would send lyrics, style and title to Suno, only on a confirmed tap. `PRIVACY.md` and the store labels change in the same PR.
+- **No server of ours: possible.** The app can call Suno directly. Registration gives no secret, which is what a phone app needs. The sign-in needs one static page on our website.
+- **New host.** The owner said yes to a test on 2026-12-25. A released feature needs its own decision. The hosts are `api.suno.com`, `studio-api-prod.suno.com` (sign-in) and Suno's player hosts. The app would send lyrics, style and title to Suno, only on a confirmed tap. `PRIVACY.md` and the store labels change in the same PR.
 - **New sign-in.** The songwriter needs a Suno account. Keep the token in the device keychain, never in a backup, an export or a log.
 - **Off by default**, and one request for each tap, as for Lyria.
 - **Never use an unofficial Suno API.** They work around Suno's sign-in and download limits.
@@ -71,7 +84,7 @@ To listen costs less than Lyria. **To keep a file is the limit**: 20 downloads a
 | **B. Hand-off** | Copy for Suno, make the song there, import the file as a take | No | No | Low. Each import uses a Suno download |
 | **C. Suno in a chat assistant** | What the screenshot shows now. Paste the lyrics from the app into the chat | No | No | None. The takes are not in the app |
 
-**Recommendation:** do the test for option A (#242). It stops at the first check that fails, and the terms and sign-in checks come first. Option B is the fallback. Most of it is planned already: import is #235 in epic #232, and the app has a similar copy for Flow Music.
+**Recommendation:** ask Suno for a written answer, and stop option A until it comes (#242). Do option B now. Most of it is planned already: import is #235 in epic #232, and the app has a similar copy for Flow Music.
 
 Option C is the other way to read the request. It works today with no change to the app. It is the better fit only if the songwriter wants to write in the chat, because the takes, ratings and sound settings stay outside the app.
 
@@ -86,7 +99,7 @@ Option C is the other way to read the request. It works today with no change to 
 
 ## Sources
 
-Checked on 2026-12-24, through search results only.
+Checked on 2026-12-24 through search results. Suno's MCP page, terms, and help pages on MCP and downloads were read directly on 2026-12-25.
 
 - Suno: [MCP page](https://suno.com/mcp), [MCP release note](https://suno.com/release-notes/suno-mcp-beta), [What is Suno MCP](https://help.suno.com/en/articles/14551361), [MCP FAQ](https://help.suno.com/en/articles/14486145), [connect an assistant](https://help.suno.com/en/articles/14551425), [downloads](https://help.suno.com/en/articles/13876865), [credits](https://help.suno.com/en/articles/2417089), [terms](https://suno.com/terms-of-service), [change to the downloads policy](https://suno.com/blog/suno-updates-tos)
 - Tools and downloads, from developers: [taleweaver 162](https://github.com/jschm42/taleweaver/pull/162), [taleweaver 165](https://github.com/jschm42/taleweaver/pull/165), [ai-ecoverse skills 765](https://github.com/ai-ecoverse/skills/pull/765)
