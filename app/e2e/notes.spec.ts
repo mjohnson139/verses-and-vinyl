@@ -62,11 +62,18 @@ test('R3: with the switch off a key is silent, also after a reload', async ({ pa
 async function openPlay(page: Page) {
   await page.getByTestId('notes-play').click();
   await expect(page.getByTestId('play-screen')).toBeVisible();
-  // The screen slides in; the keys must stand still before a finger lands.
-  await expect.poll(async () => {
-    const box = await page.getByTestId('play-screen').boundingBox();
-    return box?.y;
-  }).toBe(0);
+  // The screen slides in; the keys must stand still before a finger lands. Its first frame is hidden, at the
+  // place where it will end, so the place alone does not show that the slide is over.
+  await page.getByTestId('play-screen').evaluate(async (screen) => {
+    const frame = () => new Promise((next) => requestAnimationFrame(next));
+    const moving = () => {
+      for (let el: Element | null = screen; el; el = el.parentElement) {
+        if (getComputedStyle(el).opacity !== '1' || el.getAnimations().some((a) => a.playState !== 'finished')) return true;
+      }
+      return screen.getBoundingClientRect().top !== 0;
+    };
+    while (moving()) await frame();
+  });
 }
 const middle = async (page: Page, midi: number) => {
   const b = (await page.getByTestId(`play-key-${midi}`).boundingBox())!;
@@ -106,6 +113,22 @@ test('R4: taps, a slide and the octave on the play screen', async ({ page }) => 
   expect(await played(page)).toEqual(['note 43']);
   await page.getByTestId('play-close').click();
   await expect(page.getByTestId('play-screen')).toHaveCount(0);
+});
+
+test('R4: the keys play the new octave at once, also when frames are slow', async ({ page }) => {
+  // The gesture library passes on a new handler one frame late.
+  await page.addInitScript(() => {
+    const real = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (run) => ((globalThis as { __SLOW__?: boolean }).__SLOW__ ? window.setTimeout(() => real(run), 1000) : real(run));
+  });
+  await page.reload();
+  await openSound(page);
+  await openPlay(page);
+  await page.evaluate(() => void ((globalThis as { __SLOW__?: boolean }).__SLOW__ = true));
+  await page.getByTestId('play-octave').click();
+  const { x, y } = await middle(page, 48);
+  await page.mouse.click(x, y);
+  expect(await played(page)).toEqual(['note 48']);
 });
 
 test('R4: two fingers play two notes at once', async ({ page }) => {

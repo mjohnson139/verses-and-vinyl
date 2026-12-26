@@ -1,7 +1,8 @@
 import type { Song } from '@verses-and-vinyl/domain';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { AppState, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import type { GestureTouchEvent } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clockText } from '../music/playerMath';
 import { createPlaySession, firstPlayState } from '../music/playSession';
@@ -11,7 +12,7 @@ import { useNotePlayer } from '../music/useNotePlayer';
 import { haptic } from '../ui/haptics';
 import { PlayIcon } from '../ui/icons';
 import { color, line, radius } from '../ui/theme';
-import { createFingers, keyAt, layoutKeys } from './playKeys';
+import { createFingers, layoutKeys } from './playKeys';
 
 /** Wide enough for two hands on a tablet, without keys as wide as doors. */
 const PAD_MAX = 900;
@@ -72,15 +73,21 @@ function PlayPage({ song, songKey, onClose }: Omit<Props, 'open'>) {
     return () => sub.remove();
   }, [fingers, session]);
 
+  // The gesture library passes on a new handler late (a frame on the web), and a touch in between would play the old
+  // keys. So the handler stays the same, and `fingers` knows the keys that are on the screen.
+  useLayoutEffect(() => fingers.show(keys), [fingers, keys]);
   // Every finger on its own, from the moment it lands. No tap or slide to recognise first, so nothing waits.
-  const touch = Gesture.Manual()
-    .runOnJS(true)
-    .shouldCancelWhenOutside(false)
-    .onTouchesDown((e) => e.changedTouches.forEach((t) => fingers.at(t.id, keyAt(keys, t.x, t.y))))
-    .onTouchesMove((e) => e.changedTouches.forEach((t) => fingers.at(t.id, keyAt(keys, t.x, t.y))))
-    .onTouchesUp((e) => e.changedTouches.forEach((t) => fingers.up(t.id)))
-    .onTouchesCancelled(() => fingers.allUp())
-    .onFinalize(() => fingers.allUp());
+  const touch = useMemo(() => {
+    const follow = (e: GestureTouchEvent) => e.changedTouches.forEach((t) => fingers.touch(t.id, t.x, t.y));
+    return Gesture.Manual()
+      .runOnJS(true)
+      .shouldCancelWhenOutside(false)
+      .onTouchesDown(follow)
+      .onTouchesMove(follow)
+      .onTouchesUp((e) => e.changedTouches.forEach((t) => fingers.up(t.id)))
+      .onTouchesCancelled(() => fingers.allUp())
+      .onFinalize(() => fingers.allUp());
+  }, [fingers]);
 
   const { mode, tune, count, down } = state;
   const notes = (n: number) => (n === 1 ? '1 note' : `${n} notes`);

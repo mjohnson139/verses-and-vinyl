@@ -71,6 +71,10 @@ export function keyAt(keys: readonly PlayKey[], x: number, y: number): PlayKey |
 
 /** Which key each finger is on. `press` and `lift` are told once for each key a finger comes to or leaves. */
 export interface Fingers {
+  /** The keys that are on the screen now. */
+  show(keys: readonly PlayKey[]): void;
+  /** A finger lands or moves, at a place on the pad. */
+  touch(finger: number, x: number, y: number): void;
   /** A finger lands on a key, or slides to it. Null: it is on no key. */
   at(finger: number, key: PlayKey | null): void;
   up(finger: number): void;
@@ -78,6 +82,7 @@ export interface Fingers {
 }
 
 export function createFingers(press: (key: PlayKey) => void, lift: (key: PlayKey) => void): Fingers {
+  let shown: readonly PlayKey[] = [];
   const on = new Map<number, PlayKey>();
   const up = (finger: number) => {
     const key = on.get(finger);
@@ -86,13 +91,18 @@ export function createFingers(press: (key: PlayKey) => void, lift: (key: PlayKey
     // Another finger may hold the same key.
     if (![...on.values()].some((k) => k.id === key.id)) lift(key);
   };
+  const at = (finger: number, key: PlayKey | null) => {
+    if (!key || on.get(finger)?.id === key.id) return;
+    up(finger);
+    on.set(finger, key);
+    press(key);
+  };
   return {
-    at(finger, key) {
-      if (!key || on.get(finger)?.id === key.id) return;
-      up(finger);
-      on.set(finger, key);
-      press(key);
+    show: (keys) => {
+      shown = keys;
     },
+    touch: (finger, x, y) => at(finger, keyAt(shown, x, y)),
+    at,
     up,
     allUp: () => [...on.keys()].forEach(up),
   };

@@ -67,4 +67,17 @@ describe('createFingers', () => {
     f.up(2);
     expect(log.at(-1)).toBe('up C');
   });
+
+  it('R4: a touch plays the keys that are shown now', () => {
+    const midi: number[] = [];
+    const f = createFingers((k) => midi.push(k.midi), () => {});
+    f.touch(1, 5, 200);
+    expect(midi).toEqual([]);
+    f.show(keys);
+    f.touch(1, 5, 200);
+    f.allUp();
+    f.show(layoutKeys('C major', -1, 320, 210));
+    f.touch(1, 5, 200);
+    expect(midi).toEqual([60, 48]);
+  });
 });
