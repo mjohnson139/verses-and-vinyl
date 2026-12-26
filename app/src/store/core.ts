@@ -43,6 +43,8 @@ export interface SongEntry {
   firstLine?: string;
   parts?: number;
   chords?: number;
+  /** The saved band the song uses (`Song.bandId`), for "Used in N songs". Missing in an older index until the rescan. */
+  bandId?: ID;
   /** When the song was made. Missing on an older song (from before this feature). */
   createdAt?: number;
 }
@@ -149,6 +151,7 @@ function isEntryList(x: unknown): x is SongEntry[] {
         ['undefined', 'string'].includes(typeof (e as SongEntry).firstLine) &&
         ['undefined', 'number'].includes(typeof (e as SongEntry).parts) &&
         ['undefined', 'number'].includes(typeof (e as SongEntry).chords) &&
+        ['undefined', 'string'].includes(typeof (e as SongEntry).bandId) &&
         ((e as SongEntry).createdAt === undefined || Number.isFinite((e as SongEntry).createdAt)),
     )
   );
@@ -161,6 +164,7 @@ export const songEntry = (song: Song, createdAt?: number): SongEntry => ({
   title: song.title,
   updatedAt: song.updatedAt,
   ...songSummary(song),
+  ...(song.bandId ? { bandId: song.bandId } : {}),
   ...(createdAt === undefined ? {} : { createdAt }),
 });
 

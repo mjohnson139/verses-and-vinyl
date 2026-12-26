@@ -93,6 +93,10 @@ function describe(name: string, i: Fields, state: AppState): string {
       const band = (state.bands ?? []).find((b) => b.id === i.bandId);
       return i.bandId ? `Use the band ${q(band?.name ?? str(i.bandId))} for ${song()}` : `Use the song's own players for ${song()}`;
     }
+    case 'deleteBand': {
+      const band = (state.bands ?? []).find((b) => b.id === i.bandId);
+      return `Delete the band ${band ? q(band.name) : 'a band'}`;
+    }
     case 'setInstrumental': return i.on ? `Mark ${song()} as instrumental` : `Mark ${song()} as having vocals`;
     case 'addSection': return `Add ${i.name ? q(str(i.name)) : `a ${str(i.kind)}`} section to ${song()}`;
     case 'repeatChorus': return `Repeat the chorus at the end of ${song()}`;
@@ -147,7 +151,7 @@ export interface Changed {
 }
 
 /** The ids of songs and albums that differ between two states: a different updatedAt, or added or gone. */
-// Bands are not compared yet: no action edits a band. Add them here with the first band action (#217).
+// Bands are not compared yet: the helper has no band tool. Add them here when it gets them (#217).
 export function stateChanged(base: AppState, current: AppState): Changed {
   const diff = (a: { id: string; updatedAt: number }[], b: { id: string; updatedAt: number }[]) => {
     const before = new Map(a.map((x) => [x.id, x.updatedAt]));

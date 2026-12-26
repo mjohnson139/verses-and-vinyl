@@ -14,12 +14,13 @@ import { HistoryButtons } from '../editor/HistoryButtons';
 import { AskButton } from '../helper/AskButton';
 import { MAKE_ALBUM_TEXT } from '../helper/askModel';
 import { useHelperEnabled } from '../helper/useHelper';
+import { bandCountLabel } from '../library/bandList';
 import { demoCountLabel } from '../music/demoLibrary';
 import { DemoMark } from '../music/DemoMark';
 import { useDemoCounts } from '../music/useDemos';
 import { useMusicEnabled } from '../music/useMusic';
 import { DotGrid } from '../ui/DotGrid';
-import { GearIcon, PlayIcon, PlusIcon, SparkIcon, TrashIcon } from '../ui/icons';
+import { BandIcon, GearIcon, PlayIcon, PlusIcon, SparkIcon, TrashIcon } from '../ui/icons';
 import { COLUMN, cardShadow, color, line, radius } from '../ui/theme';
 import { Toast } from '../ui/Toast';
 
@@ -37,6 +38,10 @@ interface Props {
   onOpenAlbums: () => void;
   /** The Demos row or menu item: opens every demo, grouped by song (#185). */
   onOpenDemos?: () => void;
+  /** How many bands are saved, for the Bands row. */
+  bandCount: number;
+  /** The Bands row or menu item: opens every saved band (#215). */
+  onOpenBands: () => void;
   /** A long-press on a song row: opens Add to album. */
   onAddToAlbum: (id: ID) => void;
   loaded: boolean;
@@ -87,7 +92,7 @@ const TOAST_GAP = 12;
 const MENU_TOP = 76;
 
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
-export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOpenAlbums, onOpenDemos, onAddToAlbum, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice, history, onAsk, covered = false }: Props) {
+export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOpenAlbums, onOpenDemos, bandCount, onOpenBands, onAddToAlbum, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice, history, onAsk, covered = false }: Props) {
   // The helper's entry points: nothing renders unless the switch is on and a key is saved.
   const helperOn = useHelperEnabled() && !!onAsk;
   // Song demos (#185): the marks, the Demos row and the menu item show only when Song demos is on (epic #168 R1).
@@ -257,18 +262,30 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOp
           <Text style={styles.newSmall}>Blank page. Your words.</Text>
         </View>
       </Pressable>
-      {demosOn && demoTotals.songs ? (
-        <Pressable style={({ pressed }) => [styles.demos, pressed && styles.demosPressed]} onPress={onOpenDemos} testID="demos-row" accessibilityRole="button" accessibilityLabel={`Demos, ${demoCountLabel(demoTotals.demos)}. Open`}>
-          <View style={styles.demosIcon}>
-            <PlayIcon color="#FFFFFF" size={18} />
+      <View style={styles.links}>
+        {demosOn && demoTotals.songs ? (
+          <Pressable style={({ pressed }) => [styles.demos, pressed && styles.demosPressed]} onPress={onOpenDemos} testID="demos-row" accessibilityRole="button" accessibilityLabel={`Demos, ${demoCountLabel(demoTotals.demos)}. Open`}>
+            <View style={styles.demosIcon}>
+              <PlayIcon color="#FFFFFF" size={18} />
+            </View>
+            <View style={styles.demosText}>
+              <Text style={styles.demosTitle}>Demos</Text>
+              <Text style={styles.demosSmall}>{`${demoCountLabel(demoTotals.demos)} of ${demoTotals.songs === 1 ? '1 song' : `${demoTotals.songs} songs`}`}</Text>
+            </View>
+            <Text style={styles.seeAll}>See all</Text>
+          </Pressable>
+        ) : null}
+        <Pressable style={({ pressed }) => [styles.demos, pressed && styles.demosPressed]} onPress={onOpenBands} testID="bands-row" accessibilityRole="button" accessibilityLabel={`Bands, ${bandCountLabel(bandCount)}. Open`}>
+          <View style={styles.bandsIcon}>
+            <BandIcon color={color.ink} size={20} />
           </View>
           <View style={styles.demosText}>
-            <Text style={styles.demosTitle}>Demos</Text>
-            <Text style={styles.demosSmall}>{`${demoCountLabel(demoTotals.demos)} of ${demoTotals.songs === 1 ? '1 song' : `${demoTotals.songs} songs`}`}</Text>
+            <Text style={styles.demosTitle}>Bands</Text>
+            <Text style={styles.demosSmall}>{bandCountLabel(bandCount)}</Text>
           </View>
           <Text style={styles.seeAll}>See all</Text>
         </Pressable>
-      ) : null}
+      </View>
       {covers.length || helperOn ? (
         <View style={styles.albums} testID="albums-row">
           <Pressable style={styles.albumsHead} onPress={onOpenAlbums} disabled={!covers.length} testID="albums-header" accessibilityRole="button" accessibilityLabel={`Albums, ${covers.length}. See all`}>
@@ -423,6 +440,18 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOp
                 </Pressable>
               ) : null}
               <Pressable
+                style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
+                onPress={() => {
+                  setMenuOpen(false);
+                  onOpenBands();
+                }}
+                testID="bands-menu"
+                accessibilityRole="menuitem"
+              >
+                <Text style={styles.itemTitle}>Bands</Text>
+                <Text style={styles.itemSmall}>Your saved bands.</Text>
+              </Pressable>
+              <Pressable
                 style={({ pressed }) => [styles.item, styles.itemRow, pressed && styles.itemPressed]}
                 onPress={() => {
                   setMenuOpen(false);
@@ -547,7 +576,10 @@ const styles = StyleSheet.create({
   t1: { fontSize: 18, fontWeight: '800', color: color.ink },
   t1Shrink: { flexShrink: 1 },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  demos: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 6, marginBottom: 18, padding: 12, minHeight: 60, borderRadius: 18, backgroundColor: color.card, borderWidth: 2, borderColor: color.border },
+  demos: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, minHeight: 60, borderRadius: 18, backgroundColor: color.card, borderWidth: 2, borderColor: color.border },
+  // The Demos and Bands rows, between New song and the albums.
+  links: { gap: 10, marginTop: -8, marginBottom: 24 },
+  bandsIcon: { width: 36, height: 36, borderRadius: radius.tag, backgroundColor: color.otherBg, alignItems: 'center', justifyContent: 'center' },
   demosPressed: { backgroundColor: color.pressed },
   demosIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: color.pink, alignItems: 'center', justifyContent: 'center' },
   demosText: { flex: 1, minWidth: 0 },

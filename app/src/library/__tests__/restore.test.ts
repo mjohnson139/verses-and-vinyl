@@ -471,6 +471,21 @@ describe('R4: bands in a restore', () => {
     expect(await to.listDeletedBands()).toEqual([{ id: 'b1', updatedAt: deletedAt }]);
   });
 
+  it('R5: a song added from a backup loses its link to a deleted band and takes the players, once', async () => {
+    const from = storeAt(1);
+    await from.saveBand(band('b1', 'Porch', 5));
+    await from.saveSong({ ...make('s2', 'more', 10), bandId: 'b1' });
+    const zip = await backupOf(from);
+    const to = storeAt(25);
+    await to.saveBand(band('b1', 'Porch', 5));
+    await to.deleteBand('b1');
+    await restoreInto(to, zip);
+    const song = await to.loadSong('s2');
+    expect(song).not.toHaveProperty('bandId');
+    expect(song).toMatchObject({ players: [{ instrument: 'banjo' }], updatedAt: 10 });
+    expect((await restoreInto(to, zip)).changed).toBe(false);
+  });
+
   it('R4: a copy newer than the delete comes back, and the newer of two copies wins', () => {
     const plan = planBandRestore([band('b1', 'v1', 30), band('b1', 'v2', 31)], [], [{ id: 'b1', updatedAt: 20 }]);
     expect(plan.save.map((b) => b.name)).toEqual(['v2']);

@@ -6,8 +6,9 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { SCALE_STEP } from '../music/noteSound';
 import { useNotePlayer } from '../music/useNotePlayer';
 import { haptic } from '../ui/haptics';
-import { cardShadow, color, line, radius } from '../ui/theme';
+import { color } from '../ui/theme';
 import { barAt, createPadLight } from './notePad';
+import { soundStyles } from './soundStyles';
 
 const PAD_HEIGHT = 128;
 /** The lowest note's bar; each one after it is a step taller, so up on the pad is up in pitch. */
@@ -76,7 +77,7 @@ export function NotesCard({ songKey }: { songKey: string | undefined }) {
     return (
       <Pressable
         testID={testID}
-        style={({ pressed }) => [styles.button, styles.alt, off && styles.off, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.button, styles.alt, off && styles.off, pressed && soundStyles.pressed]}
         onPress={() => step(by)}
         disabled={off}
         accessibilityRole="button"
@@ -89,11 +90,11 @@ export function NotesCard({ songKey }: { songKey: string | undefined }) {
   };
 
   return (
-    <View style={styles.sec} testID="notes-card">
-      <View style={styles.sechd}>
-        <Text style={styles.stag}>Notes</Text>
+    <View style={soundStyles.sec} testID="notes-card">
+      <View style={soundStyles.sechd}>
+        <Text style={soundStyles.stag}>Notes</Text>
       </View>
-      <View style={styles.card}>
+      <View style={soundStyles.card}>
         <View style={styles.top}>
           <View style={styles.names}>
             <Text style={styles.keyName} testID="notes-key">
@@ -103,7 +104,7 @@ export function NotesCard({ songKey }: { songKey: string | undefined }) {
               {OCTAVES[octave]}
             </Text>
           </View>
-          <Pressable testID="notes-scale" style={({ pressed }) => [styles.button, pressed && styles.pressed]} onPress={playScale} accessibilityRole="button">
+          <Pressable testID="notes-scale" style={({ pressed }) => [styles.button, pressed && soundStyles.pressed]} onPress={playScale} accessibilityRole="button">
             <Text style={styles.buttonText}>Play scale</Text>
           </Pressable>
         </View>
@@ -138,7 +139,7 @@ export function NotesCard({ songKey }: { songKey: string | undefined }) {
           {octaveButton('Lower', -1, 'notes-lower')}
           {octaveButton('Higher', 1, 'notes-higher')}
         </View>
-        <Text style={styles.hint} testID="notes-hint">
+        <Text style={soundStyles.hint} testID="notes-hint">
           {key === songKey ? 'Tap a note, or slide across the notes to go up and down.' : 'This song has no key, so these are the notes of C major. Tap a note, or slide across the notes.'}
         </Text>
       </View>
@@ -147,20 +148,6 @@ export function NotesCard({ songKey }: { songKey: string | undefined }) {
 }
 
 const styles = StyleSheet.create({
-  sec: { marginBottom: 24 },
-  sechd: { flexDirection: 'row', gap: 8, marginBottom: 8, marginLeft: 2, minHeight: 36, alignItems: 'center' },
-  stag: {
-    fontSize: 14,
-    fontWeight: '800',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: radius.tag,
-    overflow: 'hidden',
-    transform: [{ rotate: '-2deg' }],
-    backgroundColor: color.otherBg,
-    color: color.ink,
-  },
-  card: { backgroundColor: color.card, borderWidth: line.width, borderColor: line.color, borderRadius: radius.card, padding: 14, ...cardShadow },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 },
   names: { flex: 1 },
   keyName: { fontSize: 17, fontWeight: '800', color: color.ink },
@@ -181,6 +168,4 @@ const styles = StyleSheet.create({
   altText: { color: color.verseInk },
   off: { backgroundColor: color.disabled },
   offText: { color: color.muted },
-  pressed: { opacity: 0.7 },
-  hint: { fontSize: 14, lineHeight: 20, color: color.muted },
 });

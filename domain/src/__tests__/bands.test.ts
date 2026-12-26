@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import {
-  BAND_NAME_MAX, PLAYERS_MAX, cleanPlayers, createBand, deleteBand, isBandFile, isNewerBand, makeBandTombstone, playerPrompt, readBand, renameBand,
+  BAND_NAME_MAX, PLAYERS_MAX, cleanPlayers, createBand, deleteBand, isBandFile, isNewerBand, makeBandTombstone, playerPrompt, readBand, renameBand, hasPlayerText,
   setBand, setBandPlayers, sortBands, songPlayers, songWithBand, songsUsingBand, type Band,
 } from '../bands';
 import { demoPrompt, flowMusicText, soundBrief, soundPrompt } from '../sound';
@@ -166,5 +166,13 @@ describe('band files and order', () => {
   it('sortBands orders by name ignoring case, then id', () => {
     const list = [{ id: '2', name: 'bravo' }, { id: '3', name: 'Alpha' }, { id: '1', name: 'Bravo' }];
     expect(sortBands(list).map((b) => b.id)).toEqual(['3', '1', '2']);
+  });
+});
+
+describe('hasPlayerText', () => {
+  it('is false only when instrument, qualities and name are all blank', () => {
+    expect(hasPlayerText({ instrument: '  ', qualities: ' ', name: '' })).toBe(false);
+    expect(hasPlayerText({ instrument: '' })).toBe(false);
+    for (const p of [{ instrument: 'cello' }, { instrument: '', qualities: 'warm' }, { instrument: '', name: 'Sam' }]) expect(hasPlayerText(p)).toBe(true);
   });
 });

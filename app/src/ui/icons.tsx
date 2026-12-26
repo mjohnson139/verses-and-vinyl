@@ -327,3 +327,20 @@ export function ShareIcon({ color, size = 20 }: IconProps & { size?: number }) {
     </View>
   );
 }
+
+/** Two players side by side: a head over round shoulders, one a little behind (the Bands row). */
+export function BandIcon({ color, size = 20 }: IconProps & { size?: number }) {
+  const u = size / 24;
+  const stroke = 2.2 * u;
+  const head = (left: number) => ({ position: 'absolute', left: left * u, top: 3 * u, width: 8 * u, height: 8 * u, borderRadius: 4 * u, borderWidth: stroke, borderColor: color }) as const;
+  const body = (left: number) =>
+    ({ position: 'absolute', left: left * u, top: 14 * u, width: 10 * u, height: 7 * u, borderWidth: stroke, borderBottomWidth: 0, borderTopLeftRadius: 5 * u, borderTopRightRadius: 5 * u, borderColor: color }) as const;
+  return (
+    <View style={{ width: size, height: size }}>
+      <View style={head(3)} />
+      <View style={body(2)} />
+      <View style={head(13)} />
+      <View style={body(12)} />
+    </View>
+  );
+}

@@ -1,5 +1,5 @@
-import { soundBrief, soundPrompt, toChordPro, toLyrics } from '@verses-and-vinyl/domain';
-import type { Song } from '@verses-and-vinyl/domain';
+import { songWithBand, soundBrief, soundPrompt, toChordPro, toLyrics } from '@verses-and-vinyl/domain';
+import type { Band, Song } from '@verses-and-vinyl/domain';
 
 /** Ported from prototype `exportHTML` and `exportText`: Lyrics, ChordPro, the Sound prompt and the Sound brief. */
 export type ExportFormat = 'lyrics' | 'chordpro' | 'prompt' | 'brief';
@@ -23,10 +23,10 @@ export function hasWords(song: Song): boolean {
 }
 
 /** The text to share or copy; '' when there is nothing to export, so the placeholder shows. */
-export function exportText(song: Song, format: ExportFormat): string {
+export function exportText(song: Song, format: ExportFormat, bands: readonly Band[] = []): string {
   if (!hasWords(song)) return '';
-  if (format === 'prompt') return soundPrompt(song);
-  if (format === 'brief') return soundBrief(song);
+  if (format === 'prompt') return soundPrompt(songWithBand(song, bands));
+  if (format === 'brief') return soundBrief(songWithBand(song, bands));
   return format === 'chordpro' ? toChordPro(song) : toLyrics(song);
 }
 
