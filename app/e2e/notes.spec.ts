@@ -96,7 +96,7 @@ test('R5: sounds never change the song', async ({ page }) => {
   await pickKey(page, 'A minor');
   await page.getByLabel('Undo').click();
   await expect(page.getByTestId('sound-key')).toContainText('Not set');
-  // One Undo is left for the title. Notes must not add a step, or clear Redo.
+  // One Undo is left for the title. Notes must not add a step, which would clear Redo.
   await expect(page.getByLabel('Redo')).toBeEnabled();
   await page.getByTestId('notes-scale').click();
   await page.getByTestId('note-3').click();

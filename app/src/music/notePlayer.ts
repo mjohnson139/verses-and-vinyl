@@ -36,13 +36,39 @@ export function createNotePlayer(): NotePlayer {
   // Keep the session on between notes: turning it on again is slow enough to hear.
   const make = (uri: string | null) => createAudioPlayer(uri ? { uri } : null, { keepAudioSessionActive: true });
 
+  // `remove` alone only drops the player from the module's list: it sounds on until the JS object is collected.
+  const free = (player: AudioPlayer) => {
+    try {
+      player.pause();
+      player.remove();
+      player.release();
+    } catch {
+      // Already released.
+    }
+  };
+  /** Runs `play` once the session lets other audio mix in; at once when it already does. */
+  const whenMixed = (play: () => void) => {
+    const ready = audioMode('mix');
+    if (!ready) return play();
+    void ready.then(() => {
+      try {
+        play();
+      } catch {
+        // Released while it waited.
+      }
+    });
+  };
+
   const load = (midi: number): AudioPlayer => {
     const had = notes.get(midi);
     if (had) return had;
     const player = make(soundFile(`note-${midi}`, () => noteWav(midi)));
-    // Back to the start as soon as it ends, so the next tap has nothing to wait for.
+    // Back to the start as soon as it ends, so the next tap has nothing to wait for. Pause first: on Android a player
+    // at its end still means to play, so a seek alone would start the note again, for ever.
     player.addListener('playbackStatusUpdate', (s) => {
-      if (s.didJustFinish) player.seekTo(0, 0, 0).catch(() => undefined);
+      if (!s.didJustFinish) return;
+      player.pause();
+      player.seekTo(0, 0, 0).catch(() => undefined);
     });
     notes.set(midi, player);
     return player;
@@ -54,7 +80,7 @@ export function createNotePlayer(): NotePlayer {
       for (const [midi, player] of notes) {
         if (midis.includes(midi)) continue;
         notes.delete(midi);
-        player.remove();
+        free(player);
       }
       const queue = [...midis];
       // One at a time, with a rest between them, so the first look at the Sound tab stays smooth.
@@ -68,22 +94,18 @@ export function createNotePlayer(): NotePlayer {
         }
         loading = setTimeout(next, 16);
       };
-      void audioMode('mix');
       loading = setTimeout(next, 16);
     },
     note(midi) {
       try {
-        void audioMode('mix');
         const player = load(midi);
-        if (player.currentTime > 0) {
-          const again = player.playing;
+        whenMixed(() => {
+          if (player.currentTime <= 0) return player.play();
           player
             .seekTo(0, 0, 0)
-            .then(() => (again && player.playing ? undefined : player.play()))
+            .then(() => player.play())
             .catch(() => undefined);
-        } else {
-          player.play();
-        }
+        });
       } catch {
         // No sound this time.
       }
@@ -97,16 +119,7 @@ export function createNotePlayer(): NotePlayer {
         scale ??= make(null);
         const player = scale;
         player.replace({ uri });
-        const play = () => {
-          try {
-            player.play();
-          } catch {
-            // Released while it waited.
-          }
-        };
-        const ready = audioMode('mix');
-        if (ready) void ready.then(play);
-        else play();
+        whenMixed(() => player.play());
       } catch {
         // No sound this time.
       }
@@ -120,9 +133,9 @@ export function createNotePlayer(): NotePlayer {
     },
     release() {
       clearTimeout(loading);
-      for (const player of notes.values()) player.remove();
+      for (const player of notes.values()) free(player);
       notes.clear();
-      scale?.remove();
+      if (scale) free(scale);
       scale = null;
     },
   };
