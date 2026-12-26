@@ -91,6 +91,9 @@ export function setPlayers<S extends Pick<Song, 'players'>>(song: S, list: reado
   return { ...song, players: next };
 }
 
+/** True when the songwriter typed something in any field of the player. */
+export const hasPlayerText = (p: Player): boolean => [p.instrument, p.qualities, p.name].some((x) => !!x?.trim());
+
 /** The saved band a song uses, or none (null or ''). Same object when nothing changes. */
 export function setBand<S extends Pick<Song, 'bandId'>>(song: S, bandId: ID | null): S {
   if ((song.bandId ?? '') === (bandId ?? '')) return song;

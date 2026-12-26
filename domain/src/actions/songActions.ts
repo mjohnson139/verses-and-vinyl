@@ -3,7 +3,7 @@ import { MAX_CHORD_SYMBOL, cleanSymbol, changeChordSymbol, nudgeChord, placeChor
 import { moveOccurrence, deleteOccurrence, makeUnique } from '../arrange';
 import { removeFromAlbum } from '../albums';
 import { KEYS, setBpm, setKey } from '../details';
-import { INSTRUMENT_MAX, PLAYERS_MAX, PLAYER_NAME_MAX, QUALITIES_MAX, setBand, setPlayers } from '../bands';
+import { PLAYERS_MAX, setBand, setPlayers } from '../bands';
 import { SOUND_MAX, setInstrumental, setSound } from '../sound';
 import {
   SECTION_NAME_MAX, addLine, addSection, createSong, emptyLine, editLineText, joinWithPrevious, occurrenceCount, renameSection, repeatChorus, splitLineAt, updateLine, updateLines,
@@ -11,6 +11,7 @@ import {
 import type { ID, IdFactory, LyricLine, SectionKind, Song } from '../types';
 import {
   LINE_TEXT_MAX, SONG_TITLE_MAX, defineAction, findLine, findOccurrence, findSection, findSong, idField, mapSong, objectSchema,
+  playersSchema,
 } from './define';
 
 const KINDS: SectionKind[] = ['verse', 'chorus', 'bridge', 'intro', 'outro', 'custom'];
@@ -237,24 +238,7 @@ export const setInstrumentalAction = defineAction<SongOnly & { on: boolean }>({
 export const setPlayersAction = defineAction<SongOnly & { players: { name?: string; instrument: string; qualities?: string }[] }>({
   name: 'setPlayers',
   description: `Set a song's own players (used when it has no band): an instrument prompt, optional qualities and an optional name label each. Replaces the list; [] clears it. At most ${PLAYERS_MAX}.`,
-  input: objectSchema(
-    {
-      songId,
-      players: {
-        type: 'array',
-        maxItems: PLAYERS_MAX,
-        items: objectSchema(
-          {
-            instrument: { type: 'string', maxLength: INSTRUMENT_MAX },
-            qualities: { type: 'string', maxLength: QUALITIES_MAX },
-            name: { type: 'string', maxLength: PLAYER_NAME_MAX },
-          },
-          ['instrument'],
-        ),
-      },
-    },
-    ['songId', 'players'],
-  ),
+  input: objectSchema({ songId, players: playersSchema }, ['songId', 'players']),
   examples: [{ songId: 's1', players: [{ instrument: 'fingerpicked nylon guitar', qualities: 'warm, a little behind the beat' }, { instrument: 'brushed drums', name: 'Sam' }] }],
   // No trim here: the Sound tab sends each keystroke, spaces and blank rows too.
   refine: (i, state) => songReason(state, i.songId) ?? i,

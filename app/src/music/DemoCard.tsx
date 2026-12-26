@@ -1,5 +1,5 @@
-import { demoPrompt, demoSoundChanges, demoSoundOf, newId } from '@verses-and-vinyl/domain';
-import type { DemoSound, Song } from '@verses-and-vinyl/domain';
+import { demoPrompt, demoSoundChanges, demoSoundOf, newId, songWithBand } from '@verses-and-vinyl/domain';
+import type { Band, DemoSound, Song } from '@verses-and-vinyl/domain';
 import { fetch as expoFetch } from 'expo/fetch';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -39,7 +39,9 @@ async function testDemo(song: Song, signal: AbortSignal) {
  * own key) makes a demo of the song. One confirmed tap sends one request; nothing retries by itself. Rendered only
  * when the Song demos switch is on and an OpenRouter key is saved. Keyed by song id, so a new song starts fresh.
  */
-export function DemoCard({ song, onUse }: { song: Song; onUse?: (sound: DemoSound) => void }) {
+export function DemoCard({ song, bands, onUse }: { song: Song; bands: Band[]; onUse?: (sound: DemoSound) => void }) {
+  // The song with its band's players, for the prompt and the settings record. Never saved.
+  const played = songWithBand(song, bands);
   const { model } = useMusic();
   const m = lyriaModel(model);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -61,7 +63,7 @@ export function DemoCard({ song, onUse }: { song: Song; onUse?: (sound: DemoSoun
     abort.current = controller;
     try {
       // The settings at the time of the tap, so an edit while Lyria works does not change what the record says.
-      const sound = demoSoundOf(song);
+      const sound = demoSoundOf(played);
       const test = m.id === TEST_MODEL;
       let result: DemoResult;
       if (test) {
@@ -74,7 +76,7 @@ export function DemoCard({ song, onUse }: { song: Song; onUse?: (sound: DemoSoun
         }
         const g = globalThis as { __VV_E2E_FETCH__?: never };
         const fetchImpl = (Platform.OS === 'web' ? (g.__VV_E2E_FETCH__ ?? ((u: string, i: RequestInit) => fetch(u, i))) : expoFetch) as never;
-        result = await makeDemo({ key, model: m.id, prompt: demoPrompt(song), fetchImpl, signal: controller.signal });
+        result = await makeDemo({ key, model: m.id, prompt: demoPrompt(played), fetchImpl, signal: controller.signal });
       }
       if (!result.ok) {
         setNote(result.code === 'cancelled' && test ? 'Stopped. Nothing was saved.' : DEMO_ERRORS[result.code]);
@@ -98,7 +100,7 @@ export function DemoCard({ song, onUse }: { song: Song; onUse?: (sound: DemoSoun
     }
   };
 
-  const now = demoSoundOf(song);
+  const now = demoSoundOf(played);
   // Null when the song has these settings now, so the button is not a no-op; undefined when the song cannot change.
   const settingsAction = (d: DemoInfo) => {
     if (!onUse || !d.sound) return undefined;
@@ -139,7 +141,7 @@ export function DemoCard({ song, onUse }: { song: Song; onUse?: (sound: DemoSoun
             <Pressable testID="demo-make" style={({ pressed }) => [styles.use, pressed && styles.pressed]} onPress={() => setPhase('confirm')} accessibilityRole="button">
               <Text style={styles.useText}>Make demo</Text>
             </Pressable>
-            <Text style={styles.hint}>{`Lyria makes a demo from your lyrics, sound, instruments, key and tempo. You pick the model and see the price before anything is sent.`}</Text>
+            <Text style={styles.hint}>{`Lyria makes a demo from your lyrics, sound, band, key and tempo. You pick the model and see the price before anything is sent.`}</Text>
           </>
         ) : null}
         {phase === 'confirm' ? (

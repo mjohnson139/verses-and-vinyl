@@ -6,10 +6,11 @@
  * version; a song it replaces is saved as a version first.
  */
 import { checkpoint, isAlbumFile, isBandFile, isNewerAlbum, isNewerBand, isTombstone, makeVersion, newId, parseStoredSong, readAlbum, readBand, sameContent, snapshotOf } from '@verses-and-vinyl/domain';
-import type { Album, Band, ID, IdFactory, Song, Version } from '@verses-and-vinyl/domain';
+import type { Album, Band, ID, IdFactory, Player, Song, Version } from '@verses-and-vinyl/domain';
 import { strFromU8, unzipSync } from 'fflate';
 import type { ExportedSong } from '../store';
 import { UNSAVED_CHANGES } from './backup';
+import { withoutDeletedBand } from './deletedBands';
 
 export interface IncomingFile {
   name: string;
@@ -285,6 +286,8 @@ export interface RestoreDeps {
   listBands?: () => Promise<Band[]>;
   saveBand?: (band: Band) => Promise<void>;
   listDeletedBands?: () => Promise<{ id: ID; updatedAt: number }[]>;
+  /** The players a deleted band had, when the app still knows them. */
+  deletedPlayers?: (id: ID) => readonly Player[] | undefined;
   now: () => number;
   makeId?: IdFactory;
 }
@@ -311,12 +314,24 @@ async function deviceView(read: ReadResult, deps: RestoreDeps): Promise<DeviceVi
   return { songs, versions, locked };
 }
 
+/** The incoming songs with no link to a band that stays deleted. The file's copy of that band gives its players. */
+async function withoutDeletedBands(read: ReadResult, deps: RestoreDeps): Promise<ReadResult> {
+  if (!deps.listBands || !deps.listDeletedBands) return read;
+  const device = await deps.listBands();
+  const deleted = await deps.listDeletedBands();
+  const incoming = read.bands ?? [];
+  // A band the file revives (newer than its delete) is live.
+  const live = [...device, ...planBandRestore(incoming, device, deleted).save];
+  const known = new Map(deleted.map((d) => [d.id, incoming.find((b) => b.id === d.id)?.players ?? deps.deletedPlayers?.(d.id) ?? []]));
+  return { ...read, songs: read.songs.map((s) => ({ ...s, song: withoutDeletedBand(s.song, live, known) })) };
+}
+
 /** Brings the files' songs in. Never throws: a failure is a line of copy. */
 export async function restoreSongs(files: IncomingFile[], deps: RestoreDeps): Promise<RestoreOutcome> {
   let applied = false;
   try {
     if (!(await deps.saveAll())) return { message: UNSAVED_CHANGES, changed: false };
-    const read = readIncoming(files, deps.makeId);
+    const read = await withoutDeletedBands(readIncoming(files, deps.makeId), deps);
     const device = await deviceView(read, deps);
     const { ops, counts } = planRestore(read, device, deps.now(), deps.makeId);
     for (const op of ops) {

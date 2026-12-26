@@ -131,6 +131,7 @@
   "songPlayers",
   "songSummary",
   "songWithBand",
+  "hasPlayerText",
   "songsInView",
   "songsUsingBand",
   "sortAlbums",

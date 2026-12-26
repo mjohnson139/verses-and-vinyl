@@ -1,5 +1,5 @@
 import { isBlankSong, newId } from '@verses-and-vinyl/domain';
-import type { AppState as ActionState, Album, ID, ProposalRow, Song, SongView } from '@verses-and-vinyl/domain';
+import type { AppState as ActionState, Album, Band, ID, Player, ProposalRow, Song, SongView } from '@verses-and-vinyl/domain';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -20,6 +20,7 @@ import { removeChat } from './src/helper/chatStorage';
 import { useHelperEnabled } from './src/helper/useHelper';
 import { AddToAlbumSheet } from './src/library/AddToAlbumSheet';
 import { createAutosave } from './src/library/autosave';
+import { keepingPlayers, songsOfBand, stepKeepingPlayers, withoutDeletedBand } from './src/library/deletedBands';
 import { backUpSongs, UNSAVED_CHANGES } from './src/library/backup';
 import { useIncomingFiles } from './src/library/incomingShare';
 import { pickFiles } from './src/library/pickFiles';
@@ -33,6 +34,7 @@ import type { AlbumCall } from './src/library/albumUndo';
 import { deletedToast, leaveAction, removeEntry, sameEntries, upsertEntry } from './src/library/library';
 import { AlbumScreen } from './src/screens/AlbumScreen';
 import { AlbumsScreen } from './src/screens/AlbumsScreen';
+import { BandsScreen } from './src/screens/BandsScreen';
 import { EditorScreen } from './src/screens/EditorScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
@@ -88,6 +90,7 @@ export default function App() {
   const [askPrefill, setAskPrefill] = useState<AskPrefill>({ id: 0, text: '' });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [albums, setAlbums] = useState<Album[]>([]);
+  const [bands, setBands] = useState<Band[]>([]);
   const [view, setView] = useState<SongView>('singles');
   // The album screen takes the place of My Songs; on a phone Back from a song returns to it because this stays set.
   const [openAlbumId, setOpenAlbumId] = useState<ID | null>(null);
@@ -99,6 +102,9 @@ export default function App() {
   const demosOpen = musicOn && demosWanted;
   // Song demos turned off closes the Demos screen for good, so turning it on again does not bring it back.
   if (!musicOn && demosWanted) setDemosOpen(false);
+  // The Bands view (#215): the list, or one band when `bandId` is set. `overSong`: opened from the Band card, so on a
+  // phone it covers the open song and Back returns to it.
+  const [bandsView, setBandsView] = useState<{ bandId: ID | null; overSong: boolean } | null>(null);
   // Add to album: the song it is for stays set while the sheet closes.
   const [addToId, setAddToId] = useState<ID | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -109,6 +115,7 @@ export default function App() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const entriesRef = useRef(entries);
   const albumsRef = useRef(albums);
+  const bandsRef = useRef(bands);
   // The editor's newest copy (Back reads this, not the copy it opened with), and a guard so a leave runs once.
   const editing = useRef<Song | null>(null);
   const leaving = useRef(false);
@@ -120,6 +127,13 @@ export default function App() {
   useEffect(() => {
     albumsRef.current = albums;
   }, [albums]);
+  useEffect(() => {
+    bandsRef.current = bands;
+  }, [bands]);
+
+  // Deleted bands and, for one deleted since launch, its players: a song that comes in may still name one (#215).
+  const deletedBandsRef = useRef(new Map<ID, readonly Player[]>());
+  const heal = useCallback((song: Song) => withoutDeletedBand(song, bandsRef.current, deletedBandsRef.current), []);
 
   const autosave = useMemo(() => createAutosave({ save: (song) => store.saveSong(song), onStatus: setStatus }), []);
 
@@ -127,10 +141,15 @@ export default function App() {
   useEffect(() => {
     let live = true;
     void (async () => {
-      const [first, firstAlbums] = await Promise.all([store.listSongs(), store.listAlbums().catch(() => [])]);
+      const [first, firstAlbums, firstBands] = await Promise.all([store.listSongs(), store.listAlbums().catch(() => []), store.listBands().catch(() => [])]);
       if (!live) return;
       setEntries(first);
       setAlbums(firstAlbums);
+      setBands(firstBands);
+      for (const { id } of await store.listDeletedBands().catch(() => [])) {
+        if (!deletedBandsRef.current.has(id)) deletedBandsRef.current.set(id, []);
+      }
+      if (!live) return;
       setLoaded(true);
       const before = edits.current;
       const fresh = await store.rescan();
@@ -206,6 +225,7 @@ export default function App() {
           listBands: () => store.listBands(),
           saveBand: (band) => store.saveBand(band),
           listDeletedBands: () => store.listDeletedBands(),
+          deletedPlayers: (id) => deletedBandsRef.current.get(id),
           now: Date.now,
         });
         if (changed) {
@@ -214,6 +234,8 @@ export default function App() {
           if (fresh) setEntries(fresh);
           const freshAlbums = await store.listAlbums().catch(() => null);
           if (freshAlbums) setAlbums(freshAlbums);
+          const freshBands = await store.listBands().catch(() => null);
+          if (freshBands) setBands(freshBands);
           setNow(Date.now());
         }
         return message;
@@ -287,6 +309,7 @@ export default function App() {
       let text: string;
       // The note shows on My Songs, and Back must not land on a hidden Settings.
       setSettingsOpen(false);
+      setBandsView(null);
       try {
         if (editing.current) await goLibrary(editing.current);
         text = await bringIn(files);
@@ -336,33 +359,47 @@ export default function App() {
   // Android back on an album goes to My Songs. A song or Settings on top has its own back.
   useEffect(() => {
     // An open album that went away (a restore, a delete) shows My Songs, so Back must not be a dead key there.
-    if (!openAlbumId || !albums.some((a) => a.id === openAlbumId) || open || settingsOpen) return;
+    if (!openAlbumId || !albums.some((a) => a.id === openAlbumId) || open || settingsOpen || bandsView) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       setOpenAlbumId(null);
       return true;
     });
     return () => sub.remove();
-  }, [openAlbumId, albums, open, settingsOpen]);
+  }, [openAlbumId, albums, open, settingsOpen, bandsView]);
 
   // Android back on the Demos screen goes to My Songs. A song or Settings on top has its own back.
   useEffect(() => {
-    if (!demosOpen || open || settingsOpen) return;
+    if (!demosOpen || open || settingsOpen || bandsView) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       setDemosOpen(false);
       return true;
     });
     return () => sub.remove();
-  }, [demosOpen, open, settingsOpen]);
+  }, [demosOpen, open, settingsOpen, bandsView]);
 
   // Android back on the Albums screen goes to My Songs. An album, a song or Settings on top has its own back.
   useEffect(() => {
-    if (!albumsOpen || albums.some((a) => a.id === openAlbumId) || open || settingsOpen) return;
+    if (!albumsOpen || albums.some((a) => a.id === openAlbumId) || open || settingsOpen || bandsView) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       setAlbumsOpen(false);
       return true;
     });
     return () => sub.remove();
-  }, [albumsOpen, openAlbumId, albums, open, settingsOpen]);
+  }, [albumsOpen, openAlbumId, albums, open, settingsOpen, bandsView]);
+
+  // One step back in the Bands view: from a band to the list, then out.
+  const bandsBack = useCallback(() => setBandsView((v) => (v?.bandId ? { ...v, bandId: null } : null)), []);
+  const bandsOverSong = !split && !!open && !!bandsView?.overSong;
+
+  // Android back in the Bands view. A song on top (not under it) has its own back.
+  useEffect(() => {
+    if (!bandsView || settingsOpen || (open && !bandsOverSong)) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      bandsBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [bandsView, settingsOpen, open, bandsOverSong, bandsBack]);
 
   const showToast = (d: Deleted | null) => {
     clearTimeout(toastTimer.current);
@@ -380,18 +417,39 @@ export default function App() {
   const resyncAlbums = () => {
     store.listAlbums().then(setAlbumList, () => undefined);
   };
+  const setBandList = (next: Band[]) => {
+    bandsRef.current = next;
+    setBands(next);
+  };
+  const resyncBands = () => {
+    store.listBands().then(setBandList, () => undefined);
+  };
   // The state the actions check ids against: the songs in the list, and the open one (a new song is not in the list yet).
   const listState = (): ActionState => {
     const entries = entriesRef.current;
     const song = editing.current;
-    return libraryState(song && !entries.some((e) => e.id === song.id) ? [...entries, song] : entries, albumsRef.current);
+    return libraryState(song && !entries.some((e) => e.id === song.id) ? [...entries, song] : entries, albumsRef.current, bandsRef.current);
   };
+  // The band a delete is running for, or null.
+  const deletingBand = useRef<ID | null>(null);
   // Every change goes through the catalog; what changed is written by `commitState`.
   const write = (before: ActionState, after: ActionState) => {
     void commitState(store, before, after).catch(() => {
       setStatus('error');
       resyncAlbums();
+      resyncBands();
     });
+  };
+  // A band change from the Band card. It changes no song; the card links a song with its own song edit.
+  const runBandAction = (name: string, input: object) => {
+    // A save now would write over the tombstone of the band being deleted.
+    if (deletingBand.current && (input as { bandId?: ID }).bandId === deletingBand.current) return null;
+    const before: ActionState = { songs: [], albums: albumsRef.current, bands: bandsRef.current };
+    const result = runAction(before, name, input);
+    if (!result.ok) return null;
+    setBandList(result.state.bands ?? []);
+    write(before, result.state);
+    return result.state.bands ?? [];
   };
   const showAlbumToast = (text: string, undo: AlbumCall) => {
     clearTimeout(toastTimer.current);
@@ -441,7 +499,9 @@ export default function App() {
     setAddOpen(true);
   };
 
-  const edit = (song: Song) => {
+  const edit = (incoming: Song) => {
+    const song = heal(incoming);
+    if (song !== incoming) autosave.queue(song);
     editing.current = song;
     setSettingsOpen(false);
     setOpen(song);
@@ -454,7 +514,7 @@ export default function App() {
     showToast(null);
     await leaveOpen();
     // Not saved yet: the autosave writes it with its first word, and a blank one is dropped on leaving.
-    const made = runAction({ songs: [], albums: [] }, 'newSong', {});
+    const made = runAction({ songs: [], albums: [], bands: bandsRef.current }, 'newSong', {});
     const song = made.ok ? made.state.songs[0] : undefined;
     if (song) edit(song);
   };
@@ -482,7 +542,7 @@ export default function App() {
       const subject = song ?? libraryState(entriesRef.current.filter((e) => e.id === id), []).songs[0];
       // Read now, after the waits above: an album changed meanwhile must not be written over.
       const albumsBefore = albumsRef.current;
-      const before: ActionState = { songs: subject ? [subject] : [], albums: albumsBefore };
+      const before: ActionState = { songs: subject ? [subject] : [], albums: albumsBefore, bands: bandsRef.current };
       const result = tryRunAction(before, 'deleteSong', { songId: id });
       if (result.ok) {
         // The action also takes the song off its albums: the places are kept for Undo.
@@ -524,8 +584,9 @@ export default function App() {
     try {
       // The song comes back with its places on the albums that still exist.
       const albums = albumsRef.current;
-      const before: ActionState = { songs: [], albums };
-      let after: ActionState = { songs: [song], albums };
+      const bands = bandsRef.current;
+      const before: ActionState = { songs: [], albums, bands };
+      let after: ActionState = { songs: [song], albums, bands };
       for (const p of placed) {
         const put = runAction(after, 'addToAlbum', { albumId: p.albumId, songIds: [song.id], at: p.at });
         if (put.ok) after = put.state;
@@ -559,22 +620,24 @@ export default function App() {
   // Every song and album, once the autosave has written everything (it throws when a save did not go through).
   // Full songs are cached by id and updatedAt, so a second load reads only what changed.
   const [loadLibrary] = useState(() => createLibraryLoader({ autosave, store }));
-  const loadFullState = () => loadLibrary(() => albumsRef.current);
+  const loadFullState = () => loadLibrary(() => albumsRef.current, () => bandsRef.current);
   // `commitState`, then forget the autosave's copies of what it wrote, so a retry cannot write an old copy back.
   const commitAsk = async (before: ActionState, after: ActionState) => {
     try {
       await discardCommitted(autosave, await commitState(store, before, after));
     } catch (e) {
       resyncAlbums();
+      resyncBands();
       throw e;
     }
   };
   const createdAtById = () => Object.fromEntries(entriesRef.current.flatMap((e) => (e.createdAt === undefined ? [] : [[e.id, e.createdAt] as const])));
   // After a write: the list and albums come from the store (it keeps each song's createdAt); the open song shows what changed.
   const showWritten = async (before: ActionState, after: ActionState, openNew: boolean) => {
-    const [fresh, freshAlbums] = await Promise.all([store.listSongs(), store.listAlbums()]);
+    const [fresh, freshAlbums, freshBands] = await Promise.all([store.listSongs(), store.listAlbums(), store.listBands()]);
     setEntries(fresh);
     setAlbumList(freshAlbums);
+    setBandList(freshBands);
     setNow(Date.now());
     const kept = new Set(after.songs.map((s) => s.id));
     for (const gone of before.songs) if (!kept.has(gone.id)) removeChat(deviceFs, storeRoot, gone.id);
@@ -655,6 +718,65 @@ export default function App() {
     }
   };
 
+  // ---- Bands (#215) ----
+
+  const openBandFromCard = async (bandId: ID) => {
+    const song = editing.current;
+    // The list's "Used in N songs" must count the open song, which the list may not show yet.
+    if (song && !isBlankSong(song)) {
+      await autosave.flush(song.id);
+      const fresh = await store.listSongs().catch(() => null);
+      if (fresh) setEntries(fresh);
+    }
+    setBandsView({ bandId, overSong: true });
+  };
+  const openFromBands = async (id: ID) => {
+    if (!split) {
+      // The song under the Bands view (phone) is left first, as Back does.
+      if (editing.current && editing.current.id !== id) await goLibrary(editing.current);
+      setBandsView((v) => v && { ...v, overSong: false });
+    }
+    if (editing.current?.id !== id) await onOpen(id);
+  };
+  // Every song that uses the band is read from the store and gets a copy of its players, so its sound stays (R5).
+  // Any song that cannot be read stops the delete, before a write.
+  const removeBand = async (bandId: ID): Promise<boolean> => {
+    if (deletingBand.current) return false;
+    deletingBand.current = bandId;
+    edits.current++;
+    try {
+      await autosave.flushAll();
+      if (autosave.hasUnsaved()) return false;
+      const songs = await songsOfBand(store, bandId, () => editing.current);
+      const before: ActionState = { songs, albums: albumsRef.current, bands: bandsRef.current };
+      const result = runAction(before, 'deleteBand', { bandId });
+      if (!result.ok) return false;
+      await commitAsk(before, result.state);
+      await showWritten(before, result.state, false);
+      forgetBand(bandId, before.bands ?? []);
+      return true;
+    } catch {
+      setStatus('error');
+      return false;
+    } finally {
+      deletingBand.current = null;
+    }
+  };
+  // Songs held for Undo must not come back linked to a deleted band: they take its players too.
+  const forgetBand = (bandId: ID, known: Band[]) => {
+    deletedBandsRef.current.set(bandId, known.find((x) => x.id === bandId)?.players ?? []);
+    const own = (song: Song) => keepingPlayers(song, bandId, known);
+    const step = (e: Step): Step => {
+      if (e.kind === 'delete') return { kind: 'delete', song: own(e.song), placed: e.placed };
+      // In place: the Ask toast's Undo holds this entry.
+      e.step = stepKeepingPlayers(e.step, bandId, known);
+      return e;
+    };
+    setUndoable((list) => list.map(step));
+    setRedoable((list) => list.map(step));
+    setDeleted((d) => d && { song: own(d.song), placed: d.placed, text: d.text });
+  };
+
   // Each editor change: the editor stamps updatedAt; keep the newest copy and save it on the debounce.
   const onChange = useCallback(
     (song: Song) => {
@@ -670,7 +792,22 @@ export default function App() {
   const notice = albumToast ?? (deleted ? { text: deleted.text, onUndo } : shareNote ? { text: shareNote } : null);
 
   // While Settings is up, screen readers skip the panes underneath.
-  const hidden = settingsOpen ? ({ importantForAccessibility: 'no-hide-descendants', accessibilityElementsHidden: true } as const) : {};
+  const hidden = settingsOpen || bandsOverSong ? ({ importantForAccessibility: 'no-hide-descendants', accessibilityElementsHidden: true } as const) : {};
+
+  const bandsScreen = bandsView ? (
+    <BandsScreen
+      bands={bands}
+      entries={entries}
+      bandId={bandsView.bandId}
+      openId={split ? open?.id : null}
+      backLabel={bandsOverSong ? 'Song' : 'My Songs'}
+      onBack={bandsBack}
+      onOpenBand={(bandId) => setBandsView((v) => v && { ...v, bandId })}
+      onOpenSong={openFromBands}
+      onBandAction={runBandAction}
+      onDeleteBand={removeBand}
+    />
+  ) : null;
 
   // The sheets' drag to close needs the gesture root; the editor follows the keyboard frame by frame through the keyboard provider.
   return (
@@ -684,7 +821,7 @@ export default function App() {
                 {split || !open ? (
                   <View style={split ? styles.listPane : styles.root} {...hidden}>
                     {/* My Songs stays mounted under the album screens, so Back finds it where it was left. */}
-                    <LibraryScreen albums={albums} view={view} onView={setView} onOpenAlbum={setOpenAlbumId} onOpenAlbums={() => setAlbumsOpen(true)} onOpenDemos={() => setDemosOpen(true)} onAddToAlbum={addToAlbum} entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={albumsOpen || demosOpen || openAlbum ? null : notice} covered={albumsOpen || demosOpen || !!openAlbum} history={{ canUndo: undoable.length > 0, canRedo: redoable.length > 0, onUndo, onRedo }} onAsk={openAsk} />
+                    <LibraryScreen albums={albums} view={view} onView={setView} onOpenAlbum={setOpenAlbumId} onOpenAlbums={() => setAlbumsOpen(true)} onOpenDemos={() => setDemosOpen(true)} bandCount={bands.length} onOpenBands={() => setBandsView({ bandId: null, overSong: false })} onAddToAlbum={addToAlbum} entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={albumsOpen || demosOpen || openAlbum || bandsView ? null : notice} covered={albumsOpen || demosOpen || !!openAlbum || !!bandsView} history={{ canUndo: undoable.length > 0, canRedo: redoable.length > 0, onUndo, onRedo }} onAsk={openAsk} />
                     {albumsOpen ? (
                       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal={!openAlbum}>
                         <AlbumsScreen albums={albums} entries={entries} onBack={() => setAlbumsOpen(false)} onOpenAlbum={setOpenAlbumId} />
@@ -700,17 +837,28 @@ export default function App() {
                         <AlbumScreen album={openAlbum} entries={entries} now={now} openId={split ? open?.id : null} notice={notice} onBack={() => setOpenAlbumId(null)} onOpenSong={onOpen} onAction={runAlbumAction} onDelete={() => removeAlbum(openAlbum)} />
                       </View>
                     ) : null}
+                    {bandsScreen ? (
+                      <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
+                        {bandsScreen}
+                      </View>
+                    ) : null}
                   </View>
                 ) : null}
                 {open ? (
                   <View style={styles.root} {...hidden}>
                     {/* `open` changes only when the app itself replaces the song (a helper change, an Undo), never per keystroke:
                         a keystroke would remount the editor and lose the cursor. */}
-                    <EditorScreen key={`${open.id}:${open.updatedAt}`} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} hideBack={split} backTo={openAlbum ? 'Album' : demosOpen ? 'Demos' : albumsOpen ? 'Albums' : 'My Songs'} column={columnFor(layout)} onAddToAlbum={() => addToAlbum(open.id)} />
+                    <EditorScreen key={`${open.id}:${open.updatedAt}`} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} hideBack={split} backTo={bandsView ? 'Bands' : openAlbum ? 'Album' : demosOpen ? 'Demos' : albumsOpen ? 'Albums' : 'My Songs'} column={columnFor(layout)} onAddToAlbum={() => addToAlbum(open.id)} onEditBand={openBandFromCard} heal={heal} bands={bands} onBandAction={runBandAction} otherSongs={entries.filter((e) => e.id !== open.id)} />
                   </View>
                 ) : split ? (
                   <View style={[styles.root, styles.none]} testID="no-song-open" {...hidden}>
                     <Text style={styles.noneText}>Pick a song, or start a new one.</Text>
+                  </View>
+                ) : null}
+                {/* Phone, from the Band card: over the song, which stays mounted, so it keeps its place. */}
+                {bandsOverSong ? (
+                  <View style={[StyleSheet.absoluteFill, styles.root]} accessibilityViewIsModal>
+                    {bandsScreen}
                   </View>
                 ) : null}
                 {/* Over the panes, which stay mounted underneath, so an open song keeps its place. */}

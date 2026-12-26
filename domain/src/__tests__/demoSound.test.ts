@@ -68,7 +68,7 @@ describe('what changed between demos (#209)', () => {
     expect(demoSoundParts({ ...base, key: '', bpm: null, instruments: [], instrumental: true }, base).map((p) => p.text)).toEqual([
       'No key',
       'No tempo',
-      'No instruments',
+      'No band',
       'Instrumental',
     ]);
     // The oldest demo, or one after an old demo with no snapshot, has no marks.

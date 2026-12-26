@@ -1,5 +1,6 @@
 /** Shared plumbing for the actions: building one, finding things in the state, and stamping changes. */
 import type { Album } from '../albums';
+import { INSTRUMENT_MAX, PLAYERS_MAX, PLAYER_NAME_MAX, QUALITIES_MAX } from '../bands';
 import { touch } from '../song';
 import type { ID, LyricLine, Section, Song } from '../types';
 import { checkSchema, type JsonSchema } from './schema';
@@ -20,6 +21,20 @@ export const objectSchema = (properties: Record<string, JsonSchema>, required: s
   required,
   additionalProperties: false,
 });
+
+/** A player list, as `setPlayers` and the band actions take it. */
+export const playersSchema: JsonSchema = {
+  type: 'array',
+  maxItems: PLAYERS_MAX,
+  items: objectSchema(
+    {
+      instrument: { type: 'string', maxLength: INSTRUMENT_MAX },
+      qualities: { type: 'string', maxLength: QUALITIES_MAX },
+      name: { type: 'string', maxLength: PLAYER_NAME_MAX },
+    },
+    ['instrument'],
+  ),
+};
 
 // ---- Building an action ----
 interface Spec<I> {
