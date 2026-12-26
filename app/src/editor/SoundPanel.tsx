@@ -12,6 +12,7 @@ import { useMusicEnabled } from '../music/useMusic';
 import { runSongAction } from '../store/actions';
 import { copyText } from './clipboard';
 import { stepKey } from './history';
+import { NotesCard } from './NotesCard';
 import { setTempoFromText } from './tempo';
 
 interface Props {
@@ -204,6 +205,8 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true }: Props
           </View>
         </View>
       </View>
+
+      <NotesCard songKey={song.key} />
 
       <View style={styles.sec}>
         <View style={styles.sechd}>
