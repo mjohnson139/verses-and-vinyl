@@ -1,5 +1,6 @@
 import { keyChords, NOTES } from '@verses-and-vinyl/domain';
 import type { Song } from '@verses-and-vinyl/domain';
+import { wavBytes } from './wav';
 
 /**
  * The free test demo (#229, epic #168 R12). The app makes a short tune on the device from the song's chords and
@@ -87,28 +88,7 @@ export function makeTestDemo(song: Song): Uint8Array {
   const fade = RATE;
   for (let i = 0; i < fade; i++) mix[length - 1 - i]! *= i / fade;
 
-  let peak = 0;
-  for (let i = 0; i < length; i++) peak = Math.max(peak, Math.abs(mix[i]!));
-  const scale = peak > 0 ? 0.8 / peak : 0;
-
-  const out = new Uint8Array(44 + length * 2);
-  const v = new DataView(out.buffer);
-  const ascii = (at: number, s: string) => [...s].forEach((ch, i) => v.setUint8(at + i, ch.charCodeAt(0)));
-  ascii(0, 'RIFF');
-  v.setUint32(4, 36 + length * 2, true);
-  ascii(8, 'WAVE');
-  ascii(12, 'fmt ');
-  v.setUint32(16, 16, true);
-  v.setUint16(20, 1, true); // PCM
-  v.setUint16(22, 1, true); // mono
-  v.setUint32(24, RATE, true);
-  v.setUint32(28, RATE * 2, true);
-  v.setUint16(32, 2, true);
-  v.setUint16(34, 16, true);
-  ascii(36, 'data');
-  v.setUint32(40, length * 2, true);
-  for (let i = 0; i < length; i++) v.setInt16(44 + i * 2, Math.round(mix[i]! * scale * 32767), true);
-  return out;
+  return wavBytes(mix, RATE, 0.8);
 }
 
 /** Seconds of audio in a WAV that `makeTestDemo` made. */

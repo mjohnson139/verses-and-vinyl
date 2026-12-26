@@ -1,7 +1,8 @@
 import { KEYS, bpmTag, keyTag } from '@verses-and-vinyl/domain';
 import type { Song } from '@verses-and-vinyl/domain';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { useKeySound, useNotePlayer } from '../music/useNotePlayer';
 import { runSongAction } from '../store/actions';
 import { Sheet, SheetScrollView } from '../ui/Sheet';
 import { TextField } from '../ui/TextField';
@@ -39,6 +40,15 @@ export function SongDetails({ song, onChange, open, onOpenChange: setOpen }: Pro
   const key = keyTag(song);
   const bpm = bpmTag(song);
   const parts = song.arrangement.length;
+
+  // A picked key plays its scale (#256), also when it is the key already set: a tap to hear it again.
+  const player = useNotePlayer();
+  const [keySound, setKeySound] = useKeySound();
+  const pickKey = (next: string) => {
+    onChange((s) => runSongAction(s, 'setKey', { key: next }), stepKey.songKey);
+    if (keySound && next) player.scale(next);
+    else player.stopScale();
+  };
 
   const show = () => {
     setDraft(stored);
@@ -106,15 +116,34 @@ export function SongDetails({ song, onChange, open, onOpenChange: setOpen }: Pro
             maxLength={3}
             accessibilityLabel="Tempo"
           />
-          <Text style={styles.label}>Key</Text>
+          <View style={styles.keyHead}>
+            <Text style={styles.label}>Key</Text>
+            <View style={styles.soundSwitch}>
+              <Text style={styles.soundLabel}>Play the scale</Text>
+              <Switch
+                testID="key-sound"
+                value={keySound}
+                onValueChange={(on) => {
+                  setKeySound(on);
+                  if (!on) player.stopScale();
+                }}
+                trackColor={{ false: color.switchOff, true: color.lyricsThumb }}
+                ios_backgroundColor={color.switchOff}
+                thumbColor="#FFFFFF"
+                // React Native Web ignores thumbColor and trackColor.true when on; it needs its own props.
+                {...(Platform.OS === 'web' ? { activeThumbColor: '#FFFFFF', activeTrackColor: color.lyricsThumb } : {})}
+                accessibilityLabel="Play the scale when I pick a key"
+              />
+            </View>
+          </View>
           <View accessibilityRole="radiogroup" style={styles.groups}>
             <View style={styles.chips}>
-              <Chip label="Not set" testID="key-option-none" checked={!song.key} onPress={() => onChange((s) => runSongAction(s, 'setKey', { key: '' }), stepKey.songKey)} />
+              <Chip label="Not set" testID="key-option-none" checked={!song.key} onPress={() => pickKey('')} />
             </View>
             {[MAJORS, MINORS].map((group) => (
               <View key={group[0]} style={styles.chips}>
                 {group.map((k) => (
-                  <Chip key={k} label={k} testID={`key-option-${k}`} checked={song.key === k} onPress={() => onChange((s) => runSongAction(s, 'setKey', { key: k }), stepKey.songKey)} />
+                  <Chip key={k} label={k} testID={`key-option-${k}`} checked={song.key === k} onPress={() => pickKey(k)} />
                 ))}
               </View>
             ))}
@@ -161,6 +190,9 @@ const styles = StyleSheet.create({
   sheetInner: { padding: 18, paddingBottom: 28 },
   heading: { fontSize: 22, fontWeight: '800', color: color.ink, marginBottom: 12 },
   label: { fontSize: 13, fontWeight: '700', color: color.muted, marginTop: 8, marginBottom: 6 },
+  keyHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, marginTop: 8 },
+  soundSwitch: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  soundLabel: { fontSize: 13, fontWeight: '700', color: color.ink },
   input: { paddingHorizontal: 12 },
   groups: { gap: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

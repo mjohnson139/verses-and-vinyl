@@ -73,6 +73,8 @@ export const ALLOW = {
   'app/src/music/demoPlayer.ts': { lines: ["from 'expo-file-system'"], reason: 'Checks that a demo audio file exists before it plays (#176), not songs.' },
   'app/src/music/deviceDemos.ts': { lines: ["from 'expo-file-system'", "from '../store/deviceFs'"], reason: 'Song demo audio files and their records (#183), not songs.' },
   'app/src/music/useMusic.ts': { lines: ["from '../store/deviceFs'"], reason: 'The song demo settings in settings.json (#183), not songs.' },
+  'app/src/music/notePlayer.ts': { lines: ["from 'expo-file-system'", "from '../store/deviceFs'"], reason: 'Piano sound files in the cache folder (#256), not songs.' },
+  'app/src/music/useNotePlayer.ts': { lines: ["from '../store/deviceFs'"], reason: 'The key sound switch in settings.json (#256), not songs.' },
 };
 
 const SKIP_DIRS = new Set(['__tests__', 'e2e', 'node_modules']);

@@ -15,6 +15,7 @@ import type { SongEntry } from '../store';
 import { BandCard } from './BandCard';
 import { copyText } from './clipboard';
 import { stepKey } from './history';
+import { NotesCard } from './NotesCard';
 import { soundStyles } from './soundStyles';
 import { setTempoFromText } from './tempo';
 
@@ -163,6 +164,8 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true, bands, 
           </View>
         </View>
       </View>
+
+      <NotesCard song={song} />
 
       <View style={soundStyles.sec}>
         <View style={soundStyles.sechd}>

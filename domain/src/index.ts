@@ -8,6 +8,7 @@ export * from './export';
 export * from './versions';
 export * from './stored';
 export * from './details';
+export * from './scale';
 export * from './sound';
 export * from './demoSound';
 export * from './review';

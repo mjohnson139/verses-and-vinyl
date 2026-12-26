@@ -1,17 +1,8 @@
-import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { File } from 'expo-file-system';
 import { useEffect, useState } from 'react';
+import { audioMode } from './audioMode';
 import type { DemoPlayerControls } from './playerMath';
-
-let modeSet = false;
-/** Play with the silent switch on (the songwriter asked to hear it); do not play on in the background. */
-function audioMode(): void {
-  if (modeSet) return;
-  modeSet = true;
-  setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: false, interruptionMode: 'doNotMix' }).catch(() => {
-    modeSet = false;
-  });
-}
 
 /**
  * The in-app demo player (#176), on `expo-audio`. One player for the card, so one demo plays at a time. The hook
@@ -25,7 +16,7 @@ export function useDemoPlayer(): DemoPlayerControls {
   const [error, setError] = useState<string | null>(null);
 
   // Set the audio session before the first Play, so the first tap is not silent with the silent switch on.
-  useEffect(() => audioMode(), []);
+  useEffect(() => void audioMode('alone'), []);
 
   // A file that is there but does not load (a damaged MP3): say so, and unload it.
   useEffect(() => {
@@ -52,6 +43,19 @@ export function useDemoPlayer(): DemoPlayerControls {
     }
   }, [status.didJustFinish, player]);
 
+  // The notes on the Sound tab may have let other audio mix in, so take the sound back first (audioMode.ts).
+  const playAlone = () => {
+    const ready = audioMode('alone');
+    if (!ready) return player.play();
+    void ready.then(() => {
+      try {
+        player.play();
+      } catch {
+        // Released while it waited: the songwriter left the song.
+      }
+    });
+  };
+
   return {
     playback: {
       current,
@@ -69,17 +73,16 @@ export function useDemoPlayer(): DemoPlayerControls {
             return;
           }
           if (status.duration > 0 && status.currentTime >= status.duration - 0.25) void player.seekTo(0).catch(() => undefined);
-          player.play();
+          playAlone();
           return;
         }
         if (!new File(uri).exists) {
           setError('This demo file is missing. Delete it and make a new one.');
           return;
         }
-        audioMode();
         player.replace({ uri });
         setCurrent(id);
-        player.play();
+        playAlone();
       } catch {
         setError('Could not play the demo.');
       }
