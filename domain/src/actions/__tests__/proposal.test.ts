@@ -102,15 +102,15 @@ describe('stateChanged and changedSince', () => {
     const out = stateChanged(base, cur);
     expect([...out.songs].sort()).toEqual(['s1', 's3', 's9']);
     expect(out.albums).toEqual(['a1']);
-    expect(stateChanged(base, base)).toEqual({ songs: [], albums: [] });
+    expect(stateChanged(base, base)).toEqual({ songs: [], albums: [], bands: [] });
   });
 
   it('applyProposal reports changed items that the kept rows name', () => {
     const base = demo();
     const cur: AppState = { ...base, songs: base.songs.map((s) => (s.id === 's1' || s.id === 's2' ? { ...s, updatedAt: 777 } : s)) };
     const rows = [row('r1', 'setTempo', { songId: 's1', bpm: 90 }, base), row('r2', 'setTempo', { songId: 's3', bpm: 90 }, base)];
-    expect(applyProposal(cur, rows, ctx(), base).changedSince).toEqual({ songs: ['s1'], albums: [] });
-    expect(applyProposal(cur, rows, ctx()).changedSince).toEqual({ songs: [], albums: [] });
+    expect(applyProposal(cur, rows, ctx(), base).changedSince).toEqual({ songs: ['s1'], albums: [], bands: [] });
+    expect(applyProposal(cur, rows, ctx()).changedSince).toEqual({ songs: [], albums: [], bands: [] });
   });
 });
 

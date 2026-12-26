@@ -31,6 +31,7 @@ interface Props {
   onBandAction: OnBandAction;
   otherSongs: readonly Pick<SongEntry, 'bandId'>[];
   onEditBand?: (bandId: string) => void;
+  onAskBand?: () => void;
 }
 
 type Copied = 'prompt' | 'brief' | 'flow' | null;
@@ -42,7 +43,7 @@ const noOutline = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as Tex
  * The Sound tab (prototype `soundHTML`, without artist profiles): what the song should sound like, its tempo,
  * key and Instrumental switch, and the prompt and brief for a music tool, the same text as in Export.
  */
-export function SoundPanel({ song, onChange, onOpenKey, editable = true, bands, onBandAction, otherSongs, onEditBand }: Props) {
+export function SoundPanel({ song, onChange, onOpenKey, editable = true, bands, onBandAction, otherSongs, onEditBand, onAskBand }: Props) {
   const stored = String(song.bpm ?? '');
   // The tempo as typed; it shows the stored tempo again when the field is left.
   const [draft, setDraft] = useState(stored);
@@ -98,7 +99,7 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true, bands, 
         </View>
       </View>
 
-      <BandCard song={song} bands={bands} otherSongs={otherSongs} onChange={onChange} onBandAction={onBandAction} editable={editable} onEditBand={onEditBand} />
+      <BandCard song={song} bands={bands} otherSongs={otherSongs} onChange={onChange} onBandAction={onBandAction} editable={editable} onEditBand={onEditBand} onAsk={onAskBand} />
 
       <View style={soundStyles.sec}>
         <View style={soundStyles.sechd}>

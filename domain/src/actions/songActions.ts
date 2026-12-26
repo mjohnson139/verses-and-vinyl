@@ -219,7 +219,7 @@ export const setTempo = defineAction<SongOnly & { bpm: number | null }>({
 
 export const setSoundAction = defineAction<SongOnly & { sound: string }>({
   name: 'setSound',
-  description: 'Set the free-text description of how a song sounds: genre, mood, instruments, voice.',
+  description: 'Set the free-text description of how a song sounds: genre, mood, players, voice.',
   input: objectSchema({ songId, sound: { type: 'string', maxLength: SOUND_MAX } }, ['songId', 'sound']),
   examples: [{ songId: 's1', sound: 'Warm acoustic folk, soft voice' }],
   refine: (i, state) => songReason(state, i.songId) ?? i,

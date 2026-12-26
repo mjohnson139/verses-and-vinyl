@@ -2,11 +2,12 @@ import { actionByName, applyProposal, CATALOG, catalogTools, type AppState } fro
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { askHelper, buildAskMessage, MAX_ROWS, MAX_TURNS, OUT_OF_TURNS_NOTE, SUMMARY_SONGS_MAX } from '../appHelper';
 import { APP_HELPER_SYSTEM } from '../appHelperPrompt';
-import { runReadTool } from '../appHelperRead';
+import { READ_TOOLS, runReadTool } from '../appHelperRead';
 import { fakeToolProvider, toolEnd, toolUse } from '../chatProvider';
 import { ASKS, BLUE, fixtureLibrary, NOW, OLD, ROAD, scriptFor } from './fixtures/appHelperAsks';
 
 const BAND_ACTIONS = ['createBand', 'renameBand', 'setBandPlayers', 'deleteBand'];
+const PORCH = { id: 'b1', name: 'The Porch', players: [{ instrument: 'banjo', qualities: 'bright', name: 'Sam' }], createdAt: NOW, updatedAt: NOW, schemaVersion: 1 };
 let n = 0;
 const makeId = () => `new${++n}`;
 const base = (provider: ReturnType<typeof fakeToolProvider>, ask = 'do it', state: AppState = fixtureLibrary()) => ({ ask, state, provider, now: NOW, makeId });
@@ -52,8 +53,8 @@ describe('askHelper', () => {
     await askHelper(base(provider, 'hello'));
     const req = provider.requests[0]!;
     expect(req.system).toBe(APP_HELPER_SYSTEM);
-    const offered = catalogTools().map((t) => t.name).filter((name) => !BAND_ACTIONS.includes(name));
-    expect(req.tools.map((t) => t.name)).toEqual(['listSongs', 'listAlbums', 'readSong', 'searchSongs', ...offered]);
+    const offered = catalogTools().map((t) => t.name);
+    expect(req.tools.map((t) => t.name)).toEqual(['listSongs', 'listAlbums', 'readSong', 'searchSongs', 'listBands', ...offered]);
     const first = req.turns[0]!;
     if (first.role !== 'user') throw new Error('first turn');
     expect(first.text).toContain('hello');
@@ -62,15 +63,50 @@ describe('askHelper', () => {
     expect(first.text).not.toContain('start_of_verse');
   });
 
-  it('has no band action until the helper supports bands (#217), and refuses one that is called anyway', async () => {
-    const calls = BAND_ACTIONS.map((name) => ({ name, input: { name: 'The Porch', bandId: 'b1', players: [] } }));
-    const provider = fakeToolProvider([toolUse(calls), toolEnd('ok')]);
+  it('offers the band actions, which become rows with the players listed (#217)', async () => {
+    n = 0;
+    const provider = fakeToolProvider([
+      toolUse([{ name: 'createBand', input: { name: 'Night Bus', songId: BLUE, players: [{ instrument: 'banjo', qualities: 'bright' }, { instrument: 'upright bass' }] } }]),
+      toolEnd('ok'),
+    ]);
     const out = await askHelper(base(provider, 'make a band'));
-    const tools = provider.requests[0]!.tools.map((t) => t.name);
-    for (const name of BAND_ACTIONS) expect(tools).not.toContain(name);
+    for (const name of BAND_ACTIONS) expect(provider.requests[0]!.tools.map((t) => t.name)).toContain(name);
     if (!out.ok) throw new Error(out.code);
-    expect(out.rows).toEqual([]);
-    expect(out.dropped.map((d) => d.name)).toEqual(BAND_ACTIONS);
+    expect(out.rows[0]!.summary).toBe('Make the band "Night Bus" and use it for "Blue hours":\n• banjo (bright)\n• upright bass');
+    const answers = provider.requests[1]!.turns.at(-1);
+    expect(answers?.role === 'tool' && answers.results[0]!.content).toContain('New band id: new');
+  });
+
+  it('lets the model see bands: in the summary, in listBands and in readSong (#217)', async () => {
+    const lib = fixtureLibrary();
+    const state: AppState = { ...lib, bands: [PORCH], songs: lib.songs.map((s) => (s.id === BLUE ? { ...s, bandId: 'b1', sound: 'slow folk' } : s)) };
+    const provider = fakeToolProvider([toolUse([{ name: 'listBands', input: {} }, { name: 'readSong', input: { songId: BLUE } }]), toolEnd('ok')]);
+    await askHelper(base(provider, 'x', state));
+    const first = provider.requests[0]!.turns[0]!;
+    expect(first.role === 'user' && first.text).toContain('- b1 | The Porch | banjo (bright)');
+    const answers = provider.requests[1]!.turns.at(-1);
+    if (answers?.role !== 'tool') throw new Error('expected tool turn');
+    expect(JSON.parse(answers.results[0]!.content)).toEqual([{ id: 'b1', name: 'The Porch', players: PORCH.players, songs: [{ id: BLUE, title: 'Blue hours' }] }]);
+    expect(answers.results[1]!.content).toContain('"bandId":"b1"');
+  });
+
+  it('names the song or band the ask came from, with its sound, key and tempo (#217)', () => {
+    const lib = fixtureLibrary();
+    const state: AppState = { ...lib, bands: [PORCH], songs: lib.songs.map((s) => (s.id === BLUE ? { ...s, sound: 'slow folk' } : s)) };
+    expect(buildAskMessage('x', state, 0, { songId: BLUE })).toContain(`The open song: ${BLUE} | Blue hours | key: G major | tempo: 80 bpm | sound: "slow folk" | band: none | players: none`);
+    expect(buildAskMessage('x', state, 0, { bandId: 'b1' })).toContain('The open band: b1 | The Porch | players: [{"instrument":"banjo","qualities":"bright","name":"Sam"}]');
+    expect(buildAskMessage('x', state)).not.toContain('The open');
+  });
+
+  it('shows in the review row which players a new list removes (#217)', async () => {
+    const state: AppState = { ...fixtureLibrary(), bands: [{ ...PORCH, players: [...PORCH.players, { instrument: 'cello' }] }] };
+    const provider = fakeToolProvider([toolUse([{ name: 'setBandPlayers', input: { bandId: 'b1', players: [{ instrument: 'cello', qualities: 'low' }] } }]), toolEnd('ok')]);
+    const out = await askHelper(base(provider, 'x', state));
+    expect(out.ok && out.rows[0]!.summary).toBe('Set the players of the band "The Porch" to:\n• cello (low)\nRemove: Sam: banjo');
+  });
+
+  it('never says "instruments" in the system text or the tool text (R7)', () => {
+    expect(JSON.stringify([APP_HELPER_SYSTEM, ...READ_TOOLS, ...catalogTools()])).not.toMatch(/instruments/i);
   });
 
   it('caps the library summary', () => {

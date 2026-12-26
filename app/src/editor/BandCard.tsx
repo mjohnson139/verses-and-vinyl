@@ -28,13 +28,15 @@ interface Props {
   editable: boolean;
   /** "Edit band": opens the Bands view on this band. */
   onEditBand?: (bandId: string) => void;
+  /** "Ask for players": set only while the helper is on. */
+  onAsk?: () => void;
 }
 
 /**
  * The Band card of the Sound tab (#214): a saved band's players, or this song's own. Edits to a saved band change
  * every song that uses it, and have no Undo; edits to the song's own players and the pick of a band do.
  */
-export function BandCard({ song, bands, otherSongs, onChange, onBandAction, editable, onEditBand }: Props) {
+export function BandCard({ song, bands, otherSongs, onChange, onBandAction, editable, onEditBand, onAsk }: Props) {
   // A band that is missing (deleted elsewhere) leaves the song with its own players.
   const band = bands.find((b) => b.id === song.bandId);
   const players = band ? band.players : (song.players ?? []);
@@ -106,6 +108,7 @@ export function BandCard({ song, bands, otherSongs, onChange, onBandAction, edit
           ) : null}
           {!band && bands.length > 0 ? <Button label="Choose a band" testID="band-choose" onPress={() => setPicking(true)} disabled={!editable} /> : null}
           {!band && name === null ? <Button label="Save as a band" testID="band-save-as" onPress={() => setName('')} disabled={!editable} /> : null}
+          {onAsk ? <Button label="Ask for players" testID="band-ask" onPress={onAsk} disabled={!editable} /> : null}
         </View>
         {!band && name !== null ? (
           <View style={styles.naming}>

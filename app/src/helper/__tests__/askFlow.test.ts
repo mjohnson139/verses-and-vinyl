@@ -2,7 +2,8 @@ import { newId, type AppState } from '@verses-and-vinyl/domain';
 import { describe, expect, it } from 'vitest';
 import { NotSavedError } from '../askLibrary';
 import { UNSAVED_CHANGES } from '../../library/backup';
-import { askStep, runApplyFlow, runAskFlow, stepOnto } from '../askFlow';
+import { askStep, moveStep, runApplyFlow, runAskFlow, stepOnto } from '../askFlow';
+import { ASK_COPY } from '../askModel';
 import { fakeToolProvider, toolEnd, toolUse } from '../chatProvider';
 import { ERROR_COPY } from '../songChat';
 import { BLUE, fixtureLibrary, NIGHT, NOW, OLD, ROAD } from './fixtures/appHelperAsks';
@@ -176,5 +177,120 @@ describe('Ask flow guards', () => {
     if (out.kind !== 'review') throw new Error(out.kind);
     expect(out.review.unreadable).toBe(2);
     expect(provider.requests[0]!.turns[0]).toMatchObject({ text: expect.stringContaining('2 songs could not be read.') });
+  });
+});
+
+// #217: one Undo of an Ask reverts every band change, and Apply saves bands through commitState.
+describe('band changes and the undo step', () => {
+  const porch = { id: 'b1', name: 'The Porch', players: [{ instrument: 'banjo' }], createdAt: NOW, updatedAt: NOW, schemaVersion: 1 };
+  const withPorch = (): AppState => {
+    const lib = fixtureLibrary();
+    return { ...lib, bands: [porch], songs: lib.songs.map((s) => (s.id === BLUE ? { ...s, bandId: 'b1' } : s)) };
+  };
+  const song = (state: AppState, id = BLUE) => state.songs.find((s) => s.id === id)!;
+
+  async function apply(state: AppState, name: string, input: unknown, unreadable = 0) {
+    const provider = fakeToolProvider([toolUse([{ name, input }]), toolEnd('ok')]);
+    const loadState = async () => ({ state, unreadable });
+    const asked = await runAskFlow({ ...deps(provider, state), loadState }, 'do it', new AbortController().signal);
+    if (asked.kind !== 'review') throw new Error(asked.kind);
+    const writes: [AppState, AppState][] = [];
+    const out = await runApplyFlow(
+      { loadState, commit: async (b, a) => void writes.push([b, a]), now: () => NOW + 10, makeId },
+      asked.review,
+      asked.review.rows.map((r) => ({ ...r, keep: true })),
+    );
+    return { out, writes };
+  }
+  async function applied(state: AppState, name: string, input: unknown) {
+    const { out, writes } = await apply(state, name, input);
+    if (out.kind !== 'applied') throw new Error(out.kind);
+    expect(writes).toEqual([[state, out.after]]);
+    return out;
+  }
+
+  it('createBand: Undo removes the band and the link, Redo brings both back', async () => {
+    const state: AppState = { ...withPorch(), bands: [] };
+    const out = await applied(state, 'createBand', { name: 'Night Bus', players: [{ instrument: 'cello' }], songId: NIGHT });
+    expect(song(out.after, NIGHT).bandId).toBe(out.after.bands![0]!.id);
+    const undone = stepOnto(out.after, out.step, 'undo', NOW + 20);
+    expect(undone.bands).toEqual([]);
+    expect(song(undone, NIGHT)).toEqual(song(state, NIGHT));
+    const redone = stepOnto(undone, out.step, 'redo', NOW + 30);
+    expect(redone.bands).toEqual(out.after.bands);
+    expect(song(redone, NIGHT)).toEqual(song(out.after, NIGHT));
+  });
+
+  it('createBand: Undo gives the players to a song that took the band up later', async () => {
+    const out = await applied({ ...withPorch(), bands: [] }, 'createBand', { name: 'Night Bus', players: [{ instrument: 'cello' }] });
+    const id = out.after.bands![0]!.id;
+    const later: AppState = { ...out.after, songs: out.after.songs.map((s) => (s.id === OLD ? { ...s, bandId: id, updatedAt: NOW + 15 } : s)) };
+    const undone = stepOnto(later, out.step, 'undo', NOW + 20);
+    expect(song(undone, OLD)).toMatchObject({ players: [{ instrument: 'cello' }], updatedAt: NOW + 20 });
+    expect(song(undone, OLD).bandId).toBeUndefined();
+  });
+
+  it('renameBand: Undo and Redo', async () => {
+    const state = withPorch();
+    const out = await applied(state, 'renameBand', { bandId: 'b1', name: 'Loft' });
+    expect(out.after.bands![0]!.name).toBe('Loft');
+    const undone = stepOnto(out.after, out.step, 'undo');
+    expect(undone.bands).toEqual(state.bands);
+    expect(stepOnto(undone, out.step, 'redo').bands).toEqual(out.after.bands);
+  });
+
+  it('setBandPlayers: Undo and Redo, and a band edited since is left alone', async () => {
+    const state = withPorch();
+    const out = await applied(state, 'setBandPlayers', { bandId: 'b1', players: [{ instrument: 'cello' }] });
+    expect(stepOnto(out.after, out.step, 'undo').bands).toEqual(state.bands);
+    const edited: AppState = { ...out.after, bands: [{ ...out.after.bands![0]!, updatedAt: NOW + 99 }] };
+    expect(stepOnto(edited, out.step, 'undo').bands).toEqual(edited.bands);
+  });
+
+  it('deleteBand: Undo brings the band and the songs\' links back', async () => {
+    const state = withPorch();
+    const out = await applied(state, 'deleteBand', { bandId: 'b1' });
+    expect(out.after.bands).toEqual([]);
+    expect(song(out.after)).toMatchObject({ players: [{ instrument: 'banjo' }] });
+    const undone = stepOnto(out.after, out.step, 'undo');
+    expect(undone.bands).toEqual(state.bands);
+    expect(song(undone)).toEqual(song(state));
+    expect(stepOnto(undone, out.step, 'redo').bands).toEqual([]);
+  });
+
+  it('deleteBand: Redo after the restored band was edited keeps the band and the links', async () => {
+    const state = withPorch();
+    const out = await applied(state, 'deleteBand', { bandId: 'b1' });
+    const undone = stepOnto(out.after, out.step, 'undo');
+    const edited: AppState = { ...undone, bands: [{ ...porch, updatedAt: NOW + 99 }] };
+    const redone = stepOnto(edited, out.step, 'redo');
+    expect(redone.bands).toEqual(edited.bands);
+    expect(song(redone)).toEqual(song(state));
+  });
+
+  it('refuses a Redo of deleteBand and an Undo of createBand while a song cannot be read', async () => {
+    const del = await applied(withPorch(), 'deleteBand', { bandId: 'b1' });
+    const restored = stepOnto(del.after, del.step, 'undo');
+    expect(moveStep({ state: restored, unreadable: 1 }, del.step, 'redo')).toBeNull();
+    expect(moveStep({ state: del.after, unreadable: 1 }, del.step, 'undo')?.bands).toEqual([porch]);
+    const made = await applied({ ...withPorch(), bands: [] }, 'createBand', { name: 'Night Bus' });
+    expect(moveStep({ state: made.after, unreadable: 1 }, made.step, 'undo')).toBeNull();
+    expect(moveStep({ state: made.after, unreadable: 0 }, made.step, 'undo')?.bands).toEqual([]);
+  });
+
+  it('deleteBand is not applied while a song cannot be read', async () => {
+    const { out, writes } = await apply(withPorch(), 'deleteBand', { bandId: 'b1' }, 1);
+    expect(out).toEqual({ kind: 'unreadable', message: `${ASK_COPY.unreadableBand} ${ASK_COPY.skipBandRow}` });
+    expect(writes).toEqual([]);
+  });
+
+  it('leaves out a row whose band changed while the helper worked', async () => {
+    const state = withPorch();
+    const provider = fakeToolProvider([toolUse([{ name: 'renameBand', input: { bandId: 'b1', name: 'Loft' } }]), toolEnd('ok')]);
+    const asked = await runAskFlow(deps(provider, state), 'x', new AbortController().signal);
+    if (asked.kind !== 'review') throw new Error(asked.kind);
+    const now: AppState = { ...state, bands: [{ ...porch, updatedAt: NOW + 5 }] };
+    const d = { loadState: async () => ({ state: now, unreadable: 0 }), commit: async () => undefined, now: () => NOW + 10, makeId };
+    expect(await runApplyFlow(d, asked.review, asked.review.rows)).toEqual({ kind: 'nothing' });
   });
 });

@@ -5,8 +5,8 @@
  * state or the store: the review (#148) applies the kept rows.
  */
 import {
-  actionByName, catalogTools, cutText, displayTitle, makeRow, songSummary, summaryText,
-  type AppState, type IdFactory, type ProposalRow,
+  actionByName, catalogTools, cutText, displayTitle, makeRow, playerPrompt, songPlayers, songSummary, summaryText,
+  type AppState, type ID, type IdFactory, type ProposalRow, type Song,
 } from '@verses-and-vinyl/domain';
 import { APP_HELPER_SYSTEM } from './appHelperPrompt';
 import { isReadTool, READ_TOOLS, runReadTool } from './appHelperRead';
@@ -16,14 +16,16 @@ export const MAX_TURNS = 8;
 /** The library summary lists this many songs at most, so a huge library cannot blow the request. */
 export const SUMMARY_SONGS_MAX = 400;
 const SUMMARY_ALBUMS_MAX = 100;
+const SUMMARY_BANDS_MAX = 100;
 /** More changes than this in one ask is not a proposal a person can review. */
 export const MAX_ROWS = 200;
 export const OUT_OF_TURNS_NOTE = 'I ran out of steps, so this list may be missing something.';
 
-/** The catalog's band actions, which the helper does not have until it supports bands (#217). */
-const HELD_BACK = new Set(['createBand', 'renameBand', 'setBandPlayers', 'deleteBand']);
-const helperTools = () => catalogTools().filter((t) => !HELD_BACK.has(t.name));
-const helperAction = (name: string) => (HELD_BACK.has(name) ? undefined : actionByName(name));
+/** Where the songwriter asked from, when it was a song or a band (#217). */
+export interface AskAbout {
+  songId?: ID;
+  bandId?: ID;
+}
 
 export interface AskArgs {
   ask: string;
@@ -39,6 +41,7 @@ export interface AskArgs {
   createdAt?: Record<string, number>;
   /** Songs that could not be read (a damaged file): the first message says so. */
   unreadable?: number;
+  about?: AskAbout;
 }
 
 export type AskResult =
@@ -49,8 +52,31 @@ export const TITLE_MAX = 80;
 export const ASK_MAX = 2000;
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 
+const playersText = (players: Song['players'] = []) => oneLine(players.map(playerPrompt).filter(Boolean).join(', ')) || 'none';
+
+/** The song or band the songwriter asked from: "this song" in the ask means this one. */
+function aboutLines(state: AppState, { songId, bandId }: AskAbout): string[] {
+  const song = state.songs.find((s) => s.id === songId);
+  const band = state.bands?.find((b) => b.id === bandId);
+  const lines: string[] = [];
+  if (song) {
+    const linked = state.bands?.find((b) => b.id === song.bandId);
+    const facts = [
+      `key: ${song.key || 'not set'}`,
+      `tempo: ${song.bpm ? `${song.bpm} bpm` : 'not set'}`,
+      `sound: ${song.sound ? `"${cutText(oneLine(song.sound), 500)}"` : 'not set'}`,
+      linked ? `band: ${linked.id} "${linked.name}"` : 'band: none',
+      `players: ${playersText(songPlayers(song, state.bands ?? []))}`,
+    ];
+    lines.push(`The open song: ${song.id} | ${cutText(oneLine(displayTitle(song)), TITLE_MAX)} | ${facts.join(' | ')}`);
+  }
+  // Whole players, names too: setBandPlayers replaces the list, so the model must see what stays.
+  if (band) lines.push(`The open band: ${band.id} | ${band.name} | players: ${JSON.stringify(band.players)}`);
+  return lines;
+}
+
 /** The first message: the ask, and the library as titles with ids and one-line summaries. Not whole songs. */
-export function buildAskMessage(ask: string, state: AppState, unreadable = 0): string {
+export function buildAskMessage(ask: string, state: AppState, unreadable = 0, about: AskAbout = {}): string {
   const songs = state.songs.slice(0, SUMMARY_SONGS_MAX).map((s) => {
     const sum = songSummary(s);
     const first = sum.firstLine ? ` | "${oneLine(sum.firstLine)}"` : '';
@@ -59,8 +85,12 @@ export function buildAskMessage(ask: string, state: AppState, unreadable = 0): s
   const moreSongs = state.songs.length - songs.length;
   const albums = state.albums.slice(0, SUMMARY_ALBUMS_MAX).map((a) => `- ${a.id} | ${cutText(oneLine(a.name), TITLE_MAX)} | ${a.trackIds.length} ${a.trackIds.length === 1 ? 'song' : 'songs'}`);
   const moreAlbums = state.albums.length - albums.length;
+  const allBands = state.bands ?? [];
+  const bands = allBands.slice(0, SUMMARY_BANDS_MAX).map((b) => `- ${b.id} | ${b.name} | ${playersText(b.players)}`);
+  const moreBands = allBands.length - bands.length;
   return [
     `The songwriter asks: ${cutText(ask, ASK_MAX)}`,
+    ...aboutLines(state, about),
     '',
     `Songs (${state.songs.length}):`,
     ...(unreadable > 0 ? [`${unreadable} ${unreadable === 1 ? 'song' : 'songs'} could not be read.`] : []),
@@ -70,6 +100,10 @@ export function buildAskMessage(ask: string, state: AppState, unreadable = 0): s
     `Albums (${state.albums.length}):`,
     ...(albums.length ? albums : ['(none)']),
     ...(moreAlbums > 0 ? [`...and ${moreAlbums} more albums. Use listAlbums to see them.`] : []),
+    '',
+    `Bands (${allBands.length}):`,
+    ...(bands.length ? bands : ['(none)']),
+    ...(moreBands > 0 ? [`...and ${moreBands} more bands. Use listBands to see them.`] : []),
   ].join('\n');
 }
 
@@ -78,6 +112,8 @@ function newIds(before: AppState, after: AppState): string[] {
   const out: string[] = [];
   const oldAlbums = new Set(before.albums.map((a) => a.id));
   for (const a of after.albums) if (!oldAlbums.has(a.id)) out.push(`New album id: ${a.id}`);
+  const oldBands = new Set(before.bands?.map((b) => b.id));
+  for (const b of after.bands ?? []) if (!oldBands.has(b.id)) out.push(`New band id: ${b.id}`);
   const oldSongs = new Map(before.songs.map((s) => [s.id, s]));
   for (const s of after.songs) {
     const old = oldSongs.get(s.id);
@@ -114,8 +150,8 @@ export async function askHelper(args: AskArgs): Promise<AskResult> {
 
 async function runAsk(args: AskArgs): Promise<AskResult> {
   const { ask, state, provider, now, makeId, signal, maxTurns = MAX_TURNS } = args;
-  const tools = [...READ_TOOLS, ...helperTools()];
-  const turns: ToolTurn[] = [{ role: 'user', text: buildAskMessage(ask, state, args.unreadable) }];
+  const tools = [...READ_TOOLS, ...catalogTools()];
+  const turns: ToolTurn[] = [{ role: 'user', text: buildAskMessage(ask, state, args.unreadable, args.about) }];
   const rows: ProposalRow[] = [];
   const dropped: { name: string; reason: string }[] = [];
   let draft = state;
@@ -126,7 +162,7 @@ async function runAsk(args: AskArgs): Promise<AskResult> {
       dropped.push({ name: name.slice(0, 80), reason });
       return { id: call.id, content: `Not proposed: ${reason}`, isError: true };
     };
-    const action = helperAction(name);
+    const action = actionByName(name);
     if (!action) return fail(`There is no tool called "${name.slice(0, 80)}".`);
     if (rows.length >= MAX_ROWS) return fail(`Too many changes in one ask (the most is ${MAX_ROWS}).`);
     const v = action.validate(call.input, draft);
