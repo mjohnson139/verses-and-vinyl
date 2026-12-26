@@ -27,7 +27,8 @@ Two facts set the order of the work:
 | `start` | First event of a song | Song fingerprint. For an older song: the versions, chats and demos that were found |
 | `edit` | The end of a writing session, and before each other event | The lines, chords, title and sound that changed, before and after |
 | `helper` | The songwriter applies helper changes (song helper, Ask, chord ideas) | The ask, provider, model, what was kept, and the number of changes skipped |
-| `brought-in` | A paste of more than one line, a restored file, an imported take | The words or the file fingerprint, and the kind |
+| `brought-in` | Text that arrives in one piece (a paste of any length, or dictation), a restored file, an imported take | The words or the file fingerprint, and the kind |
+| `gap` | The song is not the same as the record says it is | The difference. Its source is *not known* |
 | `restore` | An old version comes back | The version id and the parts |
 | `melody` | A melody is recorded, brought in, renamed or deleted | Name, length, section, audio fingerprint |
 | `demo` | A demo is made or imported | Provider or platform, model, sound settings, fingerprints of the song and the audio, and the melodies that existed then |
@@ -50,11 +51,17 @@ interface RecordEvent {
 
 - **Never credit the songwriter by default.** The source is *you* only when the app saw the songwriter type it. If the app does not know, it says *not known*. An error must never turn AI words into human words.
 - **Order:** the app writes the open edits first, then the helper event. If not, the two mix.
-- **Undo and restore** give a line the source it had when it last had that text.
+- **Find gaps.** When a song opens, and before each event, the app compares the song with the last state in the record. It writes a difference that it did not see as a `gap` event. So a crash, a restore or a missed write point gives "not known", never "you".
+- **Close is more than the Back button.** The app also writes the open edits when it goes to the background, when the editor closes in any way, and when a tablet changes to another song.
+- **Parts of a line keep their source.** Split, join, move, copy, Make Unique and a partial paste make new line ids. If new text is a piece of text that the record knows, it gets the source of that text.
+- **One piece of text is not typing.** Text of more than a few characters that arrives in one change is *brought in*, unless it matches known text. The app cannot tell a paste from dictation, so the screen says "Pasted or dictated". The songwriter can add a note.
+- **Undo, Redo and restore** give a line the source it had when it last had that text.
 - **One file for each event:** `record/<song id>/<event id>.json`, through the store queue and `writeSafe`. Two devices then join their records with no conflict. `prev` can hold more than one fingerprint after a join.
 - **The song comes first.** If a record write fails, the song still saves.
 - **No work for each key press.** An `edit` event compares two songs at the end of a session.
-- **Deleted songs** keep their record, as they keep their versions. "Delete record" removes it.
+- **Deleted songs** keep their record, as they keep their versions.
+- **Deletes stay deleted.** "Delete record" and the delete of a melody leave a small marker, so that an old backup does not bring them back.
+- **An ask about the full library** can name other songs. If an Ask changes more than one song, the record of each song says that Ask was used, but it does not keep the text of the ask.
 - **The backup** has the record and the melodies. It does not have demo audio (2026-12-14) or API keys.
 - **Melody format:** each melody file has `form: 'recording' | 'notes'`. This epic writes only `recording`, which points to an audio file. A `notes` melody will hold a list of notes (pitch, start, length) and no audio. An app that does not know a form keeps the file and does not delete it.
 - **Melody audio:** `melodies/<song id>/`. AAC, one channel, 64 kbit/s: about 0.5 MB for each minute.
@@ -80,7 +87,7 @@ Use: "a record of how you made this song", "the app recorded", "you added". The 
 ## Build notes
 
 - `expo-audio` ~58.0.12 is installed and records on iOS and Android. The microphone permission is off today, so #252 is a native change. It adds no package and no iOS capability.
-- `expo-audio` records to the cache, which the system can empty. Move the file at once.
+- `expo-audio` records to the cache, which the system can empty. Move the file at once. An M4A file can be unplayable if the app stops before the recorder closes it. #252 starts with a test of this on a device.
 - "Back up my songs" does not have the saved versions today. #254 puts them in the evidence file.
 - #250 changes `EditorScreen.tsx`, which the bands work changes too. Start it from the latest `main`.
 
