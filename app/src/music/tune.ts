@@ -17,7 +17,8 @@ export const TUNE_MAX = 4000;
 const SHORTEST = 60;
 
 export interface TuneRecorder {
-  press(midi: number, at: number): void;
+  /** False when the tune is full and the note was not kept. */
+  press(midi: number, at: number): boolean;
   lift(midi: number, at: number): void;
   /** The tune so far; a key that is still down ends at `at`. */
   finish(at: number): Tune;
@@ -36,12 +37,13 @@ export function createTuneRecorder(): TuneRecorder {
   };
   return {
     press(midi, at) {
-      if (notes.length >= TUNE_MAX) return;
+      if (notes.length >= TUNE_MAX) return false;
       zero ??= at;
       lift(midi, at);
       const note = { midi, start: Math.round(at - zero), length: SHORTEST };
       notes.push(note);
       down.set(midi, note);
+      return true;
     },
     lift,
     finish(at) {

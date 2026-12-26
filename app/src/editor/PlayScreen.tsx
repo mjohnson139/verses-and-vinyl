@@ -1,6 +1,6 @@
 import type { Song } from '@verses-and-vinyl/domain';
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clockText } from '../music/playerMath';
@@ -29,7 +29,8 @@ interface Props {
 export function PlayScreen({ open, ...props }: Props) {
   return (
     <Modal visible={open} animationType="slide" onRequestClose={props.onClose} statusBarTranslucent navigationBarTranslucent supportedOrientations={['portrait', 'portrait-upside-down', 'landscape-left', 'landscape-right']}>
-      <GestureHandlerRootView style={styles.fill}>{open ? <PlayPage {...props} /> : null}</GestureHandlerRootView>
+      {/* A closed Modal renders nothing, so the page is new each time; while it slides away it keeps its content. */}
+      <GestureHandlerRootView style={styles.fill}><PlayPage {...props} /></GestureHandlerRootView>
     </Modal>
   );
 }
@@ -61,6 +62,16 @@ function PlayPage({ song, songKey, onClose }: Omit<Props, 'open'>) {
       (k) => session.lift(k.midi),
     ),
   );
+  // In the background the timers stop, and all the late notes would sound at once on the way back.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next !== 'background') return;
+      fingers.allUp();
+      session.stop();
+    });
+    return () => sub.remove();
+  }, [fingers, session]);
+
   // Every finger on its own, from the moment it lands. No tap or slide to recognise first, so nothing waits.
   const touch = Gesture.Manual()
     .runOnJS(true)
@@ -81,6 +92,10 @@ function PlayPage({ song, songKey, onClose }: Omit<Props, 'open'>) {
       : tune
         ? `Your tune: ${notes(tune.length)}, ${clockText(Math.ceil(tuneLength(tune) / 1000))}. It stays until you close the app.`
         : 'Tap Record, then play your tune.';
+  const done = () => {
+    session.stop();
+    onClose();
+  };
   const canPlay = !!tune && mode !== 'recording';
 
   return (
@@ -94,7 +109,7 @@ function PlayPage({ song, songKey, onClose }: Omit<Props, 'open'>) {
             {songKey}
           </Text>
         </View>
-        <Pressable testID="play-close" style={({ pressed }) => [styles.button, styles.alt, pressed && styles.pressed]} onPress={onClose} accessibilityRole="button">
+        <Pressable testID="play-close" style={({ pressed }) => [styles.button, styles.alt, pressed && styles.pressed]} onPress={done} accessibilityRole="button">
           <Text style={[styles.buttonText, styles.altText]}>Done</Text>
         </Pressable>
       </View>

@@ -56,8 +56,8 @@ export function createPlaySession(songId: string, sound: (midi: number) => void,
   return {
     press(midi) {
       sound(midi);
-      recorder?.press(midi, now());
-      set({ down: hold(midi, 1), count: state.count + (recorder ? 1 : 0) });
+      const kept = recorder?.press(midi, now()) ?? false;
+      set({ down: hold(midi, 1), count: state.count + (kept ? 1 : 0) });
     },
     lift(midi) {
       recorder?.lift(midi, now());

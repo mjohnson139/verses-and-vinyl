@@ -199,5 +199,9 @@ for (const [width, height] of [[320, 568], [390, 844], [1180, 820], [844, 390]] 
     await expect(page.getByTestId('play-screen')).toHaveCount(0);
     await page.getByTestId('sound-key').click();
     await expect(page.getByTestId('key-sound')).toBeInViewport({ ratio: 1 });
+    if (process.env.SHOTS) {
+      await page.waitForTimeout(700); // the sheet's spring, for the picture only
+      await page.screenshot({ path: `${process.env.SHOTS}/key-sheet-${width}.png` });
+    }
   });
 }

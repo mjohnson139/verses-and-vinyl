@@ -33,7 +33,8 @@ describe('createTuneRecorder', () => {
     const r = createTuneRecorder();
     r.lift(60, 10);
     expect(r.finish(20)).toEqual([]);
-    for (let i = 0; i < TUNE_MAX + 5; i++) r.press(60, i * 100);
+    const kept = Array.from({ length: TUNE_MAX + 5 }, (_, i) => r.press(60, i * 100));
+    expect(kept.filter(Boolean)).toHaveLength(TUNE_MAX);
     expect(r.finish(1e9)).toHaveLength(TUNE_MAX);
   });
 });
