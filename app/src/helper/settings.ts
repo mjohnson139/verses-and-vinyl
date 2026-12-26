@@ -13,6 +13,8 @@ export interface Settings {
    * OpenRouter. They use the OpenRouter key saved for the helper.
    */
   music: { enabled: boolean; model: string };
+  /** The key sheet plays the scale of each key that is picked (#256). On by default. */
+  keySound: boolean;
 }
 
 /** The Lyria models the app offers. Settings keeps only one of these. */
@@ -24,6 +26,7 @@ export const defaultSettings = (): Settings => ({
   version: 1,
   helper: { enabled: false, provider: 'anthropic', model: null },
   music: { enabled: false, model: MUSIC_MODELS[0] },
+  keySound: true,
 });
 
 /** Reads settings from file text. Anything unknown or damaged gives the defaults (helper off). Never throws. */
@@ -39,7 +42,7 @@ export function parseSettings(text: string | null): Settings {
     const model = typeof helper?.model === 'string' && /^[\w.-]+\/[\w.:-]+$/.test(helper.model) && helper.model.length <= 200 ? helper.model : null;
     const music = (raw as { music?: { enabled?: unknown; model?: unknown } }).music;
     const musicModel = MUSIC_MODELS.includes(music?.model as (typeof MUSIC_MODELS)[number]) ? (music!.model as string) : MUSIC_MODELS[0];
-    return { ...defaults, helper: { enabled: helper?.enabled === true, provider, model }, music: { enabled: music?.enabled === true, model: musicModel } };
+    return { ...defaults, helper: { enabled: helper?.enabled === true, provider, model }, music: { enabled: music?.enabled === true, model: musicModel }, keySound: (raw as { keySound?: unknown }).keySound !== false };
   } catch {
     return defaults;
   }

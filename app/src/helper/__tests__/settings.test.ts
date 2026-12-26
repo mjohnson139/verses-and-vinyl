@@ -12,6 +12,7 @@ describe('settings', () => {
       version: 1,
       helper: { enabled: false, provider: 'anthropic', model: null },
       music: { enabled: false, model: 'google/lyria-3-pro-preview' },
+      keySound: true,
     });
     expect(readSettings(createFakeFs().fs, ROOT)).toEqual(defaultSettings());
   });
@@ -26,6 +27,12 @@ describe('settings', () => {
     expect(parseSettings('{"version":1,"helper":{"enabled":"yes"}}').helper.enabled).toBe(false);
     expect(parseSettings('{"version":1}').helper.enabled).toBe(false);
     expect(parseSettings('{"version":1,"helper":{"enabled":true}}').helper.enabled).toBe(true);
+  });
+
+  it('keeps the key sound on unless it was turned off (#256)', () => {
+    expect(parseSettings('{"version":1}').keySound).toBe(true);
+    expect(parseSettings('{"version":1,"keySound":"no"}').keySound).toBe(true);
+    expect(parseSettings('{"version":1,"keySound":false}').keySound).toBe(false);
   });
 
   it('round-trips through the Fs and leaves no temp file', () => {

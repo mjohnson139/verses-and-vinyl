@@ -4,6 +4,14 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-26: Hear the key, and tap notes on the Sound tab
+Owner, 2026-12-26: "like when I pick the key, I feel like I should hear like the scale of that key." And: "not even a piano. You just tap and it's like the sound." Issue: #256. Epic: #38. The points below are defaults until the owner says otherwise.
+- **A picked key plays its scale**, from the key note up to the key note above. "Play the scale" next to Key turns this off. The switch is for the device, not for the song, and it is on at first.
+- **The Sound tab has a Notes card** with the 8 notes of the song's key. A tap plays a note and a slide plays each note it crosses. Lower and Higher move the notes one octave. A minor key uses the natural minor scale. With no key, the card shows C major.
+- **The app makes the piano sound on the device** (`app/src/music/noteSound.ts`). It bundles no audio file, adds no package and sends nothing.
+- **Notes play with the iPhone silent switch on**, as demos do. Music from another app plays on, so the songwriter can find notes against it. A demo still stops other audio (`app/src/music/audioMode.ts`).
+- **Tapped notes are not saved.** Melody capture is epic #246.
+
 ### 2026-12-18: The licence is PolyForm Shield 1.0.0
 Owner, 2026-12-18: "I want one where someone can not compete with me." The owner picked PolyForm Shield 1.0.0 from four options (PolyForm Shield, Functional Source License, all rights reserved, keep MIT).
 - **People can read, use, change and share the code, but not to make a product that competes with Verses & Vinyl.** The licence has no end date.
