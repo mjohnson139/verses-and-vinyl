@@ -26,13 +26,15 @@ interface Props {
   onChange: (edit: (latest: Song) => Song, key: string) => void;
   onBandAction: OnBandAction;
   editable: boolean;
+  /** "Edit band": opens the Bands view on this band. */
+  onEditBand?: (bandId: string) => void;
 }
 
 /**
  * The Band card of the Sound tab (#214): a saved band's players, or this song's own. Edits to a saved band change
  * every song that uses it, and have no Undo; edits to the song's own players and the pick of a band do.
  */
-export function BandCard({ song, bands, otherSongs, onChange, onBandAction, editable }: Props) {
+export function BandCard({ song, bands, otherSongs, onChange, onBandAction, editable, onEditBand }: Props) {
   // A band that is missing (deleted elsewhere) leaves the song with its own players.
   const band = bands.find((b) => b.id === song.bandId);
   const players = band ? band.players : (song.players ?? []);
@@ -79,7 +81,10 @@ export function BandCard({ song, bands, otherSongs, onChange, onBandAction, edit
               </Text>
               <Text style={soundStyles.hint} testID="band-used">{`Used in ${used} ${used === 1 ? 'song' : 'songs'}`}</Text>
             </View>
-            <Button label="Change band" testID="band-change" onPress={() => setPicking(true)} disabled={!editable} />
+            <View style={styles.headButtons}>
+              {onEditBand ? <Button label="Edit band" testID="band-edit" onPress={() => onEditBand(band.id)} disabled={!editable} /> : null}
+              <Button label="Change band" testID="band-change" onPress={() => setPicking(true)} disabled={!editable} />
+            </View>
           </View>
         ) : null}
         {players.map((player, row) => (
@@ -153,10 +158,13 @@ interface RowProps {
   onTrash: () => void;
   onRemove: () => void;
   onKeep: () => void;
+  /** The width the row has to fit, when it is not the window's (the Bands pane). */
+  fitWidth?: number;
 }
 
-function PlayerRow({ row, player, editable, asking, onEdit, onTrash, onRemove, onKeep }: RowProps) {
-  const { width } = useWindowDimensions();
+export function PlayerRow({ row, player, editable, asking, onEdit, onTrash, onRemove, onKeep, fitWidth }: RowProps) {
+  const window = useWindowDimensions().width;
+  const width = fitWidth ?? window;
   const wide = width >= SIDE_BY_SIDE;
   const n = row + 1;
   if (asking) {
@@ -176,6 +184,7 @@ function PlayerRow({ row, player, editable, asking, onEdit, onTrash, onRemove, o
         <TextField
           testID="instrument-input"
           boxStyle={styles.fill}
+          style={width < SHORT_EXAMPLE ? styles.small : undefined}
           value={player.instrument}
           onChangeText={(instrument) => onEdit(row, { instrument }, stepKey.instrument(row))}
           placeholder={width < SHORT_EXAMPLE ? 'e.g. nylon guitar' : 'e.g. fingerpicked nylon guitar'}
@@ -232,7 +241,7 @@ interface ButtonProps {
   primary?: boolean;
 }
 
-function Button({ label, testID, onPress, disabled, plus, primary }: ButtonProps) {
+export function Button({ label, testID, onPress, disabled, plus, primary }: ButtonProps) {
   return (
     <Pressable
       testID={testID}
@@ -297,6 +306,7 @@ function BandPicker({ visible, bands, current, onPick, onClose }: PickerProps) {
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 },
   headText: { flex: 1, minWidth: 120 },
+  headButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   bandName: { fontSize: 17, fontWeight: '800', color: color.ink },
   player: { gap: 8, marginBottom: 12 },
   divided: { borderTopWidth: line.width, borderTopColor: line.color, paddingTop: 12 },

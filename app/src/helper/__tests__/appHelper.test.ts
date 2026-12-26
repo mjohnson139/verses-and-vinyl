@@ -6,7 +6,7 @@ import { runReadTool } from '../appHelperRead';
 import { fakeToolProvider, toolEnd, toolUse } from '../chatProvider';
 import { ASKS, BLUE, fixtureLibrary, NOW, OLD, ROAD, scriptFor } from './fixtures/appHelperAsks';
 
-const BAND_ACTIONS = ['createBand', 'renameBand', 'setBandPlayers'];
+const BAND_ACTIONS = ['createBand', 'renameBand', 'setBandPlayers', 'deleteBand'];
 let n = 0;
 const makeId = () => `new${++n}`;
 const base = (provider: ReturnType<typeof fakeToolProvider>, ask = 'do it', state: AppState = fixtureLibrary()) => ({ ask, state, provider, now: NOW, makeId });

@@ -87,6 +87,10 @@ interface Props {
   otherSongs: readonly Pick<SongEntry, 'bandId'>[];
   /** The header's album button: opens Add to album for this song. */
   onAddToAlbum: () => void;
+  /** The Band card's "Edit band". */
+  onEditBand?: (bandId: string) => void;
+  /** Applied to each song the editor shows, so Undo or a version restore cannot link a deleted band (#215). */
+  heal?: (song: Song) => Song;
   /** The song column's largest width (pt). */
   column?: number;
   /** Opens the Ask sheet: the helper for the app (albums, new songs), not for this song. */
@@ -130,7 +134,7 @@ const SAVE_TEXT: Record<SaveStatus, string> = {
  * wrapping text field per lyric line. Enter, Backspace and paste are decided
  * by `editor/lineEdit`; this screen applies the result and moves focus.
  */
-export function EditorScreen({ initial, status, onChange, onBack, versions, hideBack, backTo = 'My Songs', onAddToAlbum, column = COLUMN, bands, onBandAction, otherSongs }: Props) {
+export function EditorScreen({ initial, status, onChange, onBack, versions, hideBack, backTo = 'My Songs', onAddToAlbum, column = COLUMN, bands, onBandAction, otherSongs, onEditBand, heal = (s) => s }: Props) {
   // The helper's entry point: nothing renders unless the switch is on and a key is saved.
   const helperOn = useHelperEnabled();
   const [helperOpen, setHelperOpen] = useState(false);
@@ -148,7 +152,9 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
   // The latest history and song, so two quick keys never edit a stale copy.
   const latestHistory = useRef(history);
   const latest = useRef(song);
-  const show = (next: History<Song>) => {
+  const show = (stepped: History<Song>) => {
+    const present = heal(stepped.present);
+    const next = present === stepped.present ? stepped : { ...stepped, present };
     latestHistory.current = next;
     latest.current = next.present;
     setHistory(next);
@@ -636,6 +642,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
                   bands={bands}
                   onBandAction={onBandAction}
                   otherSongs={otherSongs}
+                  onEditBand={onEditBand}
                   onChange={(edit, key) => commit(edit(latest.current), key)}
                   onOpenKey={() => {
                     Keyboard.dismiss();

@@ -1,5 +1,6 @@
-/** The band actions (epic #211). Each one wraps the band function of the same job. Deleting a band is #215. */
-import { BAND_NAME_MAX, cleanBandName, createBand, renameBand, setBand, setBandPlayers, type Band } from '../bands';
+/** The band actions (epic #211). Each one wraps the band function of the same job. */
+import { BAND_NAME_MAX, cleanBandName, createBand, deleteBand, renameBand, setBand, setBandPlayers, type Band } from '../bands';
+import { touch } from '../song';
 import type { ID, Player } from '../types';
 import { defineAction, idField, mapSong, objectSchema, playersSchema, findSong } from './define';
 import type { ActionCtx, AppState } from './types';
@@ -62,4 +63,19 @@ export const setBandPlayersAction = defineAction<BandOnly & { players: Player[] 
   apply: (state, i, ctx) => mapBand(state, i.bandId, ctx, (b) => setBandPlayers(b, i.players)),
 });
 
-export const bandActions = [createBandAction, renameBandAction, setBandPlayersAction];
+/** `state.songs` must hold the real songs that use the band: each one gets a copy of its players (R5). */
+export const deleteBandAction = defineAction<BandOnly>({
+  name: 'deleteBand',
+  description: 'Delete a saved band. Each song that used it gets a copy of its players, so its sound stays the same.',
+  input: objectSchema({ bandId }, ['bandId']),
+  examples: [{ bandId: 'b1' }],
+  destructive: true,
+  refine: (i, state) => bandReason(state, i.bandId) ?? i,
+  apply: (state, i, ctx) => {
+    const out = deleteBand(state.songs, state.bands ?? [], i.bandId);
+    const changed = new Set(out.changedSongIds);
+    return { ...state, songs: out.songs.map((s) => (changed.has(s.id) ? touch(s, ctx.now) : s)), bands: out.bands };
+  },
+});
+
+export const bandActions = [createBandAction, renameBandAction, setBandPlayersAction, deleteBandAction];

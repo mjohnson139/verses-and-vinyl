@@ -93,6 +93,10 @@ function describe(name: string, i: Fields, state: AppState): string {
       const band = (state.bands ?? []).find((b) => b.id === i.bandId);
       return i.bandId ? `Use the band ${q(band?.name ?? str(i.bandId))} for ${song()}` : `Use the song's own players for ${song()}`;
     }
+    case 'deleteBand': {
+      const band = (state.bands ?? []).find((b) => b.id === i.bandId);
+      return `Delete the band ${band ? q(band.name) : 'a band'}`;
+    }
     case 'setInstrumental': return i.on ? `Mark ${song()} as instrumental` : `Mark ${song()} as having vocals`;
     case 'addSection': return `Add ${i.name ? q(str(i.name)) : `a ${str(i.kind)}`} section to ${song()}`;
     case 'repeatChorus': return `Repeat the chorus at the end of ${song()}`;

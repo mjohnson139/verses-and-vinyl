@@ -21,7 +21,7 @@ export const MAX_ROWS = 200;
 export const OUT_OF_TURNS_NOTE = 'I ran out of steps, so this list may be missing something.';
 
 /** The catalog's band actions, which the helper does not have until it supports bands (#217). */
-const HELD_BACK = new Set(['createBand', 'renameBand', 'setBandPlayers']);
+const HELD_BACK = new Set(['createBand', 'renameBand', 'setBandPlayers', 'deleteBand']);
 const helperTools = () => catalogTools().filter((t) => !HELD_BACK.has(t.name));
 const helperAction = (name: string) => (HELD_BACK.has(name) ? undefined : actionByName(name));
 

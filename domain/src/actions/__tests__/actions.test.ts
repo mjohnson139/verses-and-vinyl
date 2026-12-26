@@ -380,3 +380,35 @@ describe('band actions (#214)', () => {
     expect(reject(st, 'setBandPlayers', { bandId: 'nope', players: [] })).toMatch(/no band/);
   });
 });
+
+describe('deleteBand (#215)', () => {
+  const players = [{ instrument: 'banjo', qualities: 'bright' }];
+  const setup = () => {
+    let st = run(demo(), 'createBand', { name: 'The Porch', players, songId: 's1' });
+    const bandId = st.bands![0]!.id;
+    st = run(st, 'setBand', { songId: 's2', bandId });
+    return { st, bandId };
+  };
+  const prompts = (st: AppState) => st.songs.map((s) => soundPrompt(songWithBand(s, st.bands ?? [])));
+
+  it('R5: both songs that used the band keep the same players and the same prompt', () => {
+    const { st, bandId } = setup();
+    const before = prompts(st);
+    const later = runCatalogAction(st, 'deleteBand', { bandId }, { now: 999_999, makeId: () => 'x' });
+    if (!later.ok) throw new Error(later.reason);
+    expect(later.state.bands).toEqual([]);
+    expect(prompts(later.state)).toEqual(before);
+    for (const s of later.state.songs) {
+      expect(s.players).toEqual(players);
+      expect(s).not.toHaveProperty('bandId');
+      expect(s.updatedAt).toBe(999_999);
+    }
+  });
+
+  it('leaves a song without the band as it was, and rejects an unknown band', () => {
+    const { st: linked, bandId } = setup();
+    const st = run(linked, 'setBand', { songId: 's2', bandId: null });
+    expect(run(st, 'deleteBand', { bandId }).songs[1]).toBe(st.songs[1]);
+    expect(reject(st, 'deleteBand', { bandId: 'nope' })).toMatch(/no band/);
+  });
+});

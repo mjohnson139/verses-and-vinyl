@@ -5,7 +5,7 @@ import type { Song } from '../../types';
 import { CATALOG, runCatalogAction, type AppState } from '..';
 
 /** Epic #137 R3: no input, however wrong, throws, changes the state, or leaves it broken. */
-const RUNS = 1000;
+const RUNS = 3000;
 function mulberry32(seed: number) {
   let a = seed;
   return () => {
@@ -97,6 +97,7 @@ function valid(r: Rand, name: string, state: AppState): Record<string, unknown> 
     createBand: { name: pick(r, ['Porch', 'Attic']), players: [{ instrument: pick(r, ['cello', '']) }], songId: r() < 0.5 ? song.id : undefined },
     renameBand: { bandId: state.bands?.[0]?.id, name: pick(r, ['Attic', 'Loft']) },
     setBandPlayers: { bandId: state.bands?.[0]?.id, players: Array.from({ length: int(r, 0, 3) }, () => ({ instrument: pick(r, ['cello', '']), qualities: pick(r, ['warm', '']) })) },
+    deleteBand: { bandId: state.bands?.[0]?.id },
     addSection: { songId: song.id, kind: pick(r, ['verse', 'chorus', 'bridge', 'custom']), name: pick(r, ['', 'Mid']) }, repeatChorus: { songId: song.id },
     moveSection: { songId: song.id, occurrenceId: occ?.id, delta: pick(r, [-1, 1]) }, removeSection: { songId: song.id, occurrenceId: occ?.id },
     unlinkSection: { songId: song.id, occurrenceId: occ?.id }, renameSection: { songId: song.id, sectionId: section.id, name: pick(r, ['Verse 9', 'Hook']) },
@@ -153,9 +154,11 @@ function expectStamped(before: AppState, after: AppState, raw: unknown, now: num
   }
   // Songs and albums that the input does not name stay the same objects, unless deleting a song took it off an album.
   const deletes = after.songs.length < before.songs.length;
+  // A band delete also changes the songs that used the band.
+  const gone = new Set((before.bands ?? []).filter((b) => !(after.bands ?? []).some((x) => x.id === b.id)).map((b) => b.id));
   for (const song of after.songs) {
     const old = before.songs.find((x) => x.id === song.id);
-    if (old && !named.has(song.id)) expect(song).toBe(old);
+    if (old && !named.has(song.id) && !(old.bandId && gone.has(old.bandId))) expect(song).toBe(old);
   }
   for (const album of after.albums) {
     const old = before.albums.find((x) => x.id === album.id);
