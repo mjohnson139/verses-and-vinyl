@@ -100,6 +100,7 @@
   "keptCount",
   "keyChords",
   "keyTag",
+  "keyboardNotes",
   "layoutLine",
   "lineSegments",
   "makeAlbumTombstone",

@@ -30,3 +30,25 @@ export function scaleNotes(key: string | undefined): ScaleNote[] | null {
     return { name: LETTERS[letter]! + (off > 0 ? '#'.repeat(off) : 'b'.repeat(-off)), midi };
   });
 }
+
+/** The notes to play in a key: the scale, and the notes outside it, each between two scale notes. */
+export interface Keyboard {
+  scale: ScaleNote[];
+  /** `after`: the index in `scale` of the note just below. */
+  between: (ScaleNote & { after: number })[];
+}
+
+const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const FLATS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+/**
+ * One octave of a key, laid out like a piano in C: the scale notes are the big keys, and each whole step has the
+ * note outside the key in its middle. So a song in any key is as easy to play as one in C.
+ */
+export function keyboardNotes(key: string | undefined): Keyboard | null {
+  const scale = scaleNotes(key);
+  if (!scale) return null;
+  const names = scale.some((n) => n.name.includes('b')) ? FLATS : SHARPS;
+  const between = scale.slice(0, -1).flatMap((n, after) => (scale[after + 1]!.midi - n.midi === 2 ? [{ name: names[(n.midi + 1) % 12]!, midi: n.midi + 1, after }] : []));
+  return { scale, between };
+}

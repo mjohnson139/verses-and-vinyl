@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KEYS } from '../details';
-import { scaleNotes } from '../scale';
+import { keyboardNotes, scaleNotes } from '../scale';
 
 // Written by hand from the standard key signatures, not made by the code under test: names, then the lowest note.
 const TABLE: Record<string, [string, number]> = {
@@ -43,5 +43,23 @@ describe('scaleNotes', () => {
 
   it('gives null with no key or an unknown key', () => {
     for (const key of [undefined, '', 'H major', 'C']) expect(scaleNotes(key)).toBeNull();
+  });
+});
+
+describe('keyboardNotes', () => {
+  it.each(KEYS)('R1: %s has every note of the octave once, 8 big and 5 between', (key) => {
+    const { scale, between } = keyboardNotes(key)!;
+    expect(between).toHaveLength(5);
+    const all = [...scale, ...between].map((n) => n.midi).sort((a, b) => a - b);
+    expect(all).toEqual(Array.from({ length: 13 }, (_, i) => scale[0]!.midi + i));
+    for (const n of between) expect([scale[n.after]!.midi + 1, scale[n.after + 1]!.midi - 1]).toEqual([n.midi, n.midi]);
+    // No two keys of one octave show the same name (the last big key is the first one again).
+    expect(new Set([...scale.slice(1), ...between].map((n) => n.name)).size).toBe(12);
+  });
+
+  it('is a piano in C, and uses flats in a flat key', () => {
+    expect(keyboardNotes('C major')!.between.map((n) => [n.name, n.after])).toEqual([['C#', 0], ['D#', 1], ['F#', 3], ['G#', 4], ['A#', 5]]);
+    expect(keyboardNotes('F major')!.between.map((n) => n.name)).toEqual(['Gb', 'Ab', 'B', 'Db', 'Eb']);
+    expect(keyboardNotes('')).toBeNull();
   });
 });

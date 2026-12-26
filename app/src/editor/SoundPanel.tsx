@@ -165,7 +165,7 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true, bands, 
         </View>
       </View>
 
-      <NotesCard songKey={song.key} />
+      <NotesCard song={song} />
 
       <View style={soundStyles.sec}>
         <View style={soundStyles.sechd}>
