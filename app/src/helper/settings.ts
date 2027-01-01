@@ -15,8 +15,11 @@ export interface Settings {
   music: { enabled: boolean; model: string };
 }
 
-/** The Lyria models the app offers. Settings keeps only one of these. */
-export const MUSIC_MODELS = ['google/lyria-3-pro-preview', 'google/lyria-4', 'google/lyria-3-clip-preview', 'test/sample'] as const;
+/** Songs made on the songwriter's own Suno account (#242). Not an OpenRouter model. */
+export const SUNO_MODEL = 'suno/song';
+
+/** The music models the app offers. Settings keeps only one of these. */
+export const MUSIC_MODELS = ['google/lyria-3-pro-preview', 'google/lyria-4', 'google/lyria-3-clip-preview', SUNO_MODEL, 'test/sample'] as const;
 
 export const SETTINGS_FILE = 'settings.json';
 

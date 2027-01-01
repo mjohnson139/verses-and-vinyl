@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { PauseIcon, PlayIcon, ShareIcon, TrashIcon } from '../ui/icons';
 import { color } from '../ui/theme';
+import { isKept } from './demoStore';
 import type { DemoInfo } from './demoStore';
+import { SunoTakeActions } from './suno/SunoTakeActions';
 import { lyriaModel } from './lyria';
 import { clockText, progress, seekAt, stepSeek } from './playerMath';
 import type { DemoPlayerControls } from './playerMath';
@@ -12,6 +14,19 @@ import type { DemoPlayerControls } from './playerMath';
 export const sizeText = (bytes: number) => (bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`);
 export const whenText = (at: number) =>
   new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+/** The model and the size; for a Suno take, which take it is and how it is. */
+export function metaText(d: DemoInfo): string {
+  const name = lyriaModel(d.model).name;
+  if (!d.suno) return `${name} · ${sizeText(d.bytes)}`;
+  const parts = [name, `Take ${d.suno.take}`];
+  if (isKept(d)) parts.push(sizeText(d.bytes));
+  else if (d.suno.status === 'making') parts.push('Suno is making it');
+  else if (d.suno.status === 'failed') parts.push(`Suno could not make it${d.suno.error ? `: ${d.suno.error}` : ''}`);
+  else if (d.suno.status === 'playable') parts.push('Play it now, Suno is finishing it');
+  else if (d.suno.duration) parts.push(clockText(d.suno.duration));
+  return parts.join(' · ');
+}
 
 interface Props {
   demo: DemoInfo;
@@ -23,13 +38,13 @@ interface Props {
    */
   onUse?: (() => void) | null;
   player: DemoPlayerControls;
-  uri: string;
+  onPlay: () => void;
   onShare: () => void;
   onDelete: () => void;
 }
 
 /** One demo: Play or Pause, when it was made, Share and Delete, and the seek bar while it is loaded (#176, #185). */
-export function DemoRow({ demo: d, before, onUse, player, uri, onShare, onDelete }: Props) {
+export function DemoRow({ demo: d, before, onUse, player, onPlay, onShare, onDelete }: Props) {
   const { playback } = player;
   // Delete asks first (owner, 2026-12-16): a demo costs money, and a deleted demo does not come back.
   const [asking, setAsking] = useState(false);
@@ -39,14 +54,19 @@ export function DemoRow({ demo: d, before, onUse, player, uri, onShare, onDelete
   const parts = demoSoundParts(d.sound, before?.sound);
   const changed = demoSoundChanges(d.sound, before?.sound);
   const [open, setOpen] = useState(false);
+  const kept = isKept(d);
+  const playable = kept || d.suno?.status === 'playable' || d.suno?.status === 'ready';
+  const meta = metaText(d);
   const spoken = parts.map((p) => (p.changed ? `${p.text}, changed` : p.text)).join(', ');
   return (
     <View style={styles.item} testID="demo-row">
       <View style={styles.row}>
         <Pressable
           testID="demo-play"
-          style={({ pressed }) => [styles.play, pressed && styles.pressed]}
-          onPress={() => player.toggle(d.id, uri)}
+          style={({ pressed }) => [styles.play, pressed && styles.pressed, !playable && styles.off]}
+          onPress={onPlay}
+          disabled={!playable}
+          accessibilityState={{ disabled: !playable }}
           accessibilityRole="button"
           accessibilityLabel={`${playing ? 'Pause' : 'Play'} the demo from ${when}`}
           hitSlop={2}
@@ -60,7 +80,7 @@ export function DemoRow({ demo: d, before, onUse, player, uri, onShare, onDelete
           disabled={!d.sound}
           accessibilityRole={d.sound ? 'button' : undefined}
           accessibilityState={d.sound ? { expanded: open } : undefined}
-          accessibilityLabel={d.sound ? `Demo from ${when}. ${spoken}. ${lyriaModel(d.model).name}, ${sizeText(d.bytes)}. ${open ? 'Hide' : 'Show'} its sound settings` : undefined}
+          accessibilityLabel={d.sound ? `Demo from ${when}. ${spoken}. ${meta}. ${open ? 'Hide' : 'Show'} its sound settings` : undefined}
         >
           <Text style={styles.rowTitle} numberOfLines={2}>
             {when}
@@ -77,19 +97,22 @@ export function DemoRow({ demo: d, before, onUse, player, uri, onShare, onDelete
               ))}
             </Text>
           ) : null}
-          <Text style={styles.rowMeta} numberOfLines={2}>{`${lyriaModel(d.model).name} · ${sizeText(d.bytes)}${d.sound ? (open ? ' · Less' : ' · More') : ''}`}</Text>
+          <Text style={styles.rowMeta} numberOfLines={3}>{`${meta}${d.sound ? (open ? ' · Less' : ' · More') : ''}`}</Text>
         </Pressable>
-        <Pressable testID="demo-open" style={({ pressed }) => [styles.bin, pressed && styles.pressed]} onPress={onShare} accessibilityRole="button" accessibilityLabel={`Share the demo from ${when}`}>
-          <ShareIcon color={color.ink} />
-        </Pressable>
+        {kept ? (
+          <Pressable testID="demo-open" style={({ pressed }) => [styles.bin, pressed && styles.pressed]} onPress={onShare} accessibilityRole="button" accessibilityLabel={`Share the demo from ${when}`}>
+            <ShareIcon color={color.ink} />
+          </Pressable>
+        ) : null}
         <Pressable testID="demo-delete" style={({ pressed }) => [styles.bin, styles.binGap, pressed && styles.pressed]} onPress={() => setAsking(true)} accessibilityRole="button" accessibilityLabel={`Delete the demo from ${when}`} hitSlop={4}>
           <TrashIcon color={color.muted} size={18} />
         </Pressable>
       </View>
+      {d.suno && !kept ? <SunoTakeActions demo={d} /> : null}
       {open && d.sound ? <SoundDetails sound={d.sound} changed={changed} onUse={onUse} /> : null}
       {asking ? (
         <View style={styles.ask} testID="demo-delete-ask" accessibilityLiveRegion="polite">
-          <Text style={styles.askText}>Delete this demo? You cannot get it back.</Text>
+          <Text style={styles.askText}>{d.suno ? 'Delete this take from the app? The song stays in your Suno library.' : 'Delete this demo? You cannot get it back.'}</Text>
           <View style={styles.askButtons}>
             <Pressable
               testID="demo-delete-confirm"
@@ -183,6 +206,7 @@ function tapX(ev: { locationX?: number; offsetX?: number }): number {
 
 const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
+  off: { opacity: 0.35 },
   item: { borderTopWidth: 1, borderTopColor: color.border, paddingTop: 8, gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 52 },
   play: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.ink, alignItems: 'center', justifyContent: 'center' },

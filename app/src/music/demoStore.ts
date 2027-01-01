@@ -5,6 +5,7 @@
  */
 import { parseDemoSound } from '@verses-and-vinyl/domain';
 import type { DemoSound } from '@verses-and-vinyl/domain';
+import { isSunoPage } from './suno/config';
 
 export interface DemoInfo {
   id: string;
@@ -12,13 +13,30 @@ export interface DemoInfo {
   /** ms since epoch. */
   at: number;
   model: string;
-  /** File name, such as "d1.mp3". */
+  /** File name, such as "d1.mp3". Empty for a Suno take that is not kept on this device. */
   file: string;
   mime: string;
   bytes: number;
   /** The sound settings that made it (#208). A demo from before #208 has none. */
   sound?: DemoSound;
+  /** A take on the songwriter's Suno account (#242). It plays from Suno until the songwriter keeps it here. */
+  suno?: SunoTake;
 }
+
+export interface SunoTake {
+  clipId: string;
+  /** 1 or 2: Suno makes two takes for each request. */
+  take: number;
+  status: 'making' | 'playable' | 'ready' | 'failed';
+  /** The song's page on suno.com. */
+  url?: string;
+  /** Seconds. */
+  duration?: number;
+  error?: string;
+}
+
+/** True when the audio is on this device. */
+export const isKept = (d: Pick<DemoInfo, 'file'>): boolean => d.file !== '';
 
 export const DEMOS_DIR = 'demos';
 
@@ -35,13 +53,25 @@ export interface DemoFiles {
 }
 
 const ID_RE = /^[\w-]{1,80}$/;
+const TAKE_STATUS: readonly SunoTake['status'][] = ['making', 'playable', 'ready', 'failed'];
+
+function parseSunoTake(x: unknown): SunoTake | null {
+  const t = x as Partial<SunoTake> | null | undefined;
+  if (!t || typeof t !== 'object' || typeof t.clipId !== 'string' || !ID_RE.test(t.clipId)) return null;
+  const out: SunoTake = { clipId: t.clipId, take: t.take === 2 ? 2 : 1, status: TAKE_STATUS.includes(t.status!) ? t.status! : 'making' };
+  if (typeof t.url === 'string' && isSunoPage(t.url)) out.url = t.url;
+  if (typeof t.duration === 'number' && t.duration > 0) out.duration = t.duration;
+  if (typeof t.error === 'string' && t.error) out.error = t.error.slice(0, 200);
+  return out;
+}
 
 export function parseDemoInfo(text: string | null, songId: string): DemoInfo | null {
   if (!text) return null;
   try {
     const x = JSON.parse(text) as Partial<DemoInfo>;
     if (typeof x.id !== 'string' || !ID_RE.test(x.id) || x.songId !== songId) return null;
-    if (typeof x.file !== 'string' || !/^[\w-]+\.(mp3|wav|flac)$/.test(x.file)) return null;
+    const suno = parseSunoTake(x.suno);
+    if (typeof x.file !== 'string' || !(/^[\w-]+\.(mp3|wav|flac)$/.test(x.file) || (x.file === '' && suno))) return null;
     const info: DemoInfo = {
       id: x.id,
       songId,
@@ -53,6 +83,7 @@ export function parseDemoInfo(text: string | null, songId: string): DemoInfo | n
     };
     const sound = parseDemoSound(x.sound);
     if (sound) info.sound = sound;
+    if (suno) info.suno = suno;
     return info;
   } catch {
     return null;
@@ -63,6 +94,12 @@ export interface DemoStore {
   /** The song's demos, newest first. */
   list(songId: string): DemoInfo[];
   save(songId: string, bytes: Uint8Array, meta: { id: string; at: number; model: string; mime: string; ext: string; sound?: DemoSound }): DemoInfo;
+  /** Lists a Suno take with no audio file (#242). Called as soon as Suno gives its id, so a paid take is never lost. */
+  saveTake(songId: string, meta: { id: string; at: number; model: string; suno: SunoTake; sound?: DemoSound }): DemoInfo;
+  /** Changes what is known of a Suno take. Does nothing when the songwriter deleted it. */
+  updateTake(songId: string, id: string, patch: Partial<Omit<SunoTake, 'clipId' | 'take'>>): void;
+  /** Puts the audio of a Suno take on this device. False when the songwriter deleted the take while it came. */
+  keepTake(songId: string, id: string, bytes: Uint8Array, kind: { mime: string; ext: string }): boolean;
   remove(demo: DemoInfo): void;
   /**
    * Removes the demos of each song that `isDeleted` says was deleted (a tombstone), at launch. A song that is only
@@ -79,6 +116,9 @@ export interface DemoStore {
   version(): number;
 }
 
+/** Newest first; the two takes of one Suno request in order, take 1 first. */
+export const newestFirst = (a: DemoInfo, b: DemoInfo): number => b.at - a.at || (a.suno?.take ?? 0) - (b.suno?.take ?? 0);
+
 export function createDemoStore(files: DemoFiles, root: string): DemoStore {
   const dir = (songId: string) => `${root}/${DEMOS_DIR}/${songId}`;
   const listeners = new Set<() => void>();
@@ -87,6 +127,13 @@ export function createDemoStore(files: DemoFiles, root: string): DemoStore {
     changes++;
     listeners.forEach((l) => l());
   };
+  /** Temp file first, then a move, so a kill never leaves half a record. */
+  const writeRecord = (info: DemoInfo) => {
+    const path = `${dir(info.songId)}/${info.id}.json`;
+    files.writeText(`${path}.tmp`, JSON.stringify(info));
+    files.move(`${path}.tmp`, path);
+  };
+  const find = (songId: string, id: string): DemoInfo | undefined => store.list(songId).find((d) => d.id === id);
   const store: DemoStore = {
     list(songId) {
       if (!ID_RE.test(songId)) return [];
@@ -95,10 +142,12 @@ export function createDemoStore(files: DemoFiles, root: string): DemoStore {
       for (const n of names) {
         if (!n.endsWith('.json')) continue;
         const info = parseDemoInfo(files.readText(`${dir(songId)}/${n}`), songId);
-        // A record with no audio file beside it is not a demo.
-        if (info && names.includes(info.file)) out.push(info);
+        if (!info) continue;
+        // A record with no audio file beside it is not a demo. A Suno take still plays from Suno.
+        if (names.includes(info.file)) out.push(info);
+        else if (info.suno) out.push({ ...info, file: '', bytes: 0 });
       }
-      return out.sort((a, b) => b.at - a.at);
+      return out.sort(newestFirst);
     },
     save(songId, bytes, meta) {
       if (!ID_RE.test(songId) || !ID_RE.test(meta.id)) throw new Error('Bad id');
@@ -123,11 +172,47 @@ export function createDemoStore(files: DemoFiles, root: string): DemoStore {
       changed();
       return info;
     },
+    saveTake(songId, meta) {
+      if (!ID_RE.test(songId) || !ID_RE.test(meta.id)) throw new Error('Bad id');
+      const info: DemoInfo = { id: meta.id, songId, at: meta.at, model: meta.model, file: '', mime: 'audio/mpeg', bytes: 0, suno: meta.suno };
+      const sound = meta.sound ? parseDemoSound(meta.sound) : null;
+      if (sound) info.sound = sound;
+      files.mkdirp(dir(songId));
+      writeRecord(info);
+      changed();
+      return info;
+    },
+    updateTake(songId, id, patch) {
+      const info = find(songId, id);
+      if (!info?.suno) return;
+      const next: SunoTake = { ...info.suno, ...patch };
+      if (JSON.stringify(next) === JSON.stringify(info.suno)) return;
+      writeRecord({ ...info, suno: next });
+      changed();
+    },
+    keepTake(songId, id, bytes, kind) {
+      const info = find(songId, id);
+      if (!info?.suno) return false;
+      const d = dir(songId);
+      const file = `${id}.${kind.ext}`;
+      // The audio first, then the record that names it. If this stops part way, the take still plays from Suno.
+      try {
+        files.writeBytes(`${d}/${id}.tmp`, bytes);
+        files.move(`${d}/${id}.tmp`, `${d}/${file}`);
+        writeRecord({ ...info, file, mime: kind.mime, bytes: bytes.length });
+      } catch (e) {
+        files.remove(`${d}/${id}.tmp`);
+        files.remove(`${d}/${file}`);
+        throw e;
+      }
+      changed();
+      return true;
+    },
     remove(demo) {
       const d = dir(demo.songId);
       try {
         files.remove(`${d}/${demo.id}.json`);
-        files.remove(`${d}/${demo.file}`);
+        if (demo.file) files.remove(`${d}/${demo.file}`);
       } finally {
         changed();
       }
@@ -146,7 +231,7 @@ export function createDemoStore(files: DemoFiles, root: string): DemoStore {
     listAll() {
       const out: DemoInfo[] = [];
       for (const songId of files.list(`${root}/${DEMOS_DIR}`)) out.push(...store.list(songId));
-      return out.sort((a, b) => b.at - a.at);
+      return out.sort(newestFirst);
     },
     subscribe(listener) {
       listeners.add(listener);

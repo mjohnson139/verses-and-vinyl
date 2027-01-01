@@ -1,3 +1,4 @@
+import { newestFirst } from './demoStore';
 import type { DemoInfo } from './demoStore';
 
 /** One song on the Demos screen (#185): its demos, newest first. */
@@ -25,7 +26,7 @@ export function groupDemos<E extends { id: string }>(demos: readonly DemoInfo[],
     } else groups.set(d.songId, { song, demos: [d], latest: d.at });
   }
   const out = [...groups.values()];
-  for (const g of out) g.demos.sort((a, b) => b.at - a.at);
+  for (const g of out) g.demos.sort(newestFirst);
   return out.sort((a, b) => b.latest - a.latest);
 }
 
@@ -37,3 +38,9 @@ export function demoCounts(demos: readonly DemoInfo[]): ReadonlyMap<string, numb
 }
 
 export const demoCountLabel = (n: number): string => (n === 1 ? '1 demo' : `${n} demos`);
+
+/** The demo made before the one at `i`, to mark what changed. The two takes of one Suno request count as one demo. */
+export function beforeOf(demos: readonly DemoInfo[], i: number): DemoInfo | undefined {
+  const d = demos[i];
+  return demos.slice(i + 1).find((x) => !(d?.suno && x.suno && x.at === d.at));
+}

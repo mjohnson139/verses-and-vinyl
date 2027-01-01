@@ -46,6 +46,7 @@ import type { SongEntry } from './src/store';
 import { LIST_WIDTH, columnFor, layoutFor } from './src/ui/layout';
 import { color } from './src/ui/theme';
 import { demoStore, isDeletedSong } from './src/music/deviceDemos';
+import { useSunoReturn } from './src/music/suno/useSuno';
 import { useMusicEnabled } from './src/music/useMusic';
 import { DemosScreen } from './src/screens/DemosScreen';
 
@@ -75,6 +76,7 @@ type AskStepEntry = Extract<Step, { kind: 'ask' }>;
  * file only wires them to the store and the screens.
  */
 export default function App() {
+  useSunoReturn();
   const [entries, setEntries] = useState<SongEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [status, setStatus] = useState<SaveStatus>('saved');

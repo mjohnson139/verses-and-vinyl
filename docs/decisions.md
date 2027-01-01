@@ -4,6 +4,16 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2027-01-01: Suno is in the app, on the songwriter's own account
+Owner, 2027-01-01: "Suno mcp access is free to use with a song writing app. We need that asap." Epic: #266. Feature: #267.
+- **This replaces the default of 2026-12-25** ("no songs sent before Suno's answer"). On this day we read Suno's terms again. The text is the same. It does not name MCP, and we found no page of Suno that gives this permission. The owner decided to go on.
+- **Suno is a second provider for Song demos.** Lyria stays. Song demos stay off by default, and nothing goes to Suno before the songwriter taps Connect Suno.
+- **The app calls Suno's official MCP server directly**, with no AI chat and no server of ours. Never an unofficial Suno API.
+- **One static web page brings the sign-in back to the app** (`docs/site/suno/`), because Suno does not accept an app address.
+- **A take plays from Suno.** Keep downloads the file, and asks first, because each download uses one of the songwriter's Suno downloads.
+- **The app leaves the Suno model out**, so Suno uses the default model of the songwriter's plan.
+- **Suno takes are not in the backup**, the same as other demos. They stay in the songwriter's Suno library.
+
 ### 2026-12-18: The licence is PolyForm Shield 1.0.0
 Owner, 2026-12-18: "I want one where someone can not compete with me." The owner picked PolyForm Shield 1.0.0 from four options (PolyForm Shield, Functional Source License, all rights reserved, keep MIT).
 - **People can read, use, change and share the code, but not to make a product that competes with Verses & Vinyl.** The licence has no end date.

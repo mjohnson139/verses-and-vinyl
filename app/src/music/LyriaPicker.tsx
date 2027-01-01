@@ -1,15 +1,16 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { color, radius } from '../ui/theme';
-import { LYRIA_MODELS, priceText } from './lyria';
+import { costText, LYRIA_MODELS } from './lyria';
+import type { LyriaModel } from './lyria';
 
 /**
- * The Lyria model choice (#176): one row for each model, with its name, what it makes and its price. Used on the
+ * The music model choice (#176): one row for each model, with its name, what it makes and its price. Used on the
  * demo card and in Settings, so both show the same choice. `testPrefix` keeps the two places' test ids apart.
  */
-export function LyriaPicker({ value, onPick, testPrefix }: { value: string; onPick: (id: string) => void; testPrefix: string }) {
+export function LyriaPicker({ models = LYRIA_MODELS, value, onPick, testPrefix }: { models?: readonly LyriaModel[]; value: string; onPick: (id: string) => void; testPrefix: string }) {
   return (
     <View style={styles.list} accessibilityRole="radiogroup" accessibilityLabel="Music model">
-      {LYRIA_MODELS.map((m, i) => {
+      {models.map((m, i) => {
         const on = m.id === value;
         return (
           <Pressable
@@ -20,14 +21,14 @@ export function LyriaPicker({ value, onPick, testPrefix }: { value: string; onPi
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}
             aria-checked={on}
-            accessibilityLabel={`${m.name}, ${m.note}, ${priceText(m.price)}`}
+            accessibilityLabel={`${m.name}, ${m.note}, ${costText(m)}`}
           >
             <View style={[styles.dot, on && styles.dotOn]}>{on ? <View style={styles.dotIn} /> : null}</View>
             <View style={styles.text}>
               <Text style={styles.name}>{m.name}</Text>
               <Text style={styles.note}>{m.note}</Text>
             </View>
-            <Text style={[styles.price, on && styles.priceOn]}>{priceText(m.price)}</Text>
+            <Text style={[styles.price, on && styles.priceOn]}>{costText(m)}</Text>
           </Pressable>
         );
       })}

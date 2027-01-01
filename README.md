@@ -14,7 +14,7 @@ A cosy songwriting app for iPhone, iPad and Android. Lyrics, chords and reusable
 - **History.** Saved versions of every song, to compare and roll back.
 - **Print and share.** Print a chord sheet, export to a Google Doc, or share plain lyrics and ChordPro.
 
-Optional AI features are off by default. The song helper can chat about a song with your own Anthropic or OpenRouter key. Song demos can make a short demo of a song with Google's Lyria model, through your OpenRouter key, when you ask and confirm the cost. When these features are off, the app shows no AI. What it won't have: accounts, ads, analytics, or a server of ours. See [the concept](docs/concept-v0.3.md) for the full picture and the roadmap.
+Optional AI features are off by default. The song helper can chat about a song with your own Anthropic or OpenRouter key. Song demos can make a short demo of a song with Google's Lyria model, through your OpenRouter key, or with your own Suno account, when you ask and confirm the cost. When these features are off, the app shows no AI. What it won't have: accounts, ads, analytics, or a server of ours. See [the concept](docs/concept-v0.3.md) for the full picture and the roadmap.
 
 ## Privacy, in plain words
 

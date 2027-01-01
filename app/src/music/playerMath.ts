@@ -17,6 +17,8 @@ export interface DemoPlayerControls {
   playback: DemoPlayback;
   /** Play the demo at `uri` (loading it first if another one is loaded), or pause it if it is playing. */
   toggle(id: string, uri: string): void;
+  /** Like `toggle`, for a take that plays from Suno, with the sign-in Suno needs (#242). */
+  toggleStream(id: string, source: { uri: string; headers: Record<string, string> }): void;
   /** Seek the loaded demo to `seconds`. */
   seek(seconds: number): void;
   /** Stop and unload. */

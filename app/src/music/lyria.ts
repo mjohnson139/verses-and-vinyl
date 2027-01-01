@@ -1,6 +1,7 @@
 import { mapOpenRouterStatus, OPENROUTER_BASE_URL } from '../helper/openRouterProvider';
 import type { ProviderErrorCode } from '../helper/chatProvider';
 import { createSseParser } from '../helper/sse';
+import { SUNO_MODEL } from '../helper/settings';
 import { TEST_MODEL } from './testDemo';
 
 /**
@@ -13,6 +14,8 @@ export interface LyriaModel {
   name: string;
   /** Dollars for one demo, from OpenRouter's price list (2026-12-16). */
   price: number;
+  /** What it costs, when it is not in dollars (Suno uses the songwriter's Suno credits). */
+  cost?: string;
   note: string;
 }
 
@@ -20,12 +23,26 @@ export const LYRIA_MODELS: readonly LyriaModel[] = [
   { id: 'google/lyria-3-pro-preview', name: 'Lyria 3 Pro', price: 0.08, note: 'A full song' },
   { id: 'google/lyria-4', name: 'Lyria 4', price: 0.1, note: 'The newest, a full song' },
   { id: 'google/lyria-3-clip-preview', name: 'Lyria 3 Clip', price: 0.04, note: 'A 30-second clip' },
+  // #242: made on the songwriter's own Suno account. Suno's Create page says 10 credits for two songs (2026-12-25).
+  { id: SUNO_MODEL, name: 'Suno', price: 0, cost: 'About 10 credits', note: 'Two full takes, on your Suno account' },
   // #229: made on the device from the chords. No request, no cost.
   { id: TEST_MODEL, name: 'Test sample', price: 0, note: 'A short tune from your chords, made on this device' },
 ];
 export const DEFAULT_LYRIA = LYRIA_MODELS[0]!.id;
 
 export const lyriaModel = (id: string): LyriaModel => LYRIA_MODELS.find((m) => m.id === id) ?? LYRIA_MODELS[0]!;
+/** What a model costs, as the picker and the button say it. */
+export const costText = (m: LyriaModel): string => m.cost ?? priceText(m.price);
+
+/** The models the songwriter can use now: Lyria needs the OpenRouter key, Suno needs its sign-in. */
+export const modelsFor = (has: { hasKey: boolean; suno: boolean }): LyriaModel[] =>
+  LYRIA_MODELS.filter((m) => (m.id === SUNO_MODEL ? has.suno : m.id === TEST_MODEL ? true : has.hasKey));
+
+/** The picked model, or the first one the songwriter can use. */
+export const usableModel = (id: string, has: { hasKey: boolean; suno: boolean }): LyriaModel => {
+  const list = modelsFor(has);
+  return list.find((m) => m.id === id) ?? list[0]!;
+};
 export const priceText = (price: number) => (price === 0 ? 'Free' : `$${price.toFixed(2)}`);
 
 /** A song can take minutes. Past this, the app stops waiting. */

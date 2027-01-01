@@ -8,6 +8,16 @@ severity: medium
 tags: [suno, mcp, mcp-apps, oauth, ai-music, demos, hosts, privacy, webview]
 ---
 
+## Update, 2027-01-01
+
+The owner decided to build Suno into the app (`docs/decisions.md`, 2027-01-01; epic #266, #267). What changed after the research below:
+
+- **Terms:** read again. No change in the text.
+- **Tools:** we read the real tool list and free answers from the owner's own account. `audio-create` gives the song ids. `audio-wait` and `audio-retrieve` give `status` (`queued`, `streaming`, `complete`, `error`), `song_url` and `metadata.duration`. `account-usage` gives the credits and downloads left.
+- **Playback:** Suno's tool text names `https://api.suno.com/v0/audio/<id>/stream`, signed in, for a take that is `streaming` or `complete`. So our own player can play a take, with no web view and no native build. Without a sign-in the address answers 401. **Not tested with a sign-in yet.**
+- **Downloads:** `audio-download` with `confirm: false` tells if it will use a download. `confirm: true` uses it.
+- **Not seen yet:** the exact answers of `audio-create` and `audio-download`, and the host of the file. The app accepts only files from `suno.com` and `suno.ai`. The checks on a device are in #242.
+
 ## Question
 
 Can Verses & Vinyl make demos with Suno through MCP, and play them in the app?
@@ -16,7 +26,7 @@ Owner, 2026-12-24: "Curve ball requirement. Start a research thread for supporti
 
 **Short answer:** the sign-in can work, but Suno's terms do not clearly permit it. Get a written answer from Suno before the app sends a song (#242). Until then, use the hand-off: copy the song for Suno, then import the file (#235).
 
-Issue: #241. Epic: #168. Nothing is built.
+Issue: #241. Epic: #168.
 
 **How sure this is.** On 2026-12-25 we read Suno's terms, its MCP page, its MCP help pages and the public sign-in data of the server. The tool names, the playback facts and the prices still come from other developers' reports and third-party pages. No song was sent to Suno.
 
