@@ -82,18 +82,27 @@ test('R7: capo, time signature, bars, start time and note are set, saved and und
   await page.getByTestId('chart-start').fill('1:03');
   await page.getByTestId('chart-note').fill('Keep the pulse');
   await page.getByTestId('chart-done').click();
-  const map = page.getByTestId('bar-map').first();
-  await expect(map).toContainText('1:03 · Keep the pulse');
-  await expect(map.getByTestId('bar-box').nth(1)).toHaveText('C•••D•••');
+  // The words have chords over them, so the chords of the bars do not show a second time. The sheet has them.
+  const note = page.getByTestId('bar-chords').first();
+  await expect(note).toHaveText('Keep the pulse');
+  const sheet = async (start: string, bars: string) => {
+    await page.getByTestId('section-bars').first().click();
+    await expect(page.getByTestId('chart-start')).toHaveValue(start);
+    await expect(page.getByTestId('chart-bars')).toHaveValue(bars);
+    await page.getByTestId('chart-done').click();
+  };
+  const BARS = '| G | C(3) D(3) | x2';
+  await sheet('1:03', BARS);
 
   // Each box is one Undo step: the note, the start time, the bars, the credit, the time signature, the capo.
   const undo = page.getByTestId('undo');
   await undo.click();
-  await expect(map).not.toContainText('Keep the pulse');
+  await expect(note).toHaveCount(0);
+  await sheet('1:03', BARS);
   await undo.click();
-  await expect(map).not.toContainText('1:03');
+  await sheet('', BARS);
   await undo.click();
-  await expect(page.getByTestId('bar-map')).toHaveCount(0);
+  await sheet('', '');
   const details = async (check: () => Promise<void>) => {
     await page.getByTestId('bpm-tag').click();
     await check();
@@ -107,7 +116,8 @@ test('R7: capo, time signature, bars, start time and note are set, saved and und
   await undo.click();
   await expect(page.getByTestId('capo-tag')).toHaveCount(0);
   for (let i = 0; i < 6; i++) await page.getByTestId('redo').click();
-  await expect(map).toContainText('1:03 · Keep the pulse');
+  await expect(note).toHaveText('Keep the pulse');
+  await sheet('1:03', BARS);
   await page.reload();
   await page.getByTestId('song-row').first().click();
   await expect(page.getByTestId('capo-tag')).toHaveText('Capo 3');
@@ -127,31 +137,36 @@ test('a long title shows all its words, and a part with only bars has no empty l
   await expect(page.getByTestId('lyric-line').first()).toBeFocused();
 
   const part = page.getByTestId('section-card').nth(1);
-  await expect(part.getByTestId('bar-map')).toBeVisible();
+  await expect(part.getByTestId('chord-pill')).toHaveText(['Em7', 'Em7', 'D/F#']);
+  // The part with words shows only the chords over its words.
+  await expect(page.getByTestId('section-card').first().getByTestId('chord-pill')).toHaveText(['G']);
   await expect(part.getByTestId('lyric-line')).toHaveCount(0);
-  expect((await part.boundingBox())!.height).toBeLessThan(160);
+  expect((await part.boundingBox())!.height).toBeLessThan(140);
   await part.getByTestId('add-words').click();
   await expect(part.getByTestId('lyric-line')).toBeFocused();
   await page.keyboard.type('La la');
   await expect(part.getByTestId('lyric-line')).toHaveValue('La la');
+  await expect(part.getByTestId('chord-pill')).toHaveCount(3);
 });
 
-for (const [width, onLine] of [[390, 4], [375, 4], [320, 2]] as const) {
-  test(`the bars of a part are boxes, ${onLine} on a line at ${width}, and no chord is cut`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 844 });
+// The owner, 2027-01-01: bars drawn as boxes do not work; show the normal chords.
+for (const mode of ['lyrics', 'chords'] as const) {
+  test(`a part with only bars shows the normal chord tags in ${mode} mode, and a long row wraps`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
     await openImport(page);
-    await page.getByTestId('import-text').fill(
-      '{title: Boxes}\n{comment: Break | 1:20.4}\n{comment: | Cadd9(2) D/F#(2) | Em7(3) D(1) | Em7(2) D/F#(2) | F#m7b5 | Bbmaj7 | x2}\n{comment: | G D/F# Em7 Cadd9 | G | G |}\n{comment: | G | G | Cadd9(2) D(2) | Cadd9 |}',
-    );
+    await page.getByTestId('import-text').fill('{title: Tags}\n{comment: Break | 1:20.4}\n{comment: | Cadd9(2) D/F#(2) | Em7(3) D(1) | F#m7b5 | Bbmaj7 | x2}\n{comment: | G | Cadd9 |}');
     await page.getByTestId('import-add').click();
-    const map = page.getByTestId('bar-map');
-    await expect(map).toBeVisible();
-    if (process.env.SHOT) await map.screenshot({ path: `${process.env.SHOT}-${width}.png` });
-    const boxes = map.getByTestId('bar-row').last().getByTestId('bar-box');
-    await expect(boxes).toHaveCount(4);
-    await expect(map).toContainText('Play 2 times');
-    const tops = await boxes.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)));
-    expect(new Set(tops).size).toBe(4 / onLine);
-    expect(await map.getByTestId('bar-box').evaluateAll((all) => all.every((box) => box.scrollWidth <= box.clientWidth && [...box.querySelectorAll('*')].every((e) => e.scrollWidth <= e.clientWidth)))).toBe(true);
+    await page.getByTestId(`mode-${mode}`).click();
+    const part = page.getByTestId('bar-chords');
+    await expect(part.getByTestId('chord-pill')).toHaveText(['Cadd9', 'D/F#', 'Em7', 'D', 'F#m7b5', 'Bbmaj7', 'G', 'Cadd9']);
+    await expect(part.getByTestId('bar-row').first()).toContainText('×2');
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${mode}.png` });
+    const box = (await part.boundingBox())!;
+    for (const pill of await part.getByTestId('chord-pill').all()) {
+      const b = (await pill.boundingBox())!;
+      expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width);
+    }
+    await part.click();
+    await expect(page.getByTestId('chart-bars')).toBeVisible();
   });
 }

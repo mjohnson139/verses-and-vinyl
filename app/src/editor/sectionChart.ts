@@ -1,5 +1,5 @@
 /** Words and rules of the bar map sheet (#264). Pure: no React. */
-import { barBeats, barsToText, beatsPerBar, formatTime, hasBars, parseBars, parseTime } from '@verses-and-vinyl/domain';
+import { barsToText, beatsPerBar, hasBars, parseBars, parseTime } from '@verses-and-vinyl/domain';
 import type { ID, Section, Song } from '@verses-and-vinyl/domain';
 
 export const CHART_COPY = {
@@ -31,39 +31,13 @@ export function startFromText(text: string): number | null | undefined {
   return text.trim() ? (parseTime(text) ?? undefined) : null;
 }
 
-/** '1:03 · Keep the pulse', the small line above a section's bar map. */
-export function chartLine(section: Section, startsAt: number | undefined): string {
-  return [startsAt === undefined ? '' : formatTime(startsAt), section.playNote ?? ''].filter(Boolean).join(' · ');
-}
+/** The chords of the bars show as chord tags only when no line of the part has chords: a part never shows its chords twice. */
+export const showsBarChords = (section: Section): boolean => hasBars(section) && section.lines.every((l) => !l.chords.length);
 
-/** The bar map shows in Chords mode, and in both modes for a part with no words, which has nothing else to show. */
-export function showsChart(section: Section, startsAt: number | undefined, chordsMode: boolean): boolean {
-  const any = hasBars(section) || !!chartLine(section, startsAt);
-  return any && (chordsMode || section.lines.every((l) => !l.text.trim()));
-}
+/** The playing note shows in Chords mode, and in both modes over the chords of the bars. */
+export const noteToShow = (section: Section, chordsMode: boolean): string => (chordsMode || showsBarChords(section) ? (section.playNote ?? '') : '');
 
 /** A part with bars and no words or chords on lines, such as an instrumental break: the editor draws no empty lines in it. */
 export const onlyBars = (section: Section): boolean => hasBars(section) && section.lines.every((l) => !l.text.trim() && !l.chords.length);
 
 export const barsText = (section: Section): string => barsToText(section.bars);
-
-export interface BarCell {
-  symbol: string;
-  /** How many beats the chord lasts: its share of the width of the box. */
-  beats: number;
-}
-
-/** The bar map as boxes: each bar with the beats of its chords. A bar with one chord lasts the full bar. */
-export function barBoxes(section: Section, meter?: string): { bars: BarCell[][]; repeat?: number }[] {
-  const perBar = beatsPerBar(meter);
-  return (section.bars ?? []).map((row) => ({
-    bars: row.bars.map((bar) => {
-      const beats = barBeats(bar, perBar);
-      return bar.map((c, i) => ({ symbol: c.symbol, beats: beats[i]! }));
-    }),
-    ...(row.repeat ? { repeat: row.repeat } : {}),
-  }));
-}
-
-/** A box is a quarter of the line on a phone: three chords, or two long names such as Cadd9 and D/F#, need half. */
-export const needsWideBox = (bar: BarCell[]): boolean => bar.length > 2 || (bar.length === 2 && bar[0]!.symbol.length + bar[1]!.symbol.length > 8);

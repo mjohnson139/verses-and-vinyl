@@ -3,7 +3,7 @@ import type { Song } from '@verses-and-vinyl/domain';
 import { describe, expect, it } from 'vitest';
 import { runSongAction } from '../../store/actions';
 import { shouldCheckpoint } from '../historySheet';
-import { barBoxes, barsProblem, barsText, chartAt, chartLine, onlyBars, showsChart, startFromText } from '../sectionChart';
+import { barsProblem, barsText, chartAt, noteToShow, onlyBars, showsBarChords, startFromText } from '../sectionChart';
 
 let n = 0;
 const act = (song: Song, name: string, input: object): Song => runSongAction(song, name, input);
@@ -20,31 +20,19 @@ describe('the bar map of a section (#264)', () => {
     expect([startFromText('1:03'), startFromText(' '), startFromText('soon')]).toEqual([63, null, undefined]);
   });
 
-  it('shows in Chords mode, and in Lyrics mode only for a part with no words', () => {
+  it('shows the chords of the bars only when no line has chords, and the note with them or in Chords mode', () => {
     const song = blank();
-    const occ = song.arrangement[0]!;
-    expect(showsChart(song.sections[occ.sectionId]!, undefined, true)).toBe(false);
-    const withBars = act(song, 'setBars', { sectionId: occ.sectionId, bars: '| G | C |', playNote: 'Soft' });
-    const section = withBars.sections[occ.sectionId]!;
+    const { sectionId } = song.arrangement[0]!;
+    expect(showsBarChords(song.sections[sectionId]!)).toBe(false);
+    const withBars = act(song, 'setBars', { sectionId, bars: '| G | C |', playNote: 'Soft' });
+    const section = withBars.sections[sectionId]!;
     expect(barsText(section)).toContain('G');
-    expect(chartLine(section, 63)).toBe('1:03 · Soft');
-    expect(showsChart(section, undefined, false)).toBe(true);
-    const sung = { ...section, lines: [{ id: 'l', text: 'words', chords: [] }] };
-    expect([onlyBars(section), onlyBars(sung), onlyBars(song.sections[occ.sectionId]!)]).toEqual([true, false, false]);
-    expect([showsChart(sung, undefined, true), showsChart(sung, undefined, false)]).toEqual([true, false]);
+    const words = { ...section, lines: [{ id: 'l', text: 'words', chords: [] }] };
+    const sung = { ...section, lines: [{ id: 'l', text: 'words', chords: [{ id: 'c', offset: 0, symbol: 'G' }] }] };
+    expect([section, words, sung].map(showsBarChords)).toEqual([true, true, false]);
+    expect([section, words, sung].map(onlyBars)).toEqual([true, false, false]);
+    expect([noteToShow(section, false), noteToShow(sung, false), noteToShow(sung, true)]).toEqual(['Soft', '', 'Soft']);
     expect(shouldCheckpoint({ ...withBars, title: '' })).toBe(true);
-  });
-
-  it('gives each bar as a box, with the beats of its chords in the meter of the song', () => {
-    const song = blank();
-    const sectionId = song.arrangement[0]!.sectionId;
-    const section = act(song, 'setBars', { sectionId, bars: '| G | C(3) D | x2\n| Em7 D |' }).sections[sectionId]!;
-    expect(barBoxes(section)).toEqual([
-      { bars: [[{ symbol: 'G', beats: 4 }], [{ symbol: 'C', beats: 3 }, { symbol: 'D', beats: 1 }]], repeat: 2 },
-      { bars: [[{ symbol: 'Em7', beats: 2 }, { symbol: 'D', beats: 2 }]] },
-    ]);
-    expect(barBoxes(section, '3/4')[1]!.bars[0]!.map((c) => c.beats)).toEqual([2, 1]);
-    expect(barBoxes(song.sections[sectionId]!)).toEqual([]);
   });
 
   it('finds nothing for a part that is gone', () => {
