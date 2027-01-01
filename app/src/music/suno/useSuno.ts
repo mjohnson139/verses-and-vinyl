@@ -66,6 +66,9 @@ const LONG_GAP_MS = 60_000;
 const GONE_MS = 10 * 60_000;
 const unsettled = (d: DemoInfo) => d.suno?.status === 'making' || d.suno?.status === 'playable';
 
+/** When Suno first did not know a take. */
+const missing = new Map<string, number>();
+
 /** Asks for all takes at once. If Suno does not know one of them, asks for each, so one cannot stop the others. */
 async function askAbout(open: readonly DemoInfo[], until: 'playable' | 'complete'): Promise<SunoClip[]> {
   const gone = (e: unknown) => e instanceof SunoError && e.code === 'not_found';
@@ -79,9 +82,11 @@ async function askAbout(open: readonly DemoInfo[], until: 'playable' | 'complete
     const clipId = d.suno!.clipId;
     try {
       out.push(...(await waitForTakes(sunoClient, [clipId], 'playable')));
+      missing.delete(clipId);
     } catch (e) {
       if (!gone(e)) throw e;
-      if (Date.now() - d.at > GONE_MS) out.push({ clipId, status: 'failed', error: 'It is not in your Suno library.' });
+      if (!missing.has(clipId)) missing.set(clipId, Date.now());
+      if (Date.now() - missing.get(clipId)! > GONE_MS) out.push({ clipId, status: 'failed', error: 'It is not in your Suno library.' });
     }
   }
   return out;

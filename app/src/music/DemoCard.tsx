@@ -20,6 +20,7 @@ import { sunoJobs, useSunoJob } from './suno/deviceJobs';
 import { JOB_MESSAGES } from './suno/sunoJobs';
 import { balance } from './suno/sunoSongs';
 import { useWatchTakes } from './suno/useSuno';
+import { musicEnabled } from './musicState';
 import { musicState, useMusic } from './useMusic';
 
 type Phase = 'idle' | 'confirm' | 'making';
@@ -85,7 +86,9 @@ export function DemoCard({ song, bands, onUse }: { song: Song; bands: Band[]; on
   const runSuno = async (work: Promise<string | null>) => {
     setPhase('idle');
     setNote(null);
-    setNote(await work);
+    const message = await work;
+    setNote(message);
+    if (!message) AccessibilityInfo.announceForAccessibility('Suno is making your takes');
   };
 
   const make = async () => {
@@ -176,7 +179,11 @@ export function DemoCard({ song, bands, onUse }: { song: Song; bands: Band[]; on
             <Pressable testID="demo-make" style={({ pressed }) => [styles.use, pressed && styles.pressed]} onPress={() => setPhase('confirm')} accessibilityRole="button">
               <Text style={styles.useText}>Make demo</Text>
             </Pressable>
-            <Text style={styles.hint}>{`${isSuno ? 'Suno' : 'Lyria'} makes a demo from your lyrics, sound, band, key and tempo. You pick the model and see the price before anything is sent.`}</Text>
+            <Text style={styles.hint} testID="demo-hint">
+              {musicEnabled(music)
+                ? `${isSuno ? 'Suno' : 'Lyria'} makes a demo from your lyrics, sound, band, key and tempo. You pick the model and see the price before anything is sent.`
+                : 'Connect Suno in Settings to play your Suno takes and to make new ones.'}
+            </Text>
           </>
         ) : null}
         {phase === 'confirm' ? (
