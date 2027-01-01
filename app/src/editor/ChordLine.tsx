@@ -201,9 +201,7 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
                 <Text style={[styles.pillText, styles.pillTextBold]}>{s.symbol}</Text>
               </Pressable>
             ) : (
-              <View style={[styles.pill, chordsMode ? styles.pillBold : styles.pillSoft]} pointerEvents="none" testID="chord-pill">
-                <Text style={[styles.pillText, chordsMode ? styles.pillTextBold : styles.pillTextSoft]}>{s.symbol}</Text>
-              </View>
+              <ChordPill symbol={s.symbol} bold={chordsMode} />
             );
           // The same element in both modes, so a mode switch never remounts or animates a pill.
           return (
@@ -220,6 +218,15 @@ export function ChordLine({ text, chords, mode, children, onTapOffset, onTapChor
           );
         })}
       </View>
+    </View>
+  );
+}
+
+/** A chord's tag, to look at and not to tap: bold in Chords mode, soft in Lyrics mode. */
+export function ChordPill({ symbol, bold }: { symbol: string; bold: boolean }) {
+  return (
+    <View style={[styles.pill, bold ? styles.pillBold : styles.pillSoft]} pointerEvents="none" testID="chord-pill">
+      <Text style={[styles.pillText, bold ? styles.pillTextBold : styles.pillTextSoft]}>{symbol}</Text>
     </View>
   );
 }

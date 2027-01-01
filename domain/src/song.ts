@@ -8,6 +8,7 @@
  * once per committed change, with `touch`.
  */
 import { isBlankLine, joinLines, setLineText, splitLine } from './anchors';
+import { hasPlayerText } from './bands';
 import { newId } from './ids';
 import type { ID, IdFactory, LyricLine, Section, SectionKind, Song } from './types';
 
@@ -56,15 +57,20 @@ export function displayTitle(song: Pick<Song, 'title'>): string {
 }
 
 /**
- * A song nobody has written anything in: no title, no sound text, and every
- * line in the arrangement blank. Blank songs left untouched are thrown away
+ * A song nobody has written anything in: no title, no sound text, no band or
+ * player, and every line in the arrangement blank, with no bar map. Blank songs left untouched are thrown away
  * when the songwriter leaves them.
  */
 export function isBlankSong(song: Song): boolean {
   return (
     !song.title.trim() &&
     !(song.sound ?? '').trim() &&
-    song.arrangement.every((o) => (song.sections[o.sectionId]?.lines ?? []).every(isBlankLine))
+    !song.bandId &&
+    !song.players?.some(hasPlayerText) &&
+    song.arrangement.every((o) => {
+      const section = song.sections[o.sectionId];
+      return !section?.bars?.length && (section?.lines ?? []).every(isBlankLine);
+    })
   );
 }
 

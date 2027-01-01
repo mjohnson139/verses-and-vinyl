@@ -3,6 +3,7 @@
  * Ported from prototype/index.html: `vbody`, `addVersion`, `lineSig`, `sig`
  * and `isCurrent`. Compare and partial restore come with the Phase 2 editor.
  */
+import { SONG_CHART_FIELDS, barsToText } from './chart';
 import { newId } from './ids';
 import { lineSig } from './lineDiff';
 import type { IdFactory, Song, SongSnapshot, Version } from './types';
@@ -42,7 +43,22 @@ export function contentSignature(song: SongSnapshot): string {
     // with only an instrument is its string, so a song moved from the old `instruments` list keeps its signature too.
     ...(song.players?.length ? [song.players.map((p) => (p.name || p.qualities ? [p.name ?? '', p.instrument, p.qualities ?? ''] : p.instrument))] : []),
     ...(song.bandId ? [{ bandId: song.bandId }] : []),
+    ...chartSignature(song),
   ]);
+}
+
+/** The chart fields, only when the song has some, so a song without them keeps its old signature. */
+function chartSignature(song: SongSnapshot): unknown[] {
+  const info = SONG_CHART_FIELDS.filter((k) => song[k] !== undefined).map((k) => {
+    const v = song[k];
+    return [k, typeof v === 'object' ? Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)) : v];
+  });
+  const sections = Object.keys(song.sections).sort().flatMap((id) => {
+    const s = song.sections[id]!;
+    return s.bars || s.playNote ? [[id, barsToText(s.bars), s.playNote ?? '']] : [];
+  });
+  const starts = song.arrangement.some((o) => o.startsAt !== undefined) ? song.arrangement.map((o) => o.startsAt ?? null) : [];
+  return info.length || sections.length || starts.length ? [{ info, sections, starts }] : [];
 }
 
 export function sameContent(a: SongSnapshot, b: SongSnapshot): boolean {

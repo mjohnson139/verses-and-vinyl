@@ -1,8 +1,8 @@
 /**
- * The app helper's read tools (epic #137, #147): listSongs, listAlbums, readSong, searchSongs.
+ * The app helper's read tools (epic #137, #147): listSongs, listAlbums, readSong, searchSongs, listBands.
  * They read the draft state and change nothing. Each returns text for the model, or a reason.
  */
-import { checkSchema, cutText, displayTitle, songSummary, songsInView, toChordPro, type AppState, type JsonSchema, type Song, type SongView } from '@verses-and-vinyl/domain';
+import { checkSchema, cutText, displayTitle, songSummary, songsInView, songsUsingBand, sortBands, toChordPro, type AppState, type JsonSchema, type Song, type SongView } from '@verses-and-vinyl/domain';
 import type { ToolDef } from './chatProvider';
 
 const LIST_MAX = 200;
@@ -16,6 +16,7 @@ const READ_SCHEMAS: Record<string, JsonSchema> = {
   listAlbums: { type: 'object', properties: {}, additionalProperties: false },
   readSong: { type: 'object', properties: { songId: idString }, required: ['songId'], additionalProperties: false },
   searchSongs: { type: 'object', properties: { text: { type: 'string', minLength: 1, maxLength: 200 } }, required: ['text'], additionalProperties: false },
+  listBands: { type: 'object', properties: {}, additionalProperties: false },
 };
 
 export const READ_TOOLS: ToolDef[] = [
@@ -23,6 +24,7 @@ export const READ_TOOLS: ToolDef[] = [
   { name: 'listAlbums', description: 'List albums: id, name, colour and the songs on each, in track order.', input_schema: READ_SCHEMAS.listAlbums },
   { name: 'readSong', description: 'Read one whole song as ChordPro, with the ids of its sections, lines and chords, so a change tool can name them.', input_schema: READ_SCHEMAS.readSong },
   { name: 'searchSongs', description: 'Find songs whose title, lyrics or sound contain some text.', input_schema: READ_SCHEMAS.searchSongs },
+  { name: 'listBands', description: 'List saved bands: id, name, players (instrument, qualities, name) and the songs that use each.', input_schema: READ_SCHEMAS.listBands },
 ];
 
 export const isReadTool = (name: string) => Object.prototype.hasOwnProperty.call(READ_SCHEMAS, name);
@@ -51,6 +53,7 @@ export function runReadTool(name: string, raw: unknown, state: AppState, ctx: Re
     case 'listSongs': return { ok: true, text: cut(listSongs(state, ctx, (input.view as SongView | undefined) ?? 'all')) };
     case 'listAlbums': return { ok: true, text: cut(listAlbums(state)) };
     case 'readSong': return readSong(state, String(input.songId));
+    case 'listBands': return { ok: true, text: cut(listBands(state)) };
     default: return { ok: true, text: cut(searchSongs(state, String(input.text))) };
   }
 }
@@ -73,6 +76,15 @@ function listAlbums(state: AppState): string {
   return json(state.albums.map((a) => ({ id: a.id, name: a.name, colour: a.color, tracks: a.trackIds.map((id) => ({ id, title: title.get(id) ?? '(missing song)' })) })));
 }
 
+function listBands(state: AppState): string {
+  return json(sortBands(state.bands ?? []).map((b) => ({
+    id: b.id,
+    name: b.name,
+    players: b.players,
+    songs: songsUsingBand(state.songs, b.id).map((s) => ({ id: s.id, title: displayTitle(s) })),
+  })));
+}
+
 function readSong(state: AppState, id: string): ReadResult {
   const song = state.songs.find((s) => s.id === id);
   if (!song) return { ok: false, reason: `No song with id "${id}".` };
@@ -81,6 +93,9 @@ function readSong(state: AppState, id: string): ReadResult {
     bpm: song.bpm ?? null,
     sound: song.sound || '',
     instrumental: song.instrumental === true,
+    // With a band, the band's players play the song (listBands); `players` are its own, used with no band.
+    bandId: song.bandId ?? null,
+    players: song.players ?? [],
     // Each play-order place has its own id (occurrenceId); a linked repeat points at the same section.
     playOrder: song.arrangement.map((o) => ({ occurrenceId: o.id, sectionId: o.sectionId })),
     sections: Object.values(song.sections).map((sec) => ({

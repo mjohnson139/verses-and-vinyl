@@ -1,11 +1,10 @@
-import { SONG_TITLE_MAX, buildReview, checkpoint, makeVersion, touch } from '@verses-and-vinyl/domain';
+import { buildReview, checkpoint, makeVersion, touch } from '@verses-and-vinyl/domain';
 import { onActionRejected, runSongAction } from '../store/actions';
 import type { OnBandAction } from '../store/actions';
 import type { SongEntry } from '../store';
-import type { Band, ID, Review, Song, Version } from '@verses-and-vinyl/domain';
+import type { Band, ID, Section, Review, Song, Version } from '@verses-and-vinyl/domain';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { TextStyle } from 'react-native';
-import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { KeyboardAwareScrollView, KeyboardGestureArea, KeyboardStickyView, useKeyboardHandler, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import type { KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { deleteAt, moveAt } from '../editor/arrange';
@@ -39,10 +38,13 @@ import type { History } from '../editor/history';
 import { ModeSwitch } from '../editor/ModeSwitch';
 import type { EditorMode } from '../editor/ModeSwitch';
 import { SoundPanel } from '../editor/SoundPanel';
+import { AddWordsButton, BarChords, BarsButton, SectionChartSheet } from '../editor/SectionChartSheet';
+import { noteToShow, onlyBars, showsBarChords } from '../editor/sectionChart';
 import { SongDetails } from '../editor/SongDetails';
+import { SongTitle } from '../editor/SongTitle';
 import { LineField } from '../editor/LineField';
 import type { LineFieldHandle } from '../editor/LineField';
-import { backspace, cutToLimit, enter, typeText, withEditableLines } from '../editor/lineEdit';
+import { backspace, enter, typeText, withEditableLines } from '../editor/lineEdit';
 import type { LineEdit } from '../editor/lineEdit';
 import { canNudge, findSelected, letterContext, nudgeSelected, placeFromPicker, removeSelected, scrollForTap, tapLetter, undoRemoval, usedChords } from '../editor/chordMode';
 import type { PickerState, RemovedChord, SelectedChord } from '../editor/chordMode';
@@ -89,10 +91,17 @@ interface Props {
   onAddToAlbum: () => void;
   /** The Band card's "Edit band". */
   onEditBand?: (bandId: string) => void;
+  /** "Ask for players" on the Band card: set only while the helper is on. */
+  onAskBand?: () => void;
+  /** The tab to open on, so a copy of the song that the app puts back (after Ask) keeps the tab. */
+  initialMode?: EditorMode;
+  onModeChange?: (mode: EditorMode) => void;
   /** Applied to each song the editor shows, so Undo or a version restore cannot link a deleted band (#215). */
   heal?: (song: Song) => Song;
   /** The song column's largest width (pt). */
   column?: number;
+  /** An Ask step that changed this song or its band: the header's Undo and Redo take it back when the editor has no step of its own. */
+  askHistory?: { canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void };
   /** Opens the Ask sheet: the helper for the app (albums, new songs), not for this song. */
 }
 
@@ -134,7 +143,7 @@ const SAVE_TEXT: Record<SaveStatus, string> = {
  * wrapping text field per lyric line. Enter, Backspace and paste are decided
  * by `editor/lineEdit`; this screen applies the result and moves focus.
  */
-export function EditorScreen({ initial, status, onChange, onBack, versions, hideBack, backTo = 'My Songs', onAddToAlbum, column = COLUMN, bands, onBandAction, otherSongs, onEditBand, heal = (s) => s }: Props) {
+export function EditorScreen({ initial, status, onChange, onBack, versions, hideBack, backTo = 'My Songs', onAddToAlbum, column = COLUMN, bands, onBandAction, otherSongs, onEditBand, onAskBand, initialMode = 'lyrics', onModeChange, heal = (s) => s, askHistory }: Props) {
   // The helper's entry point: nothing renders unless the switch is on and a key is saved.
   const helperOn = useHelperEnabled();
   const [helperOpen, setHelperOpen] = useState(false);
@@ -200,9 +209,23 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
   // while it still means the stored title; an Undo or a restore shows the stored one.
   const [titleDraft, setTitleDraft] = useState(song.title);
   const titleShown = titleDraft.trim() === song.title ? titleDraft : song.title;
-  const [mode, setMode] = useState<EditorMode>('lyrics');
+  const [mode, setMode] = useState<EditorMode>(initialMode);
   // The Key & tempo sheet: opened by the pills under the title, or by the Key field on the Sound tab.
   const [detailsOpen, setDetailsOpen] = useState(false);
+  // The part whose bar map sheet is open (#264).
+  const [chartOcc, setChartOcc] = useState<ID | null>(null);
+  // Parts with only bars where the songwriter asked for a line to write on.
+  const [withWords, setWithWords] = useState<ReadonlySet<ID>>(new Set());
+  const addWords = (occId: ID, section: Section) => {
+    setWithWords((prev) => new Set(prev).add(section.id));
+    pending.current = { key: `${occId}:${section.lines[0]?.id}`, at: 0 };
+  };
+  const openChart = (occId: ID) => {
+    Keyboard.dismiss();
+    setPicker(null);
+    setSelected(null);
+    setChartOcc(occId);
+  };
   // The occurrence whose "Linked ×N" banner is open (prototype `S.info`).
   const [info, setInfo] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
@@ -293,6 +316,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
     hideToast();
     scrollToEnd.current = false;
     setMode(next);
+    onModeChange?.(next);
   };
   // Undo and Redo (prototype `undo`, `redo`, `setSong`): a step back is a change too, stamped and saved like
   // any other. It closes the picker and the edit sheet, and the toast, whose Undo would now say the wrong thing.
@@ -447,9 +471,12 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
     handles.current.get(p.key)?.focusAt(p.at);
   });
   const focusFirstLine = () => {
-    const occ = song.arrangement[0];
-    const first = occ && song.sections[occ.sectionId]?.lines[0];
-    if (occ && first) handles.current.get(`${occ.id}:${first.id}`)?.focusAt(0);
+    // The first line on the screen: a part with only bars draws no lines.
+    for (const occ of song.arrangement) {
+      const first = song.sections[occ.sectionId]?.lines[0];
+      const field = first && handles.current.get(`${occ.id}:${first.id}`);
+      if (field) return field.focusAt(0);
+    }
   };
   const openHistory = () => {
     Keyboard.dismiss();
@@ -558,31 +585,21 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
             <ExportButton onPress={openExport} />
             <HistoryButton onPress={openHistory} />
             <AddToAlbumButton onPress={onAddToAlbum} />
-            <HistoryButtons canUndo={canUndo(history)} canRedo={canRedo(history)} onUndo={() => step(undo)} onRedo={() => step(redo)} />
+            <HistoryButtons canUndo={canUndo(history) || !!askHistory?.canUndo} canRedo={canRedo(history) || !!askHistory?.canRedo} onUndo={() => (canUndo(history) ? step(undo) : askHistory?.onUndo())} onRedo={() => (canRedo(history) ? step(redo) : askHistory?.onRedo())} />
           </View>
           {/* Folded, not unmounted: the title would autofocus again on a new song. */}
           <Fold amount={fold}>
             <View style={[styles.column, columnStyle, styles.padded, styles.more]}>
-              <TextInput
-                testID="song-title"
-                style={styles.title}
+              <SongTitle
                 value={titleShown}
-                maxLength={SONG_TITLE_MAX}
-                onChangeText={(typed) => {
-                  const title = cutToLimit(typed, SONG_TITLE_MAX);
+                onChange={(title) => {
                   setTitleDraft(title);
                   commit(runSongAction(latest.current, 'renameSong', { title }), stepKey.title);
                 }}
-                placeholder="Name your song"
-                placeholderTextColor={color.faint}
-                accessibilityLabel="Song title"
-                autoComplete="off"
+                onDone={focusFirstLine}
+                onFocus={focusTitle}
                 autoFocus={isNew}
                 editable={!helperReview}
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={focusFirstLine}
-                onFocus={focusTitle}
               />
               <SongDetails song={song} onChange={(edit, key) => commit(edit(latest.current), key)} open={detailsOpen} onOpenChange={setDetailsOpen} />
               <View style={styles.saveRow}>
@@ -643,6 +660,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
                   onBandAction={onBandAction}
                   otherSongs={otherSongs}
                   onEditBand={onEditBand}
+                  onAskBand={onAskBand}
                   onChange={(edit, key) => commit(edit(latest.current), key)}
                   onOpenKey={() => {
                     Keyboard.dismiss();
@@ -681,13 +699,15 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
                           closePicker();
                           setInfo(info === occ.id ? null : occ.id);
                         }} /> : null}
-                      <ArrangeButton name={section.name} onPress={() => openArrange(occ.id)} />
+                      {mode === 'chords' ? <BarsButton name={section.name} onPress={() => openChart(occ.id)} /> : null}
+                      <ArrangeButton tight={mode === 'chords'} name={section.name} onPress={() => openArrange(occ.id)} />
                     </View>
                     <Reveal open={info === occ.id && count > 1}>
                       <LinkedInfo text={linkedInfo(section.kind, count)} onMakeUnique={() => makeUniqueAt(occ.id)} />
                     </Reveal>
                     <View style={[styles.card, count > 1 && styles.linked]} testID="section-card">
-                      {section.lines.map((line) => {
+                      {showsBarChords(section) || noteToShow(section, mode === 'chords') ? <BarChords section={section} note={noteToShow(section, mode === 'chords')} bold={mode === 'chords'} onPress={() => openChart(occ.id)} /> : null}
+                      {onlyBars(section) && !withWords.has(section.id) ? (mode === 'lyrics' ? <AddWordsButton name={section.name} onPress={() => addWords(occ.id, section)} /> : null) : section.lines.map((line) => {
                         const key = `${occ.id}:${line.id}`;
                         const here = (p: { sectionId: string; lineId: string } | null) => p?.sectionId === section.id && p.lineId === line.id;
                         if (mode === 'chords') {
@@ -795,6 +815,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
         {/* After the sheet, so it stays above it, inside the page's bounds: its Undo can be tapped on Android too. */}
         <HistorySheet open={historyOpen} song={song} versions={saved} now={now()} onSave={(name) => void saveVersion(name)} onCompare={openCompare} onClose={() => setHistoryOpen(false)} />
         {toast && covered ? <Toast text={toast.text} onUndo={toastUndo} top={TOAST_OVER_SHEET} /> : null}
+        <SectionChartSheet song={song} occurrenceId={chartOcc} onChange={(edit, key) => commit(edit(latest.current), key)} onClose={() => setChartOcc(null)} />
         <ExportSheet open={exporting} song={song} bands={bands} onClose={() => setExporting(false)} />
         {helperOn ? <HelperSheet open={helperOpen} songId={song.id} getSong={() => latest.current} lastLineId={lastLineId} onChordIdeas={setChordIdeas} onClose={() => setHelperOpen(false)} onReview={startHelperReview} /> : null}
       </View>
@@ -803,7 +824,6 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
 }
 
 /** The web build (tests only) would draw the browser's focus ring around the title. */
-const noOutline = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as TextStyle;
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.page },
@@ -818,7 +838,6 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   back: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   crumb: { fontSize: 12, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: color.muted },
-  title: { ...noOutline, fontSize: 32, lineHeight: 38, fontWeight: '800', color: color.ink, padding: 0 },
   saveRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8, marginLeft: 2 },
   save: { fontSize: 12, color: color.muted },
   reviewSummary: { fontSize: 15, lineHeight: 21, color: color.muted, marginBottom: 16 },

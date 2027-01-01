@@ -6,6 +6,7 @@ import {
   AccessibilityInfo,
   Platform,
   Pressable,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -31,6 +32,8 @@ import {
   exportSubtitle,
   exportText,
   hasWords,
+  sunoBoxes,
+  sunoTooLong,
 } from "./exportSheet";
 import type { ExportFormat } from "./exportSheet";
 import { printHtml } from "./print";
@@ -63,6 +66,52 @@ export function ExportButton({ onPress }: { onPress: () => void }) {
         <View style={styles.arrowHead} />
       </View>
     </Pressable>
+  );
+}
+
+/** One of Suno's boxes: its name, the text, and Copy. */
+function SunoBox({ box, label, text, onFail }: { box: string; label: string; text: string; onFail: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const copy = async () => {
+    try {
+      // No clipboard on the device: the share sheet has Copy.
+      if (!copyText) {
+        await Share.share({ message: text });
+        return;
+      }
+      await copyText(text);
+    } catch {
+      return onFail();
+    }
+    AccessibilityInfo.announceForAccessibility(`${label} copied`);
+    setCopied(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(false), COPIED_MS);
+  };
+  return (
+    <View style={styles.sunoBox}>
+      <View style={styles.sunoHead}>
+        <Text style={styles.sunoLabel}>{label}</Text>
+        <Pressable
+          style={({ pressed }) => [styles.copyFlat, copied && styles.copyDone, pressed && styles.copyPressed]}
+          onPress={() => void copy()}
+          disabled={!text}
+          testID={`suno-copy-${box}`}
+          accessibilityRole="button"
+          accessibilityLabel={`Copy ${label.toLowerCase()}`}
+          hitSlop={8}
+        >
+          {copied ? <CheckIcon color="#FFFFFF" size={16} /> : <CopyIcon color={color.ink} size={16} />}
+          <Text style={[styles.copyText, copied && styles.copyTextDone]}>{copied ? "Copied" : "Copy"}</Text>
+        </Pressable>
+      </View>
+      {box === "lyrics" && sunoTooLong(text) ? <Text style={styles.sunoWarn}>{sunoTooLong(text)}</Text> : null}
+      <Text style={styles.sunoText} selectable testID={`suno-text-${box}`}>
+        {text}
+      </Text>
+    </View>
   );
 }
 
@@ -207,6 +256,21 @@ export function ExportSheet({
               );
             })}
           </View>
+          {format === "suno" ? (
+            <ScrollView
+              style={{ maxHeight: Math.min(330, height * 0.42) }}
+              contentContainerStyle={styles.suno}
+              testID="export-suno"
+            >
+              {words ? (
+                sunoBoxes(song, bands).map(({ box, label, text: part }) => (
+                  <SunoBox key={box} box={box} label={label} text={part} onFail={() => flash(COPY_FAILED)} />
+                ))
+              ) : (
+                <Text style={styles.subtitle}>{EMPTY_EXPORT}</Text>
+              )}
+            </ScrollView>
+          ) : (
           <View style={styles.box}>
             <TextInput
               testID="export-text"
@@ -245,6 +309,7 @@ export function ExportSheet({
               </Text>
             </Pressable>
           </View>
+          )}
           <Pressable
             style={[styles.share, !words && styles.off]}
             onPress={share}
@@ -360,8 +425,10 @@ const styles = StyleSheet.create({
     backgroundColor: color.segTrack,
     marginBottom: 12,
   },
+  // Each tab is as wide as its word, and they share what is left: five fit on a 320 pt phone.
   segment: {
-    flex: 1,
+    flexGrow: 1,
+    paddingHorizontal: 4,
     minHeight: 44,
     borderRadius: 12,
     alignItems: "center",
@@ -409,6 +476,23 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: color.border,
   },
+  copyFlat: {
+    minHeight: 34,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: color.chip,
+    borderWidth: 1.5,
+    borderColor: color.border,
+  },
+  suno: { gap: 10 },
+  sunoBox: { padding: 12, borderRadius: 14, borderWidth: 2, borderColor: color.border, backgroundColor: color.card, gap: 6 },
+  sunoHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  sunoLabel: { fontSize: 14, fontWeight: "800", color: color.ink },
+  sunoWarn: { fontSize: 13, lineHeight: 18, fontWeight: "700", color: color.danger },
+  sunoText: { fontFamily: MONO, fontSize: 13, lineHeight: 19, color: color.ink },
   copyPressed: { backgroundColor: color.pressed },
   copyDone: { backgroundColor: color.pink, borderColor: color.pink },
   copyText: { fontSize: 13, fontWeight: "800", color: color.ink },

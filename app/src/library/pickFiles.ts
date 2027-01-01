@@ -1,14 +1,13 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
-import { Platform } from 'react-native';
 import type { IncomingFile } from './restore';
 
-// Android often labels a zip or JSON file from Drive or a download as plain bytes.
-const TYPES = Platform.OS === 'android' ? ['application/zip', 'application/json', 'application/octet-stream'] : ['application/zip', 'application/json'];
+// Every file: no system type covers ChordPro files, and Android labels many files as plain bytes. A file that is not a song is counted as unreadable.
+const TYPES = '*/*';
 
 /**
  * "Bring songs back in": the system file picker (Files, iCloud Drive, Google
- * Drive, Downloads), for a backup zip or song files. Null when the
+ * Drive, Downloads), for a backup zip, song files or ChordPro files. Null when the
  * songwriter cancels. The picked files are copied to the cache, read, and
  * nothing is sent anywhere.
  */

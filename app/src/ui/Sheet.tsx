@@ -10,7 +10,7 @@ import type { SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { spring, timing } from './motion';
 import { sheetDragOffset, shouldCloseSheet } from './sheetDrag';
-import { COLUMN } from './theme';
+import { COLUMN, color } from './theme';
 
 /** Room kept above a sheet that shrinks for the keyboard (pt). */
 const TOP_ROOM = 40;
@@ -200,6 +200,11 @@ export function Sheet({ visible, onClose, maxHeight = 0.9, avoidKeyboard, inline
   );
 }
 
+/** The small bar at the top of a sheet: it says that the sheet can be dragged down. Draw it before the sheet's scroll view. */
+export function SheetGrab() {
+  return <View style={styles.grab} testID="sheet-grab" />;
+}
+
 type ScrollProps = Omit<ComponentProps<typeof Animated.ScrollView>, 'onScroll'>;
 
 /**
@@ -227,4 +232,5 @@ const styles = StyleSheet.create({
     boxShadow: '0 -6px 24px rgba(42, 20, 56, 0.14)',
   },
   scroll: { flexGrow: 0 },
+  grab: { width: 44, height: 5, borderRadius: 3, backgroundColor: color.grab, alignSelf: 'center', marginTop: 8, marginBottom: 8 },
 });

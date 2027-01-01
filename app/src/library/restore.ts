@@ -5,12 +5,13 @@
  * song this device has newer, or different at the same time, is kept as a
  * version; a song it replaces is saved as a version first.
  */
-import { checkpoint, isAlbumFile, isBandFile, isNewerAlbum, isNewerBand, isTombstone, makeVersion, newId, parseStoredSong, readAlbum, readBand, sameContent, snapshotOf } from '@verses-and-vinyl/domain';
+import { checkpoint, isAlbumFile, isBandFile, isNewerAlbum, isNewerBand, isTombstone, makeVersion, newId, parseStoredSong, readSongText, readAlbum, readBand, sameContent, snapshotOf } from '@verses-and-vinyl/domain';
 import type { Album, Band, ID, IdFactory, Player, Song, Version } from '@verses-and-vinyl/domain';
 import { strFromU8, unzipSync } from 'fflate';
 import type { ExportedSong } from '../store';
 import { UNSAVED_CHANGES } from './backup';
 import { withoutDeletedBand } from './deletedBands';
+import { isSongTextFile, skippedText, titleFromFile } from './importText';
 
 export interface IncomingFile {
   name: string;
@@ -29,6 +30,8 @@ export interface ReadResult {
   bands?: Band[];
   unreadable: number;
   newer: number;
+  /** What the reader of ChordPro and text files left out, such as 'tab'. */
+  skipped?: string[];
 }
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -36,11 +39,25 @@ const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const isZip = (b: Uint8Array) => b.length >= 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
 const decode = (b: Uint8Array) => strFromU8(b).replace(/^﻿/, '');
 
-/** Zip entries worth reading: song .json files, not folders, macOS litter or dot files. */
+/** Zip entries worth reading: song .json files and ChordPro files, not folders, macOS litter or dot files. */
 function isSongEntry(path: string): boolean {
   if (path.endsWith('/') || path.startsWith('__MACOSX/') || path.includes('/__MACOSX/')) return false;
   const base = path.split('/').pop() ?? '';
-  return !base.startsWith('.') && base.toLowerCase().endsWith('.json');
+  return !base.startsWith('.') && (base.toLowerCase().endsWith('.json') || isSongTextFile(base, true));
+}
+
+/** A ChordPro or text file as a new song. Ids inside come from the place in the file, so the same file twice is the same song. */
+function readText(name: string, text: string, makeId: IdFactory, now: number, out: ReadResult): void {
+  if (!text.trim() || text.includes('\u0000')) {
+    out.unreadable++;
+    return;
+  }
+  // A song file of this app that got a .txt ending (mail apps do this) is still a song file.
+  if (/^\uFEFF?\s*\{\s*"/.test(text)) return readOne(text, makeId, out);
+  let n = 0;
+  const { song, skipped } = readSongText({ text }, now, () => `t${++n}`);
+  if (skipped.length) out.skipped = [...new Set([...(out.skipped ?? []), ...skipped])];
+  out.songs.push({ song: { ...song, id: makeId(), title: song.title || titleFromFile(name) }, hadId: false });
 }
 
 function readOne(text: string, makeId: IdFactory, out: ReadResult): void {
@@ -77,12 +94,13 @@ function readOne(text: string, makeId: IdFactory, out: ReadResult): void {
   else out.unreadable++;
 }
 
-/** Every song in the files: zips are opened, anything else is read as one song's JSON. */
-export function readIncoming(files: IncomingFile[], makeId: IdFactory = newId): ReadResult {
+/** Every song in the files: zips are opened, a ChordPro or text file becomes a new song, anything else is read as one song's JSON. */
+export function readIncoming(files: IncomingFile[], makeId: IdFactory = newId, now = 0): ReadResult {
   const out: ReadResult = { songs: [], unreadable: 0, newer: 0 };
   for (const file of files) {
     if (!isZip(file.bytes)) {
-      readOne(decode(file.bytes), makeId, out);
+      if (isSongTextFile(file.name)) readText(file.name, decode(file.bytes), makeId, now, out);
+      else readOne(decode(file.bytes), makeId, out);
       continue;
     }
     let entries: Record<string, Uint8Array>;
@@ -101,7 +119,8 @@ export function readIncoming(files: IncomingFile[], makeId: IdFactory = newId): 
         out.unreadable++;
         continue;
       }
-      readOne(text, makeId, out);
+      if (isSongTextFile(path, true)) readText(path, text, makeId, now, out);
+      else readOne(text, makeId, out);
     }
   }
   return out;
@@ -139,6 +158,7 @@ export interface RestoreCounts {
   bandsAdded?: number;
   bandsUpdated?: number;
   bandsUnchanged?: number;
+  skipped?: string[];
 }
 export interface RestorePlan {
   ops: RestoreOp[];
@@ -151,7 +171,7 @@ export function planRestore(read: ReadResult, device: DeviceView, now: number, m
   const versions: Record<ID, Version[]> = { ...device.versions };
   const locked = new Set(device.locked);
   const ops: RestoreOp[] = [];
-  const counts: RestoreCounts = { added: 0, updated: 0, keptOlder: 0, unchanged: 0, unreadable: read.unreadable, newer: read.newer };
+  const counts: RestoreCounts = { added: 0, updated: 0, keptOlder: 0, unchanged: 0, unreadable: read.unreadable, newer: read.newer, ...(read.skipped ? { skipped: read.skipped } : {}) };
 
   const add = (song: Song) => {
     ops.push({ kind: 'add', song });
@@ -267,6 +287,7 @@ export function restoreMessage(c: RestoreCounts): string {
   else if (!extras.length && !c.unreadable && !c.newer) sentences.push('No songs in that file');
   sentences.push(...extras);
   if (c.unreadable) sentences.push(`Couldn't read ${plural(c.unreadable, 'file', 'files')}`);
+  if (c.skipped?.length) sentences.push(`Left out: ${skippedText(c.skipped)}`);
   if (c.newer) sentences.push(`${plural(c.newer, 'song needs', 'songs need')} a newer version of the app`);
   return sentences.join('. ');
 }
@@ -331,7 +352,7 @@ export async function restoreSongs(files: IncomingFile[], deps: RestoreDeps): Pr
   let applied = false;
   try {
     if (!(await deps.saveAll())) return { message: UNSAVED_CHANGES, changed: false };
-    const read = await withoutDeletedBands(readIncoming(files, deps.makeId), deps);
+    const read = await withoutDeletedBands(readIncoming(files, deps.makeId, deps.now()), deps);
     const device = await deviceView(read, deps);
     const { ops, counts } = planRestore(read, device, deps.now(), deps.makeId);
     for (const op of ops) {

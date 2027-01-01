@@ -1,9 +1,9 @@
-import { KEYS, bpmTag, keyTag } from '@verses-and-vinyl/domain';
-import type { Song } from '@verses-and-vinyl/domain';
+import { CAPO_MAX, CREDIT_MAX, KEYS, PLAY_NOTE_MAX, bpmTag, keyTag, soundingKey } from '@verses-and-vinyl/domain';
+import type { Song, SongInfo } from '@verses-and-vinyl/domain';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { runSongAction } from '../store/actions';
-import { Sheet, SheetScrollView } from '../ui/Sheet';
+import { Sheet, SheetGrab, SheetScrollView } from '../ui/Sheet';
 import { TextField } from '../ui/TextField';
 import { color } from '../ui/theme';
 import { stepKey } from './history';
@@ -23,6 +23,13 @@ interface Props {
 
 // Slim pills, with the touch area grown to 44pt.
 const HIT = { top: 10, bottom: 10, left: 4, right: 4 };
+const CAPOS = Array.from({ length: CAPO_MAX }, (_, i) => i + 1);
+const METERS = ['4/4', '3/4', '6/8', '2/4', '12/8'];
+const CREDITS = [
+  { field: 'writer', label: 'Written by', max: CREDIT_MAX },
+  { field: 'copyright', label: 'Copyright', max: CREDIT_MAX },
+  { field: 'playNote', label: 'Playing note', max: PLAY_NOTE_MAX },
+] as const;
 const MAJORS = KEYS.filter((k) => k.endsWith('major'));
 const MINORS = KEYS.filter((k) => k.endsWith('minor'));
 
@@ -48,6 +55,8 @@ export function SongDetails({ song, onChange, open, onOpenChange: setOpen }: Pro
     setDraft(stored);
     setOpen(false);
   };
+  const setInfo = (field: keyof SongInfo, value: string | number | null) => onChange((s) => runSongAction(s, 'setSongInfo', { [field]: value }), stepKey.songInfo(field));
+  const meters = song.meter && !METERS.includes(song.meter) ? [...METERS, song.meter] : METERS;
   const tag = (text: string, testID: string) => (
     <Pressable
       testID={testID}
@@ -67,6 +76,7 @@ export function SongDetails({ song, onChange, open, onOpenChange: setOpen }: Pro
       <View style={styles.tags}>
         {key ? tag(key, 'key-tag') : null}
         {bpm ? tag(bpm, 'bpm-tag') : null}
+        {song.capo ? tag(`Capo ${song.capo}`, 'capo-tag') : null}
         {!key && !bpm ? (
           <Pressable
             testID="details-open"
@@ -86,6 +96,7 @@ export function SongDetails({ song, onChange, open, onOpenChange: setOpen }: Pro
         ) : null}
       </View>
       <Sheet visible={open} onClose={close} avoidKeyboard closeLabel="Close details" scrimTestID="details-backdrop" style={styles.sheet}>
+        <SheetGrab />
         {/* Scrolls when a short phone, landscape or the keyboard leaves too little room. */}
         <SheetScrollView contentContainerStyle={styles.sheetInner} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" testID="details-sheet">
           <Text style={styles.heading} accessibilityRole="header">
@@ -119,6 +130,31 @@ export function SongDetails({ song, onChange, open, onOpenChange: setOpen }: Pro
               </View>
             ))}
           </View>
+          <Text style={styles.label}>Capo</Text>
+          <View accessibilityRole="radiogroup" style={styles.chips}>
+            <Chip label="None" testID="capo-option-none" checked={!song.capo} onPress={() => setInfo('capo', null)} />
+            {CAPOS.map((n) => (
+              <Chip key={n} label={String(n)} testID={`capo-option-${n}`} checked={song.capo === n} onPress={() => setInfo('capo', n)} />
+            ))}
+          </View>
+          {song.capo ? (
+            <Text style={styles.note} testID="capo-note">
+              {song.key ? `You play ${song.key} shapes. The song sounds in ${soundingKey(song)}.` : 'Write the chords as the shapes you play.'}
+            </Text>
+          ) : null}
+          <Text style={styles.label}>Time signature</Text>
+          <View accessibilityRole="radiogroup" style={styles.chips}>
+            <Chip label="Not set" testID="meter-option-none" checked={!song.meter} onPress={() => setInfo('meter', null)} />
+            {meters.map((m) => (
+              <Chip key={m} label={m} testID={`meter-option-${m}`} checked={song.meter === m} onPress={() => setInfo('meter', m)} />
+            ))}
+          </View>
+          {CREDITS.map(({ field, label, max }) => (
+            <View key={field}>
+              <Text style={styles.label}>{label}</Text>
+              <TextField testID={`info-${field}`} style={styles.input} value={song[field] ?? ''} onChangeText={(text) => setInfo(field, text)} maxLength={max} accessibilityLabel={label} />
+            </View>
+          ))}
           <Pressable testID="details-done" style={styles.done} onPress={close} accessibilityRole="button">
             <Text style={styles.doneText}>Done</Text>
           </Pressable>
@@ -135,7 +171,7 @@ function Chip({ label, testID, checked, onPress }: { label: string; testID: stri
       style={[styles.chip, checked && styles.chipOn]}
       onPress={onPress}
       accessibilityRole="radio"
-      accessibilityState={{ checked }}
+      aria-checked={checked}
       accessibilityLabel={label}
     >
       <Text style={[styles.chipText, checked && styles.chipTextOn]}>{label}</Text>
@@ -158,10 +194,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0,
     borderColor: color.border,
   },
-  sheetInner: { padding: 18, paddingBottom: 28 },
+  sheetInner: { padding: 18, paddingTop: 4, paddingBottom: 28 },
   heading: { fontSize: 22, fontWeight: '800', color: color.ink, marginBottom: 12 },
   label: { fontSize: 13, fontWeight: '700', color: color.muted, marginTop: 8, marginBottom: 6 },
   input: { paddingHorizontal: 12 },
+  note: { marginTop: 8, fontSize: 13, lineHeight: 18, color: color.muted },
   groups: { gap: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {

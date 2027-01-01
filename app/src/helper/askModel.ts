@@ -49,6 +49,8 @@ export const ASK_COPY = {
   skip: 'Skip',
   stale: 'Some songs changed while the helper worked. Check the list before you apply.',
   nothingApplied: 'Nothing could be applied. The songs changed. Ask again.',
+  unreadableBand: 'A song could not be read, so the band cannot be deleted.',
+  skipBandRow: 'Skip that row to apply the rest.',
 } as const;
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -89,7 +91,7 @@ export const withKeeps = (rows: readonly ProposalRow[], keeps: Record<string, bo
 export const keptCount = (rows: readonly ProposalRow[], keeps: Record<string, boolean>): number => rows.filter((r) => keeps[r.id] ?? r.keep).length;
 
 /**
- * True when a song or album that a kept row names changed since the helper started (a different updatedAt, or
+ * True when a song, album or band that a kept row names changed since the helper started (a different updatedAt, or
  * added or gone). A change to something no kept row names does not count.
  */
 export function changedWhileWorking(base: AppState, current: AppState, rows: readonly ProposalRow[]): boolean {
@@ -97,5 +99,5 @@ export function changedWhileWorking(base: AppState, current: AppState, rows: rea
   if (kept.length === 0) return false;
   // A dry run on the current state: it only reads which named items differ from `base`.
   const dry = applyProposal(current, kept, { now: 0, makeId: () => 'dry-run' }, base);
-  return dry.changedSince.songs.length + dry.changedSince.albums.length > 0;
+  return Object.values(dry.changedSince).some((ids) => ids.length > 0);
 }

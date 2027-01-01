@@ -21,12 +21,20 @@ interface Props {
   onOpenSong: (id: ID) => void;
   onBandAction: OnBandAction;
   onDelete: () => Promise<boolean>;
+  /** "Ask for players": set only while the helper is on. */
+  onAsk?: () => void;
 }
 
 /** One saved band (#215): its name, its players and the songs that use it. Edits have no Undo. */
-export function BandScreen({ band, entries, openId, width, onOpenSong, onBandAction, onDelete }: Props) {
+export function BandScreen({ band, entries, openId, width, onOpenSong, onBandAction, onDelete, onAsk }: Props) {
   const insets = useSafeAreaInsets();
   const [name, setName] = useState(band.name);
+  // A rename from outside (the helper, its Undo) shows here, so leaving never writes the old name back.
+  const [seenName, setSeenName] = useState(band.name);
+  if (seenName !== band.name) {
+    setSeenName(band.name);
+    setName(band.name);
+  }
   // The player whose removal is being asked about, held by object so it cannot move to another row.
   const [asking, setAsking] = useState<Player | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -104,11 +112,14 @@ export function BandScreen({ band, entries, openId, width, onOpenSong, onBandAct
             onKeep={() => setAsking(null)}
           />
         ))}
-        {band.players.length < PLAYERS_MAX ? (
-          <View style={styles.row}>
+        <View style={styles.row}>
+          {band.players.length < PLAYERS_MAX ? (
             <Button label="Add player" testID="instrument-add" plus onPress={() => setPlayers([...band.players, { instrument: '' }])} disabled={busy} />
-          </View>
-        ) : null}
+          ) : null}
+          {onAsk ? (
+            <Button label="Ask for players" testID="band-ask" onPress={() => { commitName(); onAsk(); }} disabled={busy} />
+          ) : null}
+        </View>
         <Text style={soundStyles.hint}>A change here changes the band in every song that uses it.</Text>
       </View>
 

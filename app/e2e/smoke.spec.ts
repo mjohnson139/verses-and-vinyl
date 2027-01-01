@@ -1010,7 +1010,8 @@ test.describe('chords', () => {
 test('back up my songs downloads one zip with a file per song', async ({ page }) => {
   await page.getByTestId('menu').click();
   await expect(page.getByTestId('backup')).toBeDisabled();
-  await page.getByLabel('Close menu').click();
+  // Under the menu, which is as tall as the middle of the screen.
+  await page.getByLabel('Close menu').click({ position: { x: 20, y: 800 } });
   await expect(page.getByTestId('menu-sheet')).toHaveCount(0);
   await createSong(page, 'Morning Light', 'First line\nSecond line');
   await createSong(page, 'AC/DC tribute', 'Loud line');

@@ -1,5 +1,5 @@
 import { isBlankSong, newId } from '@verses-and-vinyl/domain';
-import type { AppState as ActionState, Album, Band, ID, Player, ProposalRow, Song, SongView } from '@verses-and-vinyl/domain';
+import type { AppState as ActionState, Album, Band, ID, Player, ProposalRow, Song, SongTextInput, SongView } from '@verses-and-vinyl/domain';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -9,9 +9,10 @@ import { LayoutAnimationConfig } from 'react-native-reanimated';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { checkMessage, createUpdater } from './src/build/updater';
 import { realUpdatesPort } from './src/build/updatesPort';
+import type { AskAbout } from './src/helper/appHelper';
 import { AskSheet } from './src/helper/AskSheet';
 import type { AskPrefill } from './src/helper/AskSheet';
-import { runApplyFlow, runAskFlow, stepOnto } from './src/helper/askFlow';
+import { moveStep, runApplyFlow, runAskFlow, stepTouchesSong } from './src/helper/askFlow';
 import type { AskReview, AskStep } from './src/helper/askFlow';
 import { appliedText, ASK_COPY, skippedLine } from './src/helper/askModel';
 import { createLibraryLoader, discardCommitted } from './src/helper/askLibrary';
@@ -23,6 +24,7 @@ import { createAutosave } from './src/library/autosave';
 import { keepingPlayers, songsOfBand, stepKeepingPlayers, withoutDeletedBand } from './src/library/deletedBands';
 import { backUpSongs, UNSAVED_CHANGES } from './src/library/backup';
 import { useIncomingFiles } from './src/library/incomingShare';
+import { ImportTextSheet } from './src/library/ImportTextSheet';
 import { pickFiles } from './src/library/pickFiles';
 import { RESTORE_FAILED, restoreSongs } from './src/library/restore';
 import type { IncomingFile } from './src/library/restore';
@@ -36,6 +38,8 @@ import { AlbumScreen } from './src/screens/AlbumScreen';
 import { AlbumsScreen } from './src/screens/AlbumsScreen';
 import { BandsScreen } from './src/screens/BandsScreen';
 import { EditorScreen } from './src/screens/EditorScreen';
+import type { EditorMode } from './src/editor/ModeSwitch';
+import { Toast } from './src/ui/Toast';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { store } from './src/store';
@@ -90,6 +94,9 @@ export default function App() {
   const helperOn = useHelperEnabled();
   const [askOpen, setAskOpen] = useState(false);
   const [askPrefill, setAskPrefill] = useState<AskPrefill>({ id: 0, text: '' });
+  const askAbout = useRef<AskAbout>({});
+  // The open song's tab, so the editor keeps it when Ask puts a changed copy of the song in.
+  const [editorMode, setEditorMode] = useState<EditorMode>('lyrics');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [albums, setAlbums] = useState<Album[]>([]);
   const [bands, setBands] = useState<Band[]>([]);
@@ -110,7 +117,7 @@ export default function App() {
   // Add to album: the song it is for stays set while the sheet closes.
   const [addToId, setAddToId] = useState<ID | null>(null);
   const [addOpen, setAddOpen] = useState(false);
-  const [albumToast, setAlbumToast] = useState<{ text: string; onUndo: () => void } | null>(null);
+  const [albumToast, setAlbumToast] = useState<{ text: string; onUndo?: () => void; fromAsk?: boolean } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const layout = layoutFor(useWindowDimensions().width);
   const split = layout === 'split';
@@ -248,6 +255,7 @@ export default function App() {
     },
     [autosave],
   );
+  const [importOpen, setImportOpen] = useState(false);
   const onRestore = useCallback(async () => {
     let files: IncomingFile[] | null;
     try {
@@ -506,6 +514,7 @@ export default function App() {
     if (song !== incoming) autosave.queue(song);
     editing.current = song;
     setSettingsOpen(false);
+    setEditorMode('lyrics');
     setOpen(song);
   };
   // In two panes a song can be open while another is picked: leave it first, as Back does (saves it, drops it if blank).
@@ -519,6 +528,22 @@ export default function App() {
     const made = runAction({ songs: [], albums: [], bands: bandsRef.current }, 'newSong', {});
     const song = made.ok ? made.state.songs[0] : undefined;
     if (song) edit(song);
+  };
+  const onImportText = async (input: SongTextInput): Promise<boolean> => {
+    showToast(null);
+    await leaveOpen();
+    const made = runAction({ songs: [], albums: [], bands: bandsRef.current }, 'importSong', input);
+    const song = made.ok ? made.state.songs[0] : undefined;
+    if (!song) return false;
+    // Saved at once, unlike a new blank song: it has words already, and the editor saves only on a change.
+    edits.current++;
+    autosave.queue(song);
+    await autosave.flush(song.id);
+    const stored = await store.listSongs().catch(() => null);
+    setEntries((list) => upsertEntry(list, song, stored?.find((e) => e.id === song.id)?.createdAt ?? song.updatedAt));
+    setImportOpen(false);
+    edit(song);
+    return true;
   };
   const onOpen = async (id: ID) => {
     if (split && editing.current?.id === id) return;
@@ -581,7 +606,9 @@ export default function App() {
     const entry: Step | undefined = deleted ? { kind: 'delete', song: deleted.song, placed: deleted.placed } : undoable[undoable.length - 1];
     if (!entry) return;
     if (entry.kind === 'ask') return moveAsk(entry, 'undo');
-    const { song, placed } = entry;
+    const { placed } = entry;
+    // The song may name a band that an Ask delete removed since.
+    const song = heal(entry.song);
     edits.current++;
     try {
       // The song comes back with its places on the albums that still exist.
@@ -627,6 +654,10 @@ export default function App() {
   const commitAsk = async (before: ActionState, after: ActionState) => {
     try {
       await discardCommitted(autosave, await commitState(store, before, after));
+      // A song that comes in later (Undo, a backup) may still name a band this write removed.
+      for (const band of before.bands ?? []) {
+        if (after.bands && !after.bands.some((b) => b.id === band.id)) deletedBandsRef.current.set(band.id, band.players);
+      }
     } catch (e) {
       resyncAlbums();
       resyncBands();
@@ -663,15 +694,25 @@ export default function App() {
   const showStepToast = (text: string, onUndo: () => void) => {
     clearTimeout(toastTimer.current);
     setDeleted(null);
-    setAlbumToast({ text, onUndo });
+    setAlbumToast({ text, onUndo, fromAsk: true });
     toastTimer.current = setTimeout(() => setAlbumToast(null), TOAST_MS);
   };
   // Undo or Redo of one Apply: the items it touched go back (or forward) through commitState. Items edited since stay as they are.
   const moveAsk = async (entry: AskStepEntry, direction: 'undo' | 'redo') => {
     edits.current++;
     try {
-      const { state: before } = await loadFullState();
-      const after = stepOnto(before, entry.step, direction);
+      const loaded = await loadFullState();
+      const before = loaded.state;
+      const after = moveStep(loaded, entry.step, direction);
+      if (!after) {
+        // Nothing moved, so the step stays where it was.
+        if (direction === 'redo') setRedoable((list) => [...list, entry]);
+        clearTimeout(toastTimer.current);
+        setDeleted(null);
+        setAlbumToast({ text: ASK_COPY.unreadableBand, fromAsk: true });
+        toastTimer.current = setTimeout(() => setAlbumToast(null), TOAST_MS);
+        return;
+      }
       await commitAsk(before, after);
       await showWritten(before, after, false);
       setAlbumToast(null);
@@ -685,12 +726,25 @@ export default function App() {
       setStatus('error');
     }
   };
-  const openAsk = (text = '') => {
+  const openAsk = (text = '', about: AskAbout = {}) => {
+    askAbout.current = about;
     setAskPrefill((p) => ({ id: p.id + 1, text }));
     setAskOpen(true);
   };
+  // "Ask for players" (#217), from the Band card of the open song.
+  const askForSongBand = () => {
+    const song = editing.current;
+    if (!song) return;
+    // A new, untouched song is not saved yet, and the helper reads only saved songs.
+    if (!entriesRef.current.some((e) => e.id === song.id)) autosave.queue(song);
+    openAsk('Suggest a band for this song: ', { songId: song.id });
+  };
+  const askForPlayers = (bandId: ID) => {
+    const band = bandsRef.current.find((b) => b.id === bandId);
+    if (band) openAsk(`Suggest players for the band ${band.name}: `, { bandId });
+  };
   const onAskRun = (ask: string, signal: AbortSignal, onText: (textSoFar: string) => void) =>
-    runAskFlow({ provider: getChatProvider(), loadState: loadFullState, createdAt: createdAtById, now: Date.now, makeId: newId }, ask, signal, onText);
+    runAskFlow({ provider: getChatProvider(), loadState: loadFullState, createdAt: createdAtById, now: Date.now, makeId: newId, about: askAbout.current }, ask, signal, onText);
   // Apply: the kept rows run on the library as it is now, are written once, and become one step of Undo.
   const askApplying = useRef(false);
   const onAskApply = async (review: AskReview, rows: ProposalRow[]): Promise<string | null> => {
@@ -701,6 +755,7 @@ export default function App() {
     try {
       const out = await runApplyFlow({ loadState: loadFullState, commit: commitAsk, now: Date.now, makeId: newId }, review, rows);
       if (out.kind === 'notSaved') return UNSAVED_CHANGES;
+      if (out.kind === 'unreadable') return out.message;
       if (out.kind === 'nothing') return ASK_COPY.nothingApplied;
       await showWritten(out.before, out.after, rows.some((r) => r.keep && r.name === 'newSong'));
       const entry: AskStepEntry = { kind: 'ask', step: out.step };
@@ -718,6 +773,20 @@ export default function App() {
     } finally {
       askApplying.current = false;
     }
+  };
+
+  // The editor's Undo and Redo also reach the last Ask step when it changed the open song or its band (Matt, 2027-01-01).
+  const lastUndo = deleted ? undefined : undoable[undoable.length - 1];
+  const lastRedo = redoable[redoable.length - 1];
+  const editorUndo = open && lastUndo?.kind === 'ask' && stepTouchesSong(lastUndo.step, open) ? lastUndo : undefined;
+  const editorRedo = open && lastRedo?.kind === 'ask' && stepTouchesSong(lastRedo.step, open) ? lastRedo : undefined;
+  const onEditorAskUndo = () => {
+    if (editorUndo) void moveAsk(editorUndo, 'undo');
+  };
+  const onEditorAskRedo = () => {
+    if (!editorRedo) return;
+    setRedoable((list) => list.filter((e) => e !== editorRedo));
+    void moveAsk(editorRedo, 'redo');
   };
 
   // ---- Bands (#215) ----
@@ -808,6 +877,7 @@ export default function App() {
       onOpenSong={openFromBands}
       onBandAction={runBandAction}
       onDeleteBand={removeBand}
+      onAskPlayers={helperOn ? askForPlayers : undefined}
     />
   ) : null;
 
@@ -823,7 +893,7 @@ export default function App() {
                 {split || !open ? (
                   <View style={split ? styles.listPane : styles.root} {...hidden}>
                     {/* My Songs stays mounted under the album screens, so Back finds it where it was left. */}
-                    <LibraryScreen albums={albums} view={view} onView={setView} onOpenAlbum={setOpenAlbumId} onOpenAlbums={() => setAlbumsOpen(true)} onOpenDemos={() => setDemosOpen(true)} bandCount={bands.length} onOpenBands={() => setBandsView({ bandId: null, overSong: false })} onAddToAlbum={addToAlbum} entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={albumsOpen || demosOpen || openAlbum || bandsView ? null : notice} covered={albumsOpen || demosOpen || !!openAlbum || !!bandsView} history={{ canUndo: undoable.length > 0, canRedo: redoable.length > 0, onUndo, onRedo }} onAsk={openAsk} />
+                    <LibraryScreen albums={albums} view={view} onView={setView} onOpenAlbum={setOpenAlbumId} onOpenAlbums={() => setAlbumsOpen(true)} onOpenDemos={() => setDemosOpen(true)} bandCount={bands.length} onOpenBands={() => setBandsView({ bandId: null, overSong: false })} onAddToAlbum={addToAlbum} entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onImportText={() => setImportOpen(true)} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={albumsOpen || demosOpen || openAlbum || bandsView ? null : notice} covered={albumsOpen || demosOpen || !!openAlbum || !!bandsView} history={{ canUndo: undoable.length > 0, canRedo: redoable.length > 0, onUndo, onRedo }} onAsk={openAsk} />
                     {albumsOpen ? (
                       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal={!openAlbum}>
                         <AlbumsScreen albums={albums} entries={entries} onBack={() => setAlbumsOpen(false)} onOpenAlbum={setOpenAlbumId} />
@@ -850,7 +920,7 @@ export default function App() {
                   <View style={styles.root} {...hidden}>
                     {/* `open` changes only when the app itself replaces the song (a helper change, an Undo), never per keystroke:
                         a keystroke would remount the editor and lose the cursor. */}
-                    <EditorScreen key={`${open.id}:${open.updatedAt}`} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} hideBack={split} backTo={bandsView ? 'Bands' : openAlbum ? 'Album' : demosOpen ? 'Demos' : albumsOpen ? 'Albums' : 'My Songs'} column={columnFor(layout)} onAddToAlbum={() => addToAlbum(open.id)} onEditBand={openBandFromCard} heal={heal} bands={bands} onBandAction={runBandAction} otherSongs={entries.filter((e) => e.id !== open.id)} />
+                    <EditorScreen key={`${open.id}:${open.updatedAt}`} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} hideBack={split} backTo={bandsView ? 'Bands' : openAlbum ? 'Album' : demosOpen ? 'Demos' : albumsOpen ? 'Albums' : 'My Songs'} column={columnFor(layout)} onAddToAlbum={() => addToAlbum(open.id)} onEditBand={openBandFromCard} onAskBand={helperOn ? askForSongBand : undefined} initialMode={editorMode} onModeChange={setEditorMode} heal={heal} askHistory={{ canUndo: !!editorUndo, canRedo: !!editorRedo, onUndo: onEditorAskUndo, onRedo: onEditorAskRedo }} bands={bands} onBandAction={runBandAction} otherSongs={entries.filter((e) => e.id !== open.id)} />
                   </View>
                 ) : split ? (
                   <View style={[styles.root, styles.none]} testID="no-song-open" {...hidden}>
@@ -871,6 +941,9 @@ export default function App() {
                 ) : null}
               </View>
             </LayoutAnimationConfig>
+            <ImportTextSheet open={importOpen} onClose={() => setImportOpen(false)} onAdd={onImportText} />
+            {/* My Songs shows the Apply toast; where it is covered, the toast and its Undo show here. */}
+            {albumToast?.fromAsk && (bandsView || (!split && open)) ? <Toast text={albumToast.text} onUndo={albumToast.onUndo} /> : null}
             <AddToAlbumSheet visible={addOpen} songId={addToId} albums={albums} onAction={runAlbumAction} onClose={() => setAddOpen(false)} />
             {helperOn ? <AskSheet open={askOpen} prefill={askPrefill} onClose={() => setAskOpen(false)} onAsk={onAskRun} onApply={onAskApply} /> : null}
             <StatusBar style="dark" />

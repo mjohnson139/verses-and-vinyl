@@ -28,11 +28,13 @@ export const maskedKey = (tail: string) => `••••••••${tail}`;
 
 const PROVIDER_NAME: Record<Provider, string> = { anthropic: 'Anthropic', openrouter: 'OpenRouter' };
 
+const BANDS_SENT = 'For each band, it sends the name, the players and the songs that use it.';
+
 /** What the app sends, and where, for each provider (epic #162 R6). */
 export const SENDS_LINE: Record<Provider, string> = {
-  anthropic: 'When it is on, the app sends a song and your key to Anthropic only when you ask the helper.',
+  anthropic: `When it is on, the app sends a song, your bands and your key to Anthropic only when you ask the helper. ${BANDS_SENT}`,
   openrouter:
-    'When it is on, the app sends a song and your key to OpenRouter only when you ask the helper. OpenRouter sends the song on to the company that runs the model you pick.',
+    `When it is on, the app sends a song, your bands and your key to OpenRouter only when you ask the helper. ${BANDS_SENT} OpenRouter sends the song and the bands on to the company that runs the model you pick.`,
 };
 
 type Picker = { open: boolean; models: OrModel[]; loading: boolean; failed: boolean };

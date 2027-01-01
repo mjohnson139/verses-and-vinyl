@@ -17,10 +17,10 @@ const SLIDE = Platform.OS === 'web' ? undefined : LinearTransition.springify().s
 const LEAVE = Platform.OS === 'web' ? undefined : FadeOut.duration(duration.quick).easing(easing.exit);
 
 /** The "⋯" at the end of a section's header: opens the Arrange sheet. */
-export function ArrangeButton({ name, onPress }: { name: string; onPress: () => void }) {
+export function ArrangeButton({ name, onPress, tight = false }: { name: string; onPress: () => void; /** Another button before it takes the free room. */ tight?: boolean }) {
   return (
     <Pressable
-      style={({ pressed }) => [styles.more, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.more, tight && styles.tight, pressed && styles.pressed]}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={arrangeButtonLabel(name)}
@@ -137,6 +137,7 @@ function IconButton({ label, disabled = false, onPress, testID, children }: { la
 
 const styles = StyleSheet.create({
   more: { width: 44, height: 36, marginLeft: 'auto', alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
+  tight: { marginLeft: 0 },
   pressed: { backgroundColor: color.pressed },
   sheet: { backgroundColor: color.card, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   inner: { paddingTop: 8, paddingHorizontal: 18, flexShrink: 1 },

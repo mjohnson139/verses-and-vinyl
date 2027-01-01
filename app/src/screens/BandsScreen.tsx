@@ -27,12 +27,14 @@ interface Props {
   onBandAction: OnBandAction;
   /** Deletes the band and gives its songs its players. False when it could not. */
   onDeleteBand: (id: ID) => Promise<boolean>;
+  /** "Ask for players" for a band: set only while the helper is on. */
+  onAskPlayers?: (id: ID) => void;
 }
 
 const SIDE = 18;
 
 /** Every saved band (#215): the list, or one band. The same view on a phone and in the tablet's list pane. */
-export function BandsScreen({ bands, entries, bandId, openId, backLabel, onBack, onOpenBand, onOpenSong, onBandAction, onDeleteBand }: Props) {
+export function BandsScreen({ bands, entries, bandId, openId, backLabel, onBack, onOpenBand, onOpenSong, onBandAction, onDeleteBand, onAskPlayers }: Props) {
   const insets = useSafeAreaInsets();
   // The pane's own width: a tablet's list pane is narrow in a wide window.
   const [width, setWidth] = useState(0);
@@ -53,7 +55,7 @@ export function BandsScreen({ bands, entries, bandId, openId, backLabel, onBack,
         </View>
       </View>
       {band ? (
-        width ? <BandScreen key={band.id} band={band} entries={entries} openId={openId} width={width} onOpenSong={onOpenSong} onBandAction={onBandAction} onDelete={async () => {
+        width ? <BandScreen key={band.id} band={band} entries={entries} openId={openId} width={width} onOpenSong={onOpenSong} onBandAction={onBandAction} onAsk={onAskPlayers && (() => onAskPlayers(band.id))} onDelete={async () => {
           const done = await onDeleteBand(band.id);
           if (done) onBack();
           return done;

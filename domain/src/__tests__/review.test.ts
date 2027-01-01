@@ -215,3 +215,20 @@ describe('keptCount', () => {
     expect(keptCount(r, (i) => i === 1)).toBe(1);
   });
 });
+
+describe('start times and chord shapes (#261)', () => {
+  const old = (): Song => ({ ...paperPlanets(), shapes: { G: [3, 2, 0, 0, 3, 3] }, arrangement: paperPlanets().arrangement.map((o, i) => ({ ...o, startsAt: i * 10 })) });
+  it('are shown and restored, each on its own', () => {
+    const now = paperPlanets();
+    const r = buildReview(now, snapshotOf(old()));
+    expect(r.changes.map((c) => c.type === 'meta' && c.field)).toEqual(['shapes', 'startTimes']);
+    const all = applyChanges(now, r);
+    expect([all.shapes, all.arrangement.map((o) => o.startsAt)]).toEqual([old().shapes, old().arrangement.map((o) => o.startsAt)]);
+    expect(applyChanges(now, r, (i) => i === 0).arrangement).toEqual(now.arrangement);
+    expect(applyChanges(old(), buildReview(old(), snapshotOf(now))).shapes).toBeUndefined();
+  });
+  it('a part that comes back brings its time', () => {
+    const now = { ...old(), arrangement: old().arrangement.slice(0, 1) };
+    expect(applyChanges(now, buildReview(now, snapshotOf(old()))).arrangement.map((o) => o.startsAt)).toEqual(old().arrangement.map((o) => o.startsAt));
+  });
+});
