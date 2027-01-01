@@ -1,4 +1,10 @@
-import { chordSheetHtml, displayTitle } from "@verses-and-vinyl/domain";
+import {
+  LEAD_SHEET_MARGIN_MM,
+  chordSheetHtml,
+  displayTitle,
+  leadSheetHtml,
+  songWithBand,
+} from "@verses-and-vinyl/domain";
 import type { Band, Song } from "@verses-and-vinyl/domain";
 import { useEffect, useRef, useState } from "react";
 import type { TextStyle } from "react-native";
@@ -31,6 +37,7 @@ import {
   copyLabel,
   exportSubtitle,
   exportText,
+  hasLeadSheet,
   hasWords,
   sunoBoxes,
   sunoTooLong,
@@ -153,6 +160,7 @@ export function ExportSheet({
 
   const text = exportText(song, format, bands);
   const words = hasWords(song);
+  const sheet = open && hasLeadSheet(song);
   const flash = (message: string) => {
     clearTimeout(timer.current);
     setToast(message);
@@ -187,6 +195,17 @@ export function ExportSheet({
     if (!words) return flash(NOTHING_TO_COPY);
     try {
       await printHtml(chordSheetHtml(song));
+    } catch {
+      flash(PRINT_FAILED);
+    }
+  };
+
+  const printLeadSheet = async () => {
+    try {
+      await printHtml(
+        leadSheetHtml(songWithBand(song, bands)),
+        LEAD_SHEET_MARGIN_MM,
+      );
     } catch {
       flash(PRINT_FAILED);
     }
@@ -320,16 +339,28 @@ export function ExportSheet({
           >
             <Text style={styles.shareText}>Share</Text>
           </Pressable>
-          <Pressable
-            style={[styles.print, !words && styles.off]}
-            onPress={print}
-            disabled={!words}
-            testID="export-print"
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !words }}
-          >
-            <Text style={styles.printText}>Print chord sheet</Text>
-          </Pressable>
+          <View style={styles.printRow}>
+            <Pressable
+              style={[styles.print, !words && styles.off]}
+              onPress={print}
+              disabled={!words}
+              testID="export-print"
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !words }}
+            >
+              <Text style={styles.printText}>Print chord sheet</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.print, !sheet && styles.off]}
+              onPress={printLeadSheet}
+              disabled={!sheet}
+              testID="export-lead-sheet"
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !sheet }}
+            >
+              <Text style={styles.printText}>Print lead sheet</Text>
+            </Pressable>
+          </View>
         </View>
       </Sheet>
       {toast ? <Toast text={toast} bottom={insets.bottom + 28} /> : null}
@@ -497,9 +528,11 @@ const styles = StyleSheet.create({
   copyDone: { backgroundColor: color.pink, borderColor: color.pink },
   copyText: { fontSize: 13, fontWeight: "800", color: color.ink },
   copyTextDone: { color: "#FFFFFF" },
+  printRow: { flexDirection: "row", gap: 10, marginTop: 10 },
   print: {
+    flex: 1,
     minHeight: 48,
-    marginTop: 10,
+    paddingHorizontal: 4,
     borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
@@ -507,6 +540,11 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: color.border,
   },
-  printText: { fontSize: 16, fontWeight: "800", color: color.ink },
+  printText: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: color.ink,
+    textAlign: "center",
+  },
   off: { opacity: 0.4 },
 });

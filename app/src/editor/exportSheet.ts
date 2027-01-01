@@ -1,4 +1,4 @@
-import { SUNO_LYRICS_MAX, songWithBand, soundBrief, soundPrompt, sunoShareText, sunoText, toChordPro, toLyrics } from '@verses-and-vinyl/domain';
+import { SUNO_LYRICS_MAX, leadSheet, songWithBand, soundBrief, soundPrompt, sunoShareText, sunoText, toChordPro, toLyrics } from '@verses-and-vinyl/domain';
 import type { Band, Song } from '@verses-and-vinyl/domain';
 
 /** Ported from prototype `exportHTML` and `exportText`: Lyrics, ChordPro, the Sound prompt and the Sound brief. */
@@ -21,6 +21,11 @@ export const SHARE_FAILED = "Couldn't share here. Use Copy instead";
 /** ChordPro always has a title line, so a song is empty when it has no lyric text. */
 export function hasWords(song: Song): boolean {
   return toLyrics(song) !== '';
+}
+
+/** A lead sheet can hold bar maps with no words, such as an instrumental. */
+export function hasLeadSheet(song: Song): boolean {
+  return leadSheet(song).sections.length > 0;
 }
 
 /** The text to share or copy; '' when there is nothing to export, so the placeholder shows. */
