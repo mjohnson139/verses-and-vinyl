@@ -1,5 +1,5 @@
 import type { ChordAnchor, Change, ID, Review, SectionKind } from '@verses-and-vinyl/domain';
-import { keptCount } from '@verses-and-vinyl/domain';
+import { chartText, keptCount } from '@verses-and-vinyl/domain';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -81,6 +81,13 @@ export function CompareView({ review, summary, onClose, onRestore }: Props) {
       {extra}
     </View>
   );
+  const chartChange = (c: Extract<Change, { type: 'chart' }>) => (
+    <>
+      <Text style={styles.label}>Bars and playing note</Text>
+      <Text style={[styles.value, styles.oldLine, styles.oldText]}>{chartText(c.from) || 'not set'}</Text>
+      <Text style={[styles.value, styles.newLine]}>{chartText(c.to) || 'not set'}</Text>
+    </>
+  );
   const sectionKind = (id: ID): SectionKind => review.base.sections[id]?.kind ?? review.proposal.sections.find((p) => p.id === id)?.kind ?? 'verse';
 
   return (
@@ -143,6 +150,7 @@ export function CompareView({ review, summary, onClose, onRestore }: Props) {
                   </View>
                 );
               }
+              const chart = review.changes.findIndex((c) => c.type === 'chart' && c.sectionId === id);
               const rename = review.changes.findIndex((c) => c.type === 'rename' && c.sectionId === id);
               const items = review.merged[id] ?? base.lines.map((l) => ({ kind: 'same' as const, from: l }));
               return (
@@ -161,6 +169,7 @@ export function CompareView({ review, summary, onClose, onRestore }: Props) {
                     tag(base.kind, base.name)
                   )}
                   <View style={styles.card}>
+                    {chart >= 0 ? toggleRow(chart, chartChange(review.changes[chart] as Extract<Change, { type: 'chart' }>)) : null}
                     {items.map((it, k) => {
                       if (it.kind === 'same') return <View key={k}>{line(it.from, 'same')}</View>;
                       return (

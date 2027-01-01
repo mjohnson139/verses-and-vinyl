@@ -1,5 +1,5 @@
 import { isBlankSong, newId } from '@verses-and-vinyl/domain';
-import type { AppState as ActionState, Album, Band, ID, Player, ProposalRow, Song, SongView } from '@verses-and-vinyl/domain';
+import type { AppState as ActionState, Album, Band, ID, Player, ProposalRow, Song, SongTextInput, SongView } from '@verses-and-vinyl/domain';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -24,6 +24,7 @@ import { createAutosave } from './src/library/autosave';
 import { keepingPlayers, songsOfBand, stepKeepingPlayers, withoutDeletedBand } from './src/library/deletedBands';
 import { backUpSongs, UNSAVED_CHANGES } from './src/library/backup';
 import { useIncomingFiles } from './src/library/incomingShare';
+import { ImportTextSheet } from './src/library/ImportTextSheet';
 import { pickFiles } from './src/library/pickFiles';
 import { RESTORE_FAILED, restoreSongs } from './src/library/restore';
 import type { IncomingFile } from './src/library/restore';
@@ -252,6 +253,7 @@ export default function App() {
     },
     [autosave],
   );
+  const [importOpen, setImportOpen] = useState(false);
   const onRestore = useCallback(async () => {
     let files: IncomingFile[] | null;
     try {
@@ -524,6 +526,22 @@ export default function App() {
     const made = runAction({ songs: [], albums: [], bands: bandsRef.current }, 'newSong', {});
     const song = made.ok ? made.state.songs[0] : undefined;
     if (song) edit(song);
+  };
+  const onImportText = async (input: SongTextInput): Promise<boolean> => {
+    showToast(null);
+    await leaveOpen();
+    const made = runAction({ songs: [], albums: [], bands: bandsRef.current }, 'importSong', input);
+    const song = made.ok ? made.state.songs[0] : undefined;
+    if (!song) return false;
+    // Saved at once, unlike a new blank song: it has words already, and the editor saves only on a change.
+    edits.current++;
+    autosave.queue(song);
+    await autosave.flush(song.id);
+    const stored = await store.listSongs().catch(() => null);
+    setEntries((list) => upsertEntry(list, song, stored?.find((e) => e.id === song.id)?.createdAt ?? song.updatedAt));
+    setImportOpen(false);
+    edit(song);
+    return true;
   };
   const onOpen = async (id: ID) => {
     if (split && editing.current?.id === id) return;
@@ -873,7 +891,7 @@ export default function App() {
                 {split || !open ? (
                   <View style={split ? styles.listPane : styles.root} {...hidden}>
                     {/* My Songs stays mounted under the album screens, so Back finds it where it was left. */}
-                    <LibraryScreen albums={albums} view={view} onView={setView} onOpenAlbum={setOpenAlbumId} onOpenAlbums={() => setAlbumsOpen(true)} onOpenDemos={() => setDemosOpen(true)} bandCount={bands.length} onOpenBands={() => setBandsView({ bandId: null, overSong: false })} onAddToAlbum={addToAlbum} entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={albumsOpen || demosOpen || openAlbum || bandsView ? null : notice} covered={albumsOpen || demosOpen || !!openAlbum || !!bandsView} history={{ canUndo: undoable.length > 0, canRedo: redoable.length > 0, onUndo, onRedo }} onAsk={openAsk} />
+                    <LibraryScreen albums={albums} view={view} onView={setView} onOpenAlbum={setOpenAlbumId} onOpenAlbums={() => setAlbumsOpen(true)} onOpenDemos={() => setDemosOpen(true)} bandCount={bands.length} onOpenBands={() => setBandsView({ bandId: null, overSong: false })} onAddToAlbum={addToAlbum} entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onImportText={() => setImportOpen(true)} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={albumsOpen || demosOpen || openAlbum || bandsView ? null : notice} covered={albumsOpen || demosOpen || !!openAlbum || !!bandsView} history={{ canUndo: undoable.length > 0, canRedo: redoable.length > 0, onUndo, onRedo }} onAsk={openAsk} />
                     {albumsOpen ? (
                       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal={!openAlbum}>
                         <AlbumsScreen albums={albums} entries={entries} onBack={() => setAlbumsOpen(false)} onOpenAlbum={setOpenAlbumId} />
@@ -921,6 +939,7 @@ export default function App() {
                 ) : null}
               </View>
             </LayoutAnimationConfig>
+            <ImportTextSheet open={importOpen} onClose={() => setImportOpen(false)} onAdd={onImportText} />
             {/* My Songs shows the Apply toast; where it is covered, the toast and its Undo show here. */}
             {albumToast?.fromAsk && (bandsView || (!split && open)) ? <Toast text={albumToast.text} onUndo={albumToast.onUndo} /> : null}
             <AddToAlbumSheet visible={addOpen} songId={addToId} albums={albums} onAction={runAlbumAction} onClose={() => setAddOpen(false)} />

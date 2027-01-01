@@ -507,3 +507,41 @@ describe('R4: bands in a restore', () => {
     expect(restoreMessage({ ...c, bandsUnchanged: 1 })).toBe('Every band was already here');
   });
 });
+
+describe('ChordPro and text files (#263)', () => {
+  const chart = '{title: Porch Light}\n{key: G}\n{capo: 2}\n{start_of_verse: Verse 1}\n[G]Leave the [C]light on\n{end_of_verse}\n';
+
+  it('reads a chart file as a new song, with no id of its own', () => {
+    const read = readIncoming([file('porch.cho', chart)], counter(), NOW);
+    expect(read).toMatchObject({ unreadable: 0, newer: 0 });
+    expect(read.songs).toHaveLength(1);
+    expect(read.songs[0]).toMatchObject({ hadId: false, song: { title: 'Porch Light', key: 'G major', capo: 2, updatedAt: NOW } });
+  });
+
+  it('names a song with no title after its file', () => {
+    expect(readIncoming([file('My_Old Song.txt', 'just words\nand more')], counter(), NOW).songs[0]!.song.title).toBe('My Old Song');
+  });
+
+  it('reads charts in a zip, but leaves notes in it alone', () => {
+    const read = readIncoming([{ name: 'songs.zip', bytes: zipOf({ 'set/porch.pro': chart, 'README.txt': 'hello' }) }], counter(), NOW);
+    expect(read.songs.map((s) => s.song.title)).toEqual(['Porch Light']);
+    expect(read.unreadable).toBe(0);
+  });
+
+  it('counts an empty or binary file as unreadable', () => {
+    expect(readIncoming([file('a.cho', '  \n'), file('b.txt', 'PK\u0000\u0001')], counter(), NOW)).toMatchObject({ songs: [], unreadable: 2 });
+  });
+
+  it('finds the same file again: nothing is added twice', () => {
+    const first = readIncoming([file('porch.cho', chart)], counter('a'), NOW).songs[0]!.song;
+    const again = readIncoming([file('porch.cho', chart)], counter('b'), NOW + 5000);
+    const plan = planRestore(again, { ...none, songs: [first] }, NOW + 5000, counter('p'));
+    expect(JSON.stringify(plan)).not.toContain('Porch Light');
+    expect(JSON.stringify(planRestore(again, none, NOW, counter('p')))).toContain('Porch Light');
+  });
+
+  it('says what it left out of a file', () => {
+    const read = readIncoming([file('a.cho', `${chart}{sot}\ne|--0--|\n{eot}\n`)], counter(), NOW);
+    expect(restoreMessage(planRestore(read, none, NOW).counts)).toBe('Added 1 song. Left out: guitar tab');
+  });
+});

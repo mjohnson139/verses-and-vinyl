@@ -4,7 +4,7 @@ import { CATALOG, actionByName, catalogTools, checkSchema } from '..';
 describe('catalog', () => {
   it('makes one tool for each action', () => {
     expect(catalogTools()).toHaveLength(CATALOG.length);
-    expect(CATALOG).toHaveLength(34);
+    expect(CATALOG).toHaveLength(38);
   });
 
   it('has unique names that the model API accepts', () => {
@@ -32,7 +32,7 @@ describe('catalog', () => {
 
   it('covers every domain edit the app calls', () => {
     const covered: Record<string, string> = {
-      createSong: 'newSong', editLineText: 'setLineText', splitLineAt: 'splitLine', joinWithPrevious: 'joinLine', moveOccurrence: 'moveSection',
+      createSong: 'newSong', readSongText: 'importSong', setSongInfo: 'setSongInfo', setSectionChart: 'setBars', setStartTime: 'setStartTime', editLineText: 'setLineText', splitLineAt: 'splitLine', joinWithPrevious: 'joinLine', moveOccurrence: 'moveSection',
       deleteOccurrence: 'removeSection', makeUnique: 'unlinkSection', addSection: 'addSection', repeatChorus: 'repeatChorus', setKey: 'setKey',
       typeBpm: 'setTempo', setBpm: 'setTempo', setSound: 'setSound', setInstrumental: 'setInstrumental', placeChord: 'placeChord',
       changeChordSymbol: 'changeChord', removeChord: 'removeChord', nudgeChord: 'nudgeChord', createAlbum: 'createAlbum', renameAlbum: 'renameAlbum',

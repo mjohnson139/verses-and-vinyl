@@ -9,7 +9,7 @@ export function pickFiles(): Promise<IncomingFile[] | null> {
     const input = document.createElement('input');
     input.type = 'file';
     input.multiple = true;
-    input.accept = '.zip,.json,application/zip,application/json';
+    input.accept = '.zip,.json,.cho,.crd,.chopro,.chordpro,.chord,.pro,.txt,application/zip,application/json,text/plain';
     input.style.display = 'none';
     const done = (files: IncomingFile[] | null) => {
       input.remove();

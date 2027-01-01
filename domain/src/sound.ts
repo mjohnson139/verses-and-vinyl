@@ -7,14 +7,15 @@
  * fixed rules: the tempo, the key's mode, the chords, the sections and how many
  * words a line has. No AI, nothing leaves the device.
  */
+import { soundingKey } from './chart';
 import { parseKey } from './details';
-import { toLyrics } from './export';
+import { SUNO_STYLE_MAX, sunoLyrics, toLyrics } from './export';
 import { playerPrompt } from './bands';
-import { cutText } from './song';
+import { cutText, displayTitle } from './song';
 import type { Song } from './types';
 
-/** The most a sound can hold, as in the prototype and `stored.ts`. */
-export const SOUND_MAX = 600;
+/** The most a sound can hold: what Suno's style box takes (owner, 2027-01-01). The prototype had 600. */
+export const SOUND_MAX = 1000;
 
 /**
  * The Sound box, typed into (prototype `setSongField('sound', …)`). Keeps the
@@ -40,7 +41,7 @@ export function setInstrumental<S extends Pick<Song, 'instrumental'>>(song: S, o
   return !!song.instrumental === on ? song : { ...song, instrumental: on };
 }
 
-const clip = (s: string | undefined) => (s ?? '').trim().replace(/\s+/g, ' ').slice(0, 600);
+const clip = (s: string | undefined) => (s ?? '').trim().replace(/\s+/g, ' ').slice(0, SOUND_MAX);
 
 /** The sections in play order, with their kinds and lines. */
 function played(song: Song) {
@@ -124,7 +125,8 @@ export function soundPrompt(song: Song): string {
     parts.push(feel, key ? (minor ? 'moody and bittersweet' : 'warm and uplifting') : '', ...players, harmony(chordsUsed(song)), structure(song));
   }
   parts.push(song.instrumental ? 'instrumental, no vocals' : typed ? '' : delivery(song));
-  if (song.key) parts.push(`key of ${song.key}`);
+  // What a music tool makes is what the listener hears, so the key includes the capo.
+  if (song.key) parts.push(`key of ${soundingKey(song)}`);
   if (song.bpm) parts.push(`${song.bpm} bpm`);
   return parts.filter(Boolean).join(', ');
 }
@@ -138,13 +140,48 @@ export function soundBrief(song: Song): string {
   if (instruments.length) lines.push(`Band: ${instruments.join('; ')}`);
   lines.push(`Vocals: ${song.instrumental ? 'instrumental, no vocals' : 'sung lyrics'}`);
   if (song.bpm) lines.push(`Tempo: ${song.bpm} bpm`);
-  if (song.key) lines.push(`Key: ${song.key}`);
+  if (song.key) lines.push(`Key: ${soundingKey(song)}`);
+  if (song.meter) lines.push(`Meter: ${song.meter}`);
   const names = played(song).map((s) => s.name);
   if (names.length) lines.push(`Structure: ${names.join(' → ')}`);
   const chords = chordsUsed(song);
-  if (chords.length) lines.push(`Chords: ${chords.join(' ')}`);
+  if (chords.length) lines.push(`Chords: ${chords.join(' ')}${song.capo ? ` (shapes, capo ${song.capo})` : ''}`);
   lines.push('', `Prompt: ${soundPrompt(song)}`);
   return lines.join('\n');
+}
+
+/**
+ * The text for Suno's Styles box. What the songwriter typed goes as typed, then each player, the key, the tempo and
+ * "instrumental" when the text does not say them already, so a style that came from Suno goes back the same. With
+ * nothing typed it is the prompt made from the song. Cut at a comma to what the box takes.
+ */
+export function sunoStyle(song: Song): string {
+  const typed = (song.sound ?? '').trim();
+  if (!typed) return fitStyle(soundPrompt(song));
+  const has = (s: string) => typed.toLowerCase().includes(s.toLowerCase());
+  const parts = [typed, ...instrumentsUsed(song).filter((p) => !has(p))];
+  if (song.instrumental && !/\binstrumental\b|no vocals/i.test(typed)) parts.push('instrumental, no vocals');
+  if (song.key && !/\b[A-G][#b♯♭]?\s*(major|minor|maj|min)\b|same key/i.test(typed)) parts.push(soundingKey(song));
+  if (song.bpm && !/\d\s*bpm\b/i.test(typed)) parts.push(`${song.bpm} BPM`);
+  return fitStyle(parts.map((p) => p.replace(/[\s,.;]+$/, (end) => (parts.length > 1 ? '' : end.trimEnd()))).join(', '));
+}
+
+function fitStyle(text: string): string {
+  if (text.length <= SUNO_STYLE_MAX) return text;
+  const cut = cutText(text, SUNO_STYLE_MAX);
+  const comma = cut.lastIndexOf(',');
+  return (comma > SUNO_STYLE_MAX / 2 ? cut.slice(0, comma) : cut).trimEnd();
+}
+
+/** The song for Suno's custom mode: one text for each box. Suno has no box for chords, so they stay in the app. */
+export function sunoText(song: Song): { title: string; style: string; lyrics: string } {
+  return { title: displayTitle(song), style: sunoStyle(song), lyrics: sunoLyrics(song) };
+}
+
+/** All three as one text, to share. `readSongText` reads it back. */
+export function sunoShareText(song: Song): string {
+  const t = sunoText(song);
+  return [`Title: ${t.title}`, '', 'Style:', t.style.replace(/\n\s*\n/g, '\n'), '', 'Lyrics:', t.lyrics].join('\n').trim();
 }
 
 /**
@@ -173,7 +210,7 @@ export function demoPrompt(song: Song): string {
   const instruments = instrumentsUsed(song);
   if (instruments.length) lines.push(`Instruments: ${instruments.join('; ')}.`);
   if (song.bpm) lines.push(`Tempo: ${song.bpm} BPM.`);
-  if (song.key) lines.push(`Key: ${song.key}.`);
+  if (song.key) lines.push(`Key: ${soundingKey(song)}.`);
   if (names.length) lines.push(`Structure: ${names.join(', ')}.`);
   if (lyrics) lines.push('Sing these lyrics exactly as written, in this order. Do not add or change words.', '', lyrics);
   else lines.push('Instrumental only, no vocals.');

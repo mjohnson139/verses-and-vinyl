@@ -87,6 +87,11 @@ export const stepKey = {
   title: 'title',
   tempo: 'bpm',
   songKey: 'key',
+  /** Typing or choosing one of the chart details in Details (#264). */
+  songInfo: (field: string) => `info:${field}`,
+  bars: (sectionId: ID) => `bars:${sectionId}`,
+  playNote: (sectionId: ID) => `play-note:${sectionId}`,
+  startTime: (occurrenceId: ID) => `start:${occurrenceId}`,
   /** Typing in the Sound box on the Sound tab. */
   sound: 'sound',
   instrumental: 'instrumental',

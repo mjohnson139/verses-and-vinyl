@@ -59,6 +59,8 @@ interface Props {
   onBackup: () => Promise<string | null>;
   /** "Bring songs back in": opens the file picker and imports. Resolves with a line to show, or null (cancelled). */
   onRestore: () => Promise<string | null>;
+  /** "Add a song from text" (#263): opens its sheet. */
+  onImportText: () => void;
   /** Two panes: the song open on the right, highlighted in the list. */
   openId?: ID | null;
   /** The gear in the header: opens Settings. */
@@ -92,7 +94,7 @@ const TOAST_GAP = 12;
 const MENU_TOP = 76;
 
 /** "My Songs": the new-song button and the songs, newest edit first (prototype `libHTML`). */
-export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOpenAlbums, onOpenDemos, bandCount, onOpenBands, onAddToAlbum, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, openId, onOpenSettings, notice, history, onAsk, covered = false }: Props) {
+export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOpenAlbums, onOpenDemos, bandCount, onOpenBands, onAddToAlbum, loaded, status, now, onNew, onOpen, onDelete, onCheckUpdate, updateReady, onInstallUpdate, onBackup, onRestore, onImportText, openId, onOpenSettings, notice, history, onAsk, covered = false }: Props) {
   // The helper's entry points: nothing renders unless the switch is on and a key is saved.
   const helperOn = useHelperEnabled() && !!onAsk;
   // Song demos (#185): the marks, the Demos row and the menu item show only when Song demos is on (epic #168 R1).
@@ -406,6 +408,18 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOp
           <View style={[styles.menuColumn, { paddingTop: menuTop }]} pointerEvents="box-none">
             <View style={styles.menu} accessibilityRole="menu">
               <Pressable
+                style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
+                onPress={() => {
+                  setMenuOpen(false);
+                  onImportText();
+                }}
+                testID="import-open"
+                accessibilityRole="menuitem"
+              >
+                <Text style={styles.itemTitle}>Add a song from text</Text>
+                <Text style={styles.itemSmall}>Paste from Suno, a ChordPro chart or lyrics.</Text>
+              </Pressable>
+              <Pressable
                 style={({ pressed }) => [styles.item, pressed && styles.itemPressed, !entries.length && styles.itemOff]}
                 onPress={backUp}
                 disabled={!entries.length}
@@ -423,7 +437,7 @@ export function LibraryScreen({ entries, albums, view, onView, onOpenAlbum, onOp
                 accessibilityRole="menuitem"
               >
                 <Text style={styles.itemTitle}>Bring songs back in</Text>
-                <Text style={styles.itemSmall}>From a backup zip or song files.</Text>
+                <Text style={styles.itemSmall}>From a backup zip, song files or ChordPro files.</Text>
               </Pressable>
               {demosOn ? (
                 <Pressable

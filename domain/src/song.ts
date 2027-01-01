@@ -58,7 +58,7 @@ export function displayTitle(song: Pick<Song, 'title'>): string {
 
 /**
  * A song nobody has written anything in: no title, no sound text, no band or
- * player, and every line in the arrangement blank. Blank songs left untouched are thrown away
+ * player, and every line in the arrangement blank, with no bar map. Blank songs left untouched are thrown away
  * when the songwriter leaves them.
  */
 export function isBlankSong(song: Song): boolean {
@@ -67,7 +67,10 @@ export function isBlankSong(song: Song): boolean {
     !(song.sound ?? '').trim() &&
     !song.bandId &&
     !song.players?.some(hasPlayerText) &&
-    song.arrangement.every((o) => (song.sections[o.sectionId]?.lines ?? []).every(isBlankLine))
+    song.arrangement.every((o) => {
+      const section = song.sections[o.sectionId];
+      return !section?.bars?.length && (section?.lines ?? []).every(isBlankLine);
+    })
   );
 }
 

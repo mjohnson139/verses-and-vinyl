@@ -26,13 +26,14 @@ import { chordProLine } from './export';
 import { newId } from './ids';
 import { mergeSection } from './lineDiff';
 import type { ProposalLine, ProposalSection } from './review';
+import { SOUND_MAX } from './sound';
 import type { ChordAnchor, ID, IdFactory, LyricLine, Section, SectionKind, Song } from './types';
 
 export const MAX_SECTIONS = 30;
 export const MAX_LINES_PER_SECTION = 80;
 export const MAX_ARRANGEMENT = 40;
 export const MAX_TITLE = 80;
-export const MAX_SOUND = 600;
+export const MAX_SOUND = SOUND_MAX;
 export const MAX_SECTION_NAME = 40;
 export const MAX_LINE_TEXT = 200;
 /** Longest ChordPro line read; the rest is dropped before parsing. */

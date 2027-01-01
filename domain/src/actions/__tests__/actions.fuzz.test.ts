@@ -67,6 +67,8 @@ function shaped(r: Rand, name: string, state: AppState): Record<string, unknown>
     name: () => pick(r, ['Road', '  ', 'x'.repeat(100), 'Pre-chorus']), delta: () => pick(r, [-1, 1, 0, 2]), dir: () => pick(r, [-1, 1, 0]),
     text: () => pick(r, TEXTS), at: () => int(r, -2, 60), offset: () => int(r, -2, 60), symbol: () => pick(r, NAMES), color: () => pick(r, ['pink', 'gold', 'red']),
     sections: () => newSections(r), songIds: () => Array.from({ length: int(r, 0, 3) }, () => any(id.songs)), to: () => int(r, -2, 5),
+    capo: () => pick(r, [null, 0, 3, 12]), meter: () => pick(r, [null, '4/4', 'x']), writer: () => pick(r, [null, ...TEXTS]), copyright: () => pick(r, [null, ...TEXTS]), playNote: () => pick(r, [null, ...TEXTS]),
+    bars: () => pick(r, ['', '| G | C(2) D(2) | x2', '| hello |', '|']), seconds: () => pick(r, [null, 0, 63.5, -1, 9000]),
   };
   const props = Object.keys(CATALOG.find((a) => a.name === name)!.input.properties ?? {});
   const out: Record<string, unknown> = {};
@@ -90,6 +92,11 @@ function valid(r: Rand, name: string, state: AppState): Record<string, unknown> 
   const spot = pick(r, charBoundaries(line.text));
   const by: Record<string, Record<string, unknown>> = {
     newSong: { title: pick(r, TEXTS), key: 'D major', bpm: 90, sections: [{ kind: 'verse', lines: [{ chords: [{ symbol: 'G' }, { symbol: 'C' }] }, { text: 'la la', chords: [{ symbol: 'Em' }] }] }] },
+    // Each run copies the whole state, so a full list stops growing: blank text is refused.
+    importSong: state.songs.length > 8 ? { text: ' ' } : { text: pick(r, ['[Verse 1]\nHey', '{soc}\n[G]La\n{eoc}', 'G  C\nLa la', '| G | C |']), sound: pick(r, TEXTS) },
+    setSongInfo: { songId: song.id, capo: pick(r, [null, 2]), meter: pick(r, [null, '6/8']), playNote: pick(r, TEXTS) },
+    setBars: { songId: song.id, sectionId: section.id, bars: pick(r, ['', '| G | C(2) D(2) |']), playNote: pick(r, TEXTS) },
+    setStartTime: { songId: song.id, occurrenceId: occ?.id, seconds: pick(r, [null, 12.5]) },
     renameSong: { songId: song.id, title: pick(r, TEXTS) }, deleteSong: { songId: song.id }, setKey: { songId: song.id, key: pick(r, ['', 'A minor']) },
     setTempo: { songId: song.id, bpm: pick(r, [null, 60]) }, setSound: { songId: song.id, sound: pick(r, TEXTS) }, setInstrumental: { songId: song.id, on: r() < 0.5 },
     setPlayers: { songId: song.id, players: Array.from({ length: int(r, 0, 4) }, () => ({ instrument: pick(r, ['nylon guitar', '', ' brushed drums ']), qualities: pick(r, ['warm', '']) })) },

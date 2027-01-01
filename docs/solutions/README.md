@@ -22,5 +22,7 @@ Durable investigations, one solved problem per document, organized by category (
 | No iOS cloud builds left on the EAS plan: test a native PR on devices | [Build on the Mac with `--local` and `eas upload`; the CI check finds the uploaded build (since 2026-12-11), so JS fixes publish on their own](build-issues/test-a-native-change-without-cloud-ios-builds.md) |
 | My Songs views and fields that only the index holds (`createdAt`, New) | [A new song was not in New until a restart: the list in memory did not get the store's `createdAt`; test views from a song made in the app](logic-errors/a-new-song-needs-its-made-time-in-the-list.md) |
 | Merging a PR that the owner must test on a device | [Keep it on its branch, publish the branch to V&V Preview, merge after the owner's pass, also with permission to merge](workflow-issues/merge-device-tested-work-after-the-owner-passes-it.md) |
+| Text formats: ChordPro import and export, round-trip tests, slow patterns | [400 random songs passed but `{oh yeah}` and `Am G` were lost; put the format's special characters in the random input](logic-errors/text-round-trip-needs-tricky-words.md) |
+| Chords and words apart on iOS, `TextInput` with a `lineHeight` | [iOS centres a `Text` in its line height but not a `TextInput`; `LineField` moves up by the difference](ui-patterns/ios-text-input-line-height-sits-low.md) |
 
 [Engineering notes](../engineering-notes.md) is the current architecture map; this index points to reasoning and evidence.

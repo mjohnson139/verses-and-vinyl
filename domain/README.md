@@ -8,7 +8,9 @@ The song model and the editing rules, in plain TypeScript. No React, no React Na
 | `anchors.ts` | Chord offsets through typing, paste, Enter and Backspace; place, swap, remove, nudge | `onText`, `onKey`, `place`, `swapChord`, `removeChord`, `nudge`, `bounds` |
 | `song.ts` | New songs, blank songs, adding sections, Repeat chorus, line edits inside a song | `newSong`, `isBlank`, `addSection`, `repeatChorus`, `withLines` |
 | `arrange.ts` | Move and delete occurrences, Make Unique | `moveOcc`, `deleteOcc`, `makeUnique` |
-| `export.ts` | Plain lyrics and ChordPro | `exportText`, `cpLine` |
+| `export.ts` | Plain lyrics, ChordPro and Suno lyrics | `exportText`, `cpLine` |
+| `chart.ts` | Capo, meter, credits, bar maps, start times | new (#261) |
+| `songText.ts` | Reads ChordPro, Suno lyrics, chords above lyrics and plain lyrics | new (#261) |
 | `versions.ts` | Snapshots, the 60-version cap, "same content" | `vbody`, `addVersion`, `sig`, `lineSig`, `checkpoint` |
 
 ```bash
