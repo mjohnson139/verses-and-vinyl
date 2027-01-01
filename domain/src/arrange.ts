@@ -5,6 +5,7 @@
  * An occurrence is one place a section is played. Linked repeats are several
  * occurrences of one section, so an edit in any of them shows in all.
  */
+import { cleanSectionChart } from './chart';
 import { newId } from './ids';
 import { occurrenceCount } from './song';
 import type { ID, IdFactory, Section, Song } from './types';
@@ -75,12 +76,13 @@ export function makeUnique(song: Song, occurrenceId: ID, makeId: IdFactory = new
       text: l.text,
       chords: l.chords.map((c) => ({ id: makeId(), symbol: c.symbol, offset: c.offset })),
     })),
+    ...cleanSectionChart({ ...sec }),
   };
   return {
     song: {
       ...song,
       sections: { ...song.sections, [copy.id]: copy },
-      arrangement: song.arrangement.map((o) => (o.id === occurrenceId ? { id: o.id, sectionId: copy.id } : o)),
+      arrangement: song.arrangement.map((o) => (o.id === occurrenceId ? { ...o, sectionId: copy.id } : o)),
     },
     sectionId: copy.id,
   };

@@ -3,7 +3,7 @@ import type { IdFactory, Song } from '@verses-and-vinyl/domain';
 import { describe, expect, it } from 'vitest';
 import { typeText as typeLine } from '../lineEdit';
 import { fromBar } from '../sections';
-import { EXPORT_FORMATS, copiedMessage, copyLabel, exportSubtitle, exportText, hasWords } from '../exportSheet';
+import { EXPORT_FORMATS, copiedMessage, copyLabel, exportSubtitle, exportText, sunoBoxes, hasWords } from '../exportSheet';
 
 function counter(): IdFactory {
   let n = 0;
@@ -90,10 +90,26 @@ describe('the Sound prompt and the brief', () => {
   });
 
   it('have their own tabs, labels and messages', () => {
-    expect(EXPORT_FORMATS.map((f) => f.label)).toEqual(['Lyrics', 'ChordPro', 'Sound', 'Brief']);
+    expect(EXPORT_FORMATS.map((f) => f.label)).toEqual(['Lyrics', 'ChordPro', 'Suno', 'Sound', 'Brief']);
     expect(copyLabel('prompt')).toBe('Copy prompt');
     expect(copiedMessage('prompt')).toBe('Sound prompt copied');
     expect(copiedMessage('brief')).toBe('Sound brief copied');
     expect(exportSubtitle('prompt')).toBe('One line for the Sound box of a music app');
+  });
+});
+
+describe('the Suno tab (#263)', () => {
+  it('has one text for each box in Suno, with no chords and no id of ours', () => {
+    const s = { ...song(), sound: 'warm folk, brushed drums' };
+    const boxes = Object.fromEntries(sunoBoxes(s).map((b) => [b.box, b.text]));
+    expect(boxes.title).toBe(s.title);
+    expect(boxes.style).toContain('warm folk, brushed drums');
+    expect(boxes.lyrics).toMatch(/^\[Verse 1\]\n/);
+    expect(boxes.lyrics).not.toContain('[Am]');
+    for (const b of Object.values(boxes)) expect(exportText(s, 'suno')).toContain(b);
+  });
+
+  it('is empty until the song has words', () => {
+    expect(exportText(createSong(0, counter()), 'suno')).toBe('');
   });
 });

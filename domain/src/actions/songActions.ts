@@ -2,7 +2,9 @@
 import { MAX_CHORD_SYMBOL, cleanSymbol, changeChordSymbol, nudgeChord, placeChord, removeChord, tapStops } from '../anchors';
 import { moveOccurrence, deleteOccurrence, makeUnique } from '../arrange';
 import { removeFromAlbum } from '../albums';
+import { CAPO_MAX, CREDIT_MAX, PLAY_NOTE_MAX, beatsPerBar, cleanMeter, parseBars, setSectionChart, setSongInfo, setStartTime } from '../chart';
 import { KEYS, setBpm, setKey } from '../details';
+import { SONG_TEXT_MAX, readSongText } from '../songText';
 import { PLAYERS_MAX, setBand, setPlayers } from '../bands';
 import { SOUND_MAX, setInstrumental, setSound } from '../sound';
 import {
@@ -169,6 +171,73 @@ export const newSong = defineAction<NewSongInput>({
     if (i.sound !== undefined) song = setSound(song, i.sound);
     return { ...state, songs: [...state.songs, song] };
   },
+});
+
+export const importSong = defineAction<{ text: string; title?: string; sound?: string }>({
+  name: 'importSong',
+  description: 'Make a new song from text the songwriter gives: ChordPro, lyrics with [Section] tags (as Suno writes them), chords over lyrics, or plain lyrics.',
+  input: objectSchema(
+    { text: { type: 'string', maxLength: SONG_TEXT_MAX }, title: { type: 'string', maxLength: SONG_TITLE_MAX }, sound: { type: 'string', maxLength: SOUND_MAX } },
+    ['text'],
+  ),
+  examples: [{ text: '[Verse 1]\nStreetlights hum', title: 'Paper Planets', sound: 'Raw acoustic folk, 96 BPM' }],
+  refine: (i) => (i.text.trim() ? i : 'text: must have some words or chords.'),
+  apply: (state, i, ctx) => ({ ...state, songs: [...state.songs, readSongText(i, ctx.now, ctx.makeId).song] }),
+});
+
+const optionalText = (maxLength: number) => ({ type: ['string', 'null'] as ('string' | 'null')[], maxLength });
+
+export const setSongInfoAction = defineAction<SongOnly & { capo?: number | null; meter?: string | null; writer?: string | null; copyright?: string | null; playNote?: string | null }>({
+  name: 'setSongInfo',
+  description: 'Set the capo, time signature ("4/4"), writer, copyright or playing note of a song; null clears one. Chords and key are relative to the capo.',
+  input: objectSchema(
+    {
+      songId,
+      capo: { type: ['integer', 'null'], minimum: 1, maximum: CAPO_MAX },
+      meter: optionalText(8),
+      writer: optionalText(CREDIT_MAX),
+      copyright: optionalText(CREDIT_MAX),
+      playNote: optionalText(PLAY_NOTE_MAX),
+    },
+    ['songId'],
+  ),
+  examples: [{ songId: 's1', capo: 3, meter: '4/4' }, { songId: 's1', capo: null }],
+  refine: (i, state) => songReason(state, i.songId) ?? (i.meter && !cleanMeter(i.meter) ? 'meter: must be a time signature such as "4/4" or "6/8".' : i),
+  apply: (state, { songId: id, ...info }, ctx) => mapSong(state, id, ctx, (s) => setSongInfo(s, info)),
+});
+
+export const setBarsAction = defineAction<SongOnly & { sectionId: string; bars?: string; playNote?: string | null }>({
+  name: 'setBars',
+  description: 'Set a section\'s bar map, one row a line: "| Em7 | Em7(2) D/F#(2) | x2" (beats in brackets); "" clears it. playNote is one line for the player.',
+  input: objectSchema({ songId, sectionId, bars: { type: 'string', maxLength: 4000 }, playNote: optionalText(PLAY_NOTE_MAX) }, ['songId', 'sectionId']),
+  examples: [{ songId: 's1', sectionId: 'sec1', bars: '| G | C(2) D(2) |' }, { songId: 's1', sectionId: 'sec1', bars: '', playNote: null }],
+  refine: (i, state) => {
+    const song = findSong(state, i.songId);
+    if (typeof song === 'string') return song;
+    const section = findSection(song, i.sectionId);
+    if (typeof section === 'string') return section;
+    const read = parseBars(i.bars ?? '', beatsPerBar(song.meter));
+    return read.ok ? i : `bars: "${read.bad}" is not a row of bars.`;
+  },
+  apply: (state, i, ctx) =>
+    mapSong(state, i.songId, ctx, (s) => {
+      const read = i.bars === undefined ? undefined : parseBars(i.bars, beatsPerBar(s.meter));
+      return setSectionChart(s, i.sectionId, { bars: read?.ok ? read.rows : undefined, playNote: i.playNote });
+    }),
+});
+
+export const setStartTimeAction = defineAction<SongOnly & { occurrenceId: string; seconds: number | null }>({
+  name: 'setStartTime',
+  description: 'Set when one place in the play order starts in the recording, in seconds, or null to clear it.',
+  input: objectSchema({ songId, occurrenceId, seconds: { type: ['number', 'null'], minimum: 0, maximum: 7200 } }, ['songId', 'occurrenceId', 'seconds']),
+  examples: [{ songId: 's1', occurrenceId: 'o2', seconds: 63 }, { songId: 's1', occurrenceId: 'o2', seconds: null }],
+  refine: (i, state) => {
+    const song = findSong(state, i.songId);
+    if (typeof song === 'string') return song;
+    const at = findOccurrence(song, i.occurrenceId);
+    return typeof at === 'string' ? at : i;
+  },
+  apply: (state, i, ctx) => mapSong(state, i.songId, ctx, (s) => setStartTime(s, i.occurrenceId, i.seconds)),
 });
 
 export const renameSong = defineAction<SongOnly & { title: string }>({
@@ -479,7 +548,7 @@ export const removeChordAction = defineAction<LineRef & { chordId: string }>({
 });
 
 export const songActions = [
-  newSong, renameSong, deleteSong, setKeyAction, setTempo, setSoundAction, setInstrumentalAction, setPlayersAction, setBandAction, addSectionAction, repeatChorusAction,
+  newSong, importSong, setSongInfoAction, setBarsAction, setStartTimeAction, renameSong, deleteSong, setKeyAction, setTempo, setSoundAction, setInstrumentalAction, setPlayersAction, setBandAction, addSectionAction, repeatChorusAction,
   moveSection, removeSection, unlinkSection, renameSectionAction, setLineTextAction, addLineAction, splitLineAction, joinLineAction,
   placeChordAction, changeChordAction, nudgeChordAction, removeChordAction,
 ];

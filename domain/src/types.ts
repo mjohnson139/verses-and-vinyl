@@ -33,6 +33,17 @@ export interface Song {
   players?: Player[];
   /** The saved band this song uses (`domain/src/bands.ts`). Its players take the place of `players`. */
   bandId?: ID;
+  /** The fret the capo sits on, 1 to 11. Chords and `key` are written as shapes relative to it (`chart.ts`). */
+  capo?: number;
+  /** '4/4', '6/8'. Missing means not set; a chart then counts 4 beats to a bar. */
+  meter?: string;
+  /** Who wrote the song, for the head of a sheet: 'Matt Johnson'. */
+  writer?: string;
+  copyright?: string;
+  /** One line for the player at the head of a sheet: 'Start at half speed'. */
+  playNote?: string;
+  /** The song's own chord voicings by symbol: six frets from low E to high E, null for a muted string. */
+  shapes?: Record<string, (number | null)[]>;
   /** Parked for version 1: artist profile. */
   profileId?: ID | null;
   /** ms since epoch, for sync. Stamped by the caller, never by an edit function. */
@@ -55,11 +66,31 @@ export interface Section {
   kind: SectionKind;
   name: string;
   lines: LyricLine[];
+  /** The bar map: which chord plays for how long. A section can have bars and no words (an instrumental break). */
+  bars?: BarRow[];
+  /** One line for the player: 'Keep the pulse as the rhythm thins'. */
+  playNote?: string;
+}
+
+/** One line of a bar map, played `repeat` times (2 to 16), or once. */
+export interface BarRow {
+  bars: Bar[];
+  repeat?: number;
+}
+
+export type Bar = BarChord[];
+
+/** `beats` is a whole number. Missing: the chord fills the bar, or shares what the other chords leave. */
+export interface BarChord {
+  symbol: string;
+  beats?: number;
 }
 
 export interface SectionOccurrence {
   id: ID;
   sectionId: ID;
+  /** When this place in the song starts in the recording, in seconds. Here and not on the section: a linked chorus plays at two times. */
+  startsAt?: number;
 }
 
 export interface LyricLine {

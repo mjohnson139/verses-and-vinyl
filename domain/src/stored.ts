@@ -6,10 +6,12 @@
  * The song repair is ported from prototype/index.html `norm` and `cleanBpm`.
  * Functions are pure, never mutate their input and never throw.
  */
+import { cleanSectionChart, cleanSongChart, cleanStart } from './chart';
 import { cleanBpm } from './details';
 import { cleanPlayers, isSafeBandId } from './bands';
 import { newId } from './ids';
 import { SCHEMA_VERSION } from './song';
+import { SOUND_MAX } from './sound';
 import type { ChordAnchor, ID, IdFactory, LyricLine, Section, SectionKind, Song, SongSnapshot, Version } from './types';
 import { MAX_VERSION_MSG } from './versions';
 
@@ -99,11 +101,14 @@ function cleanContent(x: Obj, makeId: IdFactory): SongSnapshot | null {
     const s = rawSections[k];
     if (!isObj(s) || !Array.isArray(s.lines)) continue;
     const kind = KINDS.includes(s.kind as string) ? (s.kind as SectionKind) : 'verse';
-    sections[k] = { id: k, kind, name: String(s.name || 'Section'), lines: s.lines.map((l) => cleanLine(l, makeId)) };
+    sections[k] = { id: k, kind, name: String(s.name || 'Section'), lines: s.lines.map((l) => cleanLine(l, makeId)), ...cleanSectionChart(s) };
   }
   const arrangement = x.arrangement
     .filter((o): o is Obj => isObj(o) && typeof o.sectionId === 'string' && Object.hasOwn(sections, o.sectionId))
-    .map((o) => ({ id: String(o.id || makeId()), sectionId: o.sectionId as ID }));
+    .map((o) => {
+      const startsAt = cleanStart(o.startsAt);
+      return { id: String(o.id || makeId()), sectionId: o.sectionId as ID, ...(startsAt === undefined ? {} : { startsAt }) };
+    });
   const out: SongSnapshot = {
     title: String(x.title || ''),
     sections,
@@ -111,9 +116,10 @@ function cleanContent(x: Obj, makeId: IdFactory): SongSnapshot | null {
     // Any string is kept: a key the picker doesn't list is shown as-is, never dropped (parseKey returns null for it).
     key: typeof x.key === 'string' ? x.key : '',
     bpm: cleanBpm(x.bpm),
+    ...cleanSongChart(x),
     schemaVersion: SCHEMA_VERSION,
   };
-  if (x.sound !== undefined) out.sound = String(x.sound || '').slice(0, 600);
+  if (x.sound !== undefined) out.sound = String(x.sound || '').slice(0, SOUND_MAX);
   if (x.instrumental !== undefined) out.instrumental = !!x.instrumental;
   // `players` replaces `instruments` (epic #211): an old file's instrument rows become players with only an instrument.
   if (Array.isArray(x.players)) out.players = cleanPlayers(x.players);

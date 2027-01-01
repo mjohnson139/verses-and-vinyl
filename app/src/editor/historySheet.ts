@@ -2,7 +2,7 @@
  * Rules for the History sheet and the compare view (prototype `historyHTML`,
  * `saveVersion`, `compareVersion`, `applyReview`, `reviewBarHTML`). Pure: no React.
  */
-import { applyChanges, checkpoint, makeVersion, sameContent, snapshotOf } from '@verses-and-vinyl/domain';
+import { applyChanges, checkpoint, hasBars, makeVersion, sameContent, snapshotOf } from '@verses-and-vinyl/domain';
 import type { Change, IdFactory, Review, Song, Version } from '@verses-and-vinyl/domain';
 import { ago } from '../library/library';
 
@@ -67,10 +67,10 @@ export function compareSummary(version: Version, now: number): string {
   return `This is what restoring “${version.msg}” from ${ago(version.at, now)} would change. Keep the parts you want back.`;
 }
 
-/** A song with no title and no words is discarded when the songwriter leaves it, so it gets no version. */
+/** A song with no title, no words and no bars is discarded when the songwriter leaves it, so it gets no version. */
 export function shouldCheckpoint(song: Song): boolean {
   if (song.title.trim()) return true;
-  return Object.values(song.sections).some((s) => s.lines.some((l) => l.text.trim()));
+  return Object.values(song.sections).some((s) => s.lines.some((l) => l.text.trim()) || hasBars(s));
 }
 
 /** A value of a "Song details" change as shown (prototype `fv`). */
@@ -80,7 +80,7 @@ export function fieldText(change: Extract<Change, { type: 'meta' }>, side: 'from
   return String(v ?? '') || 'not set';
 }
 
-export const FIELD_LABEL = { title: 'Title', key: 'Key', bpm: 'Tempo' } as const;
+export const FIELD_LABEL = { title: 'Title', key: 'Key', bpm: 'Tempo', capo: 'Capo', meter: 'Time signature', writer: 'Written by', copyright: 'Copyright', playNote: 'Playing note', shapes: 'Chord shapes', startTimes: 'Start times' } as const;
 
 export type RestorePlan =
   | { message: typeof TOAST.nothingKept }

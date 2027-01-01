@@ -63,8 +63,10 @@ describe('chordProLine', () => {
 describe('toChordPro', () => {
   it('writes the title, a block per occurrence and inline chords', () => {
     const out = toChordPro(paperPlanets());
-    expect(out.split('\n').slice(0, 6)).toEqual([
+    expect(out.split('\n').slice(0, 8)).toEqual([
       '{title: Paper Planets}',
+      '{key: G}',
+      '{tempo: 92}',
       '',
       '{start_of_verse: Verse 1}',
       '[G]Streetlights hum like a [Em]radio song',

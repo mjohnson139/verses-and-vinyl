@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { ElementRef } from 'react';
 import type { NativeSyntheticEvent, TextInputKeyPressEvent, TextInputSelectionChangeEvent, TextStyle } from 'react-native';
-import { Platform, StyleSheet, TextInput } from 'react-native';
+import { Platform, StyleSheet, TextInput, useWindowDimensions } from 'react-native';
 import { color } from '../ui/theme';
+import { useFitHeight } from './fitHeight';
 import { LYRIC_NATIVE_ID } from './keyboardLayout';
 import type { Selection } from './lineEdit';
-import { LYRIC_BREAK_STRATEGY, LYRIC_MIN_HEIGHT, lyricText } from './lyricText';
+import { LYRIC_BREAK_STRATEGY, LYRIC_MIN_HEIGHT, LYRIC_TEXT_RISE, lyricText } from './lyricText';
 
 export interface LineFieldHandle {
   /** Focus the field and put the caret at `at`. */
@@ -62,19 +63,10 @@ export function LineField({ text, handleRef, onChangeText, onEnter, onBackspace,
     return () => handleRef(null);
   }, [handleRef]);
 
-  // Port of the prototype's fitLyric: the web textarea does not grow by itself.
-  useLayoutEffect(() => {
-    if (!isWeb) return;
-    const fit = () => {
-      const area = input.current as unknown as WebArea | null;
-      if (!area) return;
-      area.style.height = 'auto';
-      area.style.height = `${Math.max(MIN_HEIGHT, area.scrollHeight)}px`;
-    };
-    fit();
-    window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  }, [text]);
+  // Text size in the iOS settings makes the line height grow too, so the shift grows with it.
+  const { fontScale } = useWindowDimensions();
+  const rise = Platform.OS === 'ios' ? { top: -LYRIC_TEXT_RISE * fontScale } : null;
+  useFitHeight(input, text, MIN_HEIGHT);
 
   // On web a collapsed caret fires no select event, so read it from the textarea.
   const currentSelection = (e: NativeSyntheticEvent<unknown>): Selection => {
@@ -103,7 +95,7 @@ export function LineField({ text, handleRef, onChangeText, onEnter, onBackspace,
       testID="lyric-line"
       nativeID={LYRIC_NATIVE_ID}
       accessibilityLabel="Lyric line"
-      style={styles.line}
+      style={[styles.line, rise]}
       value={text}
       onChangeText={onChangeText}
       onKeyPress={onKeyPress}

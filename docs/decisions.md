@@ -4,6 +4,18 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2027-01-01: Songs go in and out as text: ChordPro, with our details in `x_vv_` directives
+The owner asked for ChordPro "or maybe our own format", to bring songs in from Suno and to pass them back, and to keep the prompt and the instruments with the song (epic #261).
+- **ChordPro is the exchange format.** The sound prompt, the players, the section kinds and the start times go in directives with names that start with `x_vv_`. Other ChordPro apps ignore names that start with `x_`, so one file serves both needs and we have no second format.
+- **Suno gets three texts:** lyrics with `[Section]` tags, styles, and title. Suno has no place for chords, so the chords stay in the app.
+- **Chords and key are the shapes the player uses, relative to the capo,** as in ChordPro. A prompt for a music tool uses the key that the listener hears.
+- **We read charts that hold the plan in comments** (`{comment: Chorus | 1:03.0}`, then `{comment: | G | G |}`), because ChatGPT writes them so and the owner pasted one. **We write standard ChordPro only:** `start_of_verse`, `start_of_chorus`, `start_of_bridge`, `start_of_grid` and `copyright`. Start times go in `x_vv_start`, because ChordPro has no standard for them.
+- **With no labels, the block that comes again is the chorus.** A label can have marks around it, such as `**Chorus**` or `(Chorus)`.
+- **One screen reads all text:** ChordPro, Suno lyrics, chords above lyrics, and plain lyrics. The app finds the type, shows what it found before it adds the song, and says what it left out.
+- **The sound prompt can have 1000 characters** (it was 600), because Suno's style box takes 1000.
+- **The new fields need no new `schemaVersion`.** All of them are optional. A device with an older app version drops them when it saves the song again. We accept this: songs do not sync between devices yet, and the saved versions keep the fields.
+- **All of this stays on the device.** The songwriter copies and pastes. Nothing is sent and no AI is used. The live Suno connection is #242.
+
 ### 2026-12-18: The licence is PolyForm Shield 1.0.0
 Owner, 2026-12-18: "I want one where someone can not compete with me." The owner picked PolyForm Shield 1.0.0 from four options (PolyForm Shield, Functional Source License, all rights reserved, keep MIT).
 - **People can read, use, change and share the code, but not to make a product that competes with Verses & Vinyl.** The licence has no end date.

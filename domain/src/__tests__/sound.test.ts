@@ -56,10 +56,10 @@ describe('soundBrief', () => {
 });
 
 describe('setSound and setInstrumental', () => {
-  it('sets the sound, keeps spaces while typing, and cuts at 600 characters', () => {
+  it('sets the sound, keeps spaces while typing, and cuts at 1000 characters', () => {
     const song = paperPlanets();
     expect(setSound(song, 'soft hand drum ').sound).toBe('soft hand drum ');
-    expect(setSound(song, 'x'.repeat(700)).sound).toHaveLength(SOUND_MAX);
+    expect(setSound(song, 'x'.repeat(1100)).sound).toHaveLength(SOUND_MAX);
   });
 
   it('returns the same song when nothing changes', () => {

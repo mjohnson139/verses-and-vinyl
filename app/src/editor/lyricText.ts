@@ -18,3 +18,11 @@ export const lyricText: TextStyle = { ...lyricFont, lineHeight: LYRIC_LINE_HEIGH
 
 /** Android: the field and the `Text` must break lines the same way (both default to this; say it so neither drifts). */
 export const LYRIC_BREAK_STRATEGY = 'highQuality' as const;
+
+/**
+ * iOS: React Native puts a `Text`'s letters in the middle of their line height (`RCTApplyBaselineOffset`), but does not do
+ * this for a `TextInput`, whose letters sit at the bottom. So the field's words were this much under the `Text` that the
+ * chords are measured from: a gap under each chord, and the words jumped on a mode switch (owner, 2027-01-01). The
+ * field moves up by it. 1.193 is the line height of San Francisco over its size.
+ */
+export const LYRIC_TEXT_RISE = (LYRIC_LINE_HEIGHT - 17 * 1.193) / 2;
