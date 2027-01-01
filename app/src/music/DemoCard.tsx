@@ -63,7 +63,7 @@ export function DemoCard({ song, bands, onUse }: { song: Song; bands: Band[]; on
     abort.current = controller;
     try {
       // The settings at the time of the tap, so an edit while Lyria works does not change what the record says.
-      const sound = demoSoundOf(played);
+      const sound = demoSoundOf(played, bands);
       const test = m.id === TEST_MODEL;
       let result: DemoResult;
       if (test) {
@@ -100,7 +100,7 @@ export function DemoCard({ song, bands, onUse }: { song: Song; bands: Band[]; on
     }
   };
 
-  const now = demoSoundOf(played);
+  const now = demoSoundOf(played, bands);
   // Null when the song has these settings now, so the button is not a no-op; undefined when the song cannot change.
   const settingsAction = (d: DemoInfo) => {
     if (!onUse || !d.sound) return undefined;

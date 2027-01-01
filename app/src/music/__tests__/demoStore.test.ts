@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { demoSoundOf, songWithBand } from '@verses-and-vinyl/domain';
 import { createDemoStore, createMemoryDemoFiles, parseDemoInfo } from '../demoStore';
 
 const bytes = new Uint8Array([1, 2, 3, 4]);
@@ -104,5 +105,29 @@ describe('demo store: sound settings with each demo (#208)', () => {
     expect(text).not.toContain('sk-or-v1');
     expect(text).not.toContain('words');
     expect(Object.keys(JSON.parse(text)).sort()).toEqual(['at', 'bytes', 'file', 'id', 'mime', 'model', 'songId', 'sound']);
+  });
+});
+
+describe('demo store: a copy of the band with each demo (#216)', () => {
+  const band = { id: 'b1', name: 'Night Bus', players: [{ name: 'Nava', instrument: 'cello', qualities: 'warm' }], createdAt: 1, updatedAt: 1, schemaVersion: 1 };
+  const song = { bandId: 'b1', players: [], key: 'D minor', bpm: 90 };
+
+  it('R6: the snapshot is the band at the time of the tap; a later band edit does not change it', () => {
+    const files = createMemoryDemoFiles();
+    const store = createDemoStore(files, '/r');
+    const sound = demoSoundOf(songWithBand(song, [band]), [band]);
+    store.save('s1', bytes, { ...meta('d1', 1), sound });
+    // The band is edited after the tap (and the object is changed in place, the worst case).
+    band.name = 'Loft';
+    band.players[0]!.instrument = 'banjo';
+    const d = store.list('s1')[0]!;
+    expect(d.sound!.band).toEqual({ id: 'b1', name: 'Night Bus', players: [{ name: 'Nava', instrument: 'cello', qualities: 'warm' }] });
+    expect(d.sound!.instruments).toEqual(['cello (warm)']);
+  });
+
+  it('R6: a damaged band field is dropped, not the demo', () => {
+    const d = parseDemoInfo(JSON.stringify({ id: 'd2', songId: 's1', file: 'd2.mp3', sound: { key: 'D minor', instruments: ['cello'], band: { id: 'b1', name: 42, players: 'x' } } }), 's1');
+    expect(d!.id).toBe('d2');
+    expect(d!.sound).toEqual({ key: 'D minor', bpm: null, sound: '', instruments: ['cello'], instrumental: false });
   });
 });

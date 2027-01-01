@@ -31,6 +31,34 @@ describe('demo sound snapshot (#208)', () => {
     expect(Object.keys(s!).sort()).toEqual(['bpm', 'instrumental', 'instruments', 'key', 'sound']);
   });
 
+  it('R6 (#216): keeps a copy of the song\'s band, with its name and the players\' names', () => {
+    const band = { id: 'b1', name: 'Night Bus', players: [{ name: 'Nava', instrument: 'cello', qualities: 'warm' }], createdAt: 1, updatedAt: 1, schemaVersion: 1 };
+    const s = demoSoundOf({ bandId: 'b1', players: band.players }, [band]);
+    expect(s.band).toEqual({ id: 'b1', name: 'Night Bus', players: [{ name: 'Nava', instrument: 'cello', qualities: 'warm' }] });
+    expect(s.instruments).toEqual(['cello (warm)']);
+    // No band, or a band that is not in the list: no copy.
+    expect(demoSoundOf({ players: band.players }, [band])).not.toHaveProperty('band');
+    expect(demoSoundOf({ bandId: 'gone', players: band.players }, [band])).not.toHaveProperty('band');
+  });
+
+  it('R6 (#216): a damaged band copy is dropped, not the snapshot; extra keys never come through', () => {
+    const base = { key: 'G major', bpm: 92, sound: 'x', instruments: ['cello'], instrumental: false };
+    for (const band of ['Night Bus', 7, [], { name: 'Night Bus', players: [{ instrument: 'cello' }] }, { id: '../x', name: 'N', players: [{ instrument: 'cello' }] }, { id: 'b1', name: '', players: [{ instrument: 'cello' }] }, { id: 'b1', name: 'N', players: 'cello' }, { id: 'b1', name: 'N', players: [] }]) {
+      const s = parseDemoSound({ ...base, band });
+      expect(s).toEqual(base);
+    }
+    const s = parseDemoSound({ ...base, band: { id: 'b1', name: 'N', players: [{ instrument: 'cello', apiKey: 'sk-x' }], lyrics: 'secret' } });
+    expect(s!.band).toEqual({ id: 'b1', name: 'N', players: [{ instrument: 'cello' }] });
+    expect(Object.keys(s!).sort()).toEqual(['band', 'bpm', 'instrumental', 'instruments', 'key', 'sound']);
+  });
+
+  it('R6 (#216): the row shows the band name, marked only when the players changed', () => {
+    const band = { id: 'b1', name: 'Night Bus', players: [{ instrument: 'cello' }] };
+    const base = { key: '', bpm: null, sound: '', instruments: ['cello'], instrumental: false };
+    expect(demoSoundParts({ ...base, band }, { ...base, band })).toEqual([{ field: 'instruments', text: 'Night Bus', changed: false }]);
+    expect(demoSoundParts({ ...base, band }, { ...base, instruments: [] })).toEqual([{ field: 'instruments', text: 'Night Bus', changed: true }]);
+  });
+
   it('R4: the row line shows key and tempo, and nothing for an old demo', () => {
     expect(demoSoundLine(demoSoundOf({ key: 'D minor', bpm: 90 }))).toBe('D minor · 90\u00a0bpm');
     expect(demoSoundLine(demoSoundOf({ bpm: 120 }))).toBe('120\u00a0bpm');

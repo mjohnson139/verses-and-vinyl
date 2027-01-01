@@ -593,3 +593,39 @@ test('R7: Use these settings puts a demo\'s settings into the song; one Undo put
   await expect(page.getByTestId('demo-card').getByTestId('demo-use')).toBeVisible();
   await shot(page, 'use-1180');
 });
+
+test('#216 R6: a demo keeps a copy of its band; Use these settings picks the band again', async ({ page }) => {
+  const band = { id: 'b1', name: 'Night Bus', players: [{ name: 'Nava', instrument: 'cello', qualities: 'warm' }], createdAt: NOW, updatedAt: NOW, schemaVersion: 1 };
+  await page.addInitScript(
+    ({ band, song, NOW }) => {
+      if (localStorage.getItem('verses-and-vinyl:files')) return;
+      localStorage.setItem(
+        'verses-and-vinyl:files',
+        JSON.stringify({
+          '/vv/songs/s1.json': JSON.stringify({ ...song, bandId: 'b1' }),
+          '/vv/index.json': JSON.stringify([{ id: 's1', title: song.title, updatedAt: NOW, createdAt: NOW, bandId: 'b1' }]),
+          '/vv/bands/b1.json': JSON.stringify(band),
+        }),
+      );
+    },
+    { band, song, NOW },
+  );
+  await openApp(page);
+  await turnOnDemos(page);
+  await openSound(page);
+  await expect(page.getByTestId('band-name')).toHaveText('Night Bus');
+  const rows = page.getByTestId('demo-card').getByTestId('demo-row');
+  await makeDemo(page);
+  await expect(rows.first().getByTestId('demo-sound')).toHaveText('G\u00a0major · 92\u00a0bpm · Night\u00a0Bus');
+  await rows.first().getByTestId('demo-info').click();
+  await expect(rows.first().getByTestId('demo-detail-instruments')).toHaveText('Band: Night Bus: cello (warm)');
+
+  // The song leaves the band: the demo still names it, and Use these settings picks it again.
+  await page.getByTestId('band-change').click();
+  await page.getByTestId('band-own').click();
+  await expect(page.getByTestId('band-name')).toHaveCount(0);
+  await rows.first().getByTestId('demo-use').click();
+  await expect(page.getByTestId('band-name')).toHaveText('Night Bus');
+  await expect(page.getByTestId('player-row')).toHaveCount(1);
+});
+

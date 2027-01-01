@@ -50,4 +50,29 @@ describe('use a demo\'s settings again (#210)', () => {
     expect(next).not.toHaveProperty('bandId');
     expect(demoSoundChanges(demoSoundOf(next), demo)).toEqual([]);
   });
+
+  describe('#216: the demo keeps a copy of its band', () => {
+    const porch: Band = { id: 'b1', name: 'The Porch', players: [{ instrument: 'cello', qualities: 'warm, low', name: 'Kit' }, { instrument: 'brushed drums', name: 'Ray' }], createdAt: 1, updatedAt: 1, schemaVersion: 1 };
+    const banded = demoSoundOf({ ...song, bandId: 'b1', players: porch.players, key: 'D minor' }, [porch]);
+
+    it('R6: the song picks the band again when it still exists and plays the same', () => {
+      const next = applyDemoSound(song, banded, [porch]);
+      expect(next.bandId).toBe('b1');
+      expect(next.players).toEqual(song.players);
+    });
+
+    it('R6: a band changed since: the song gets the copy\'s players as its own, with their names', () => {
+      const edited: Band = { ...porch, players: [{ instrument: 'banjo' }] };
+      const next = applyDemoSound({ ...song, bandId: 'b1' }, banded, [edited]);
+      expect(next).not.toHaveProperty('bandId');
+      expect(next.players).toEqual(porch.players);
+      expect(demoSoundChanges(demoSoundOf(next), banded)).toEqual([]);
+    });
+
+    it('R6: a deleted band: the song gets the copy\'s players as its own', () => {
+      const next = applyDemoSound(song, banded, []);
+      expect(next).not.toHaveProperty('bandId');
+      expect(next.players).toEqual(porch.players);
+    });
+  });
 });

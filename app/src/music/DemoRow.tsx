@@ -117,7 +117,7 @@ export function DemoRow({ demo: d, before, onUse, player, uri, onShare, onDelete
 function SoundDetails({ sound: s, changed, onUse }: { sound: DemoSound; changed: readonly string[]; onUse?: (() => void) | null }) {
   const rows: [field: string, label: string, value: string][] = [
     ['sound', 'Sound', s.sound || 'None typed. The app made one from the song.'],
-    ['instruments', 'Band', s.instruments.length ? s.instruments.join('; ') : 'None'],
+    ['instruments', 'Band', s.instruments.length ? `${s.band ? `${s.band.name}: ` : ''}${s.instruments.join('; ')}` : 'None'],
     ['instrumental', 'Vocals', s.instrumental ? 'Instrumental, no vocals' : 'Sung lyrics'],
     ['key', 'Key', s.key || 'None'],
     ['bpm', 'Tempo', s.bpm ? `${s.bpm}\u00a0bpm` : 'None'],
