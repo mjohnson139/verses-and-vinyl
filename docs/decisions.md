@@ -4,6 +4,18 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2026-12-26: Melody recordings, and a record of how each song was made
+Owner, 2026-12-26: "we need a feature in there to kind of capture the whole provenance of a song so that we can defend the rights of what we own in the song." Epic: #246. Plan: `docs/plans/2026-12-26-melody-and-song-record.md`.
+- **The app records a melody** that the songwriter sings or hums, and keeps it with the song. It needs no AI.
+- **The app keeps a record for each song:** the words, the melody and each use of AI, with the date and the source.
+- **Defaults, until the owner says otherwise (#247):**
+  - The record is on for each song. The songwriter can delete it.
+  - The record and the melodies go in the backup. The record holds the asks to the helper; the helper chat file still stays on the device (#63). AI demos still stay out (2026-12-14).
+  - The source is "you" only when the app saw the songwriter type it. If the app does not know, it says so.
+  - There is no outside time-stamp service, because it is a new host.
+  - The app never says that the record proves ownership or gives legal protection.
+  - The record and its report are free, not in Pro.
+
 ### 2026-12-18: The licence is PolyForm Shield 1.0.0
 Owner, 2026-12-18: "I want one where someone can not compete with me." The owner picked PolyForm Shield 1.0.0 from four options (PolyForm Shield, Functional Source License, all rights reserved, keep MIT).
 - **People can read, use, change and share the code, but not to make a product that competes with Verses & Vinyl.** The licence has no end date.
