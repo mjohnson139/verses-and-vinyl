@@ -2,6 +2,7 @@
  * Proposals (epic #137, R4): what the app helper hands to the review list, and how the kept rows are applied.
  * A row is one catalog action that the songwriter keeps or skips. Pure: no clock and no id source of its own.
  */
+import { playerPrompt } from '../bands';
 import { displayTitle } from '../song';
 import type { ID, Song } from '../types';
 import { actionByName, runCatalogAction } from './index';
@@ -37,6 +38,33 @@ function songTitle(state: AppState, id: unknown): string {
 function albumName(state: AppState, id: unknown): string {
   const a = state.albums.find((x) => x.id === id);
   return a ? q(a.name) : 'an album';
+}
+function bandName(state: AppState, id: unknown): string {
+  const b = state.bands?.find((x) => x.id === id);
+  return b ? q(b.name) : 'a band';
+}
+/** One line for each player, so the songwriter can review a suggested band. */
+function playerList(players: unknown): string {
+  if (!Array.isArray(players)) return '';
+  return players
+    .map((p) => {
+      const what = playerPrompt({ instrument: str(p?.instrument), qualities: str(p?.qualities) });
+      return what && p?.name ? `${str(p.name)}: ${what}` : what;
+    })
+    .filter(Boolean)
+    .map((line) => `\n• ${line}`)
+    .join('');
+}
+/** The players of a band that a new list leaves out, so the review says what goes. */
+function removedPlayers(state: AppState, bandId: unknown, players: unknown): string {
+  const key = (p: { instrument?: unknown; name?: unknown } | null) => `${str(p?.instrument).trim().toLowerCase()}|${str(p?.name).trim()}`;
+  const left = Array.isArray(players) ? players.map(key) : [];
+  const gone = (state.bands?.find((b) => b.id === bandId)?.players ?? []).filter((p) => {
+    const at = left.indexOf(key(p));
+    if (at >= 0) left.splice(at, 1);
+    return at < 0 && !!p.instrument.trim();
+  });
+  return gone.length ? `\nRemove: ${gone.map((p) => (p.name ? `${p.name}: ${p.instrument}` : p.instrument)).join(', ')}` : '';
 }
 function songOf(state: AppState, id: unknown): Song | undefined {
   return state.songs.find((s) => s.id === id);
@@ -93,10 +121,17 @@ function describe(name: string, i: Fields, state: AppState): string {
       const band = (state.bands ?? []).find((b) => b.id === i.bandId);
       return i.bandId ? `Use the band ${q(band?.name ?? str(i.bandId))} for ${song()}` : `Use the song's own players for ${song()}`;
     }
-    case 'deleteBand': {
-      const band = (state.bands ?? []).find((b) => b.id === i.bandId);
-      return `Delete the band ${band ? q(band.name) : 'a band'}`;
+    case 'createBand': {
+      const list = playerList(i.players);
+      return `Make the band ${q(str(i.name))}${i.songId ? ` and use it for ${song()}` : ''}${list && `:${list}`}`;
     }
+    case 'renameBand': return `Rename the band ${bandName(state, i.bandId)} to ${q(str(i.name))}`;
+    case 'setBandPlayers': {
+      const list = playerList(i.players);
+      const head = list ? `Set the players of the band ${bandName(state, i.bandId)} to:${list}` : `Clear the players of the band ${bandName(state, i.bandId)}`;
+      return head + removedPlayers(state, i.bandId, i.players);
+    }
+    case 'deleteBand': return `Delete the band ${bandName(state, i.bandId)}`;
     case 'setInstrumental': return i.on ? `Mark ${song()} as instrumental` : `Mark ${song()} as having vocals`;
     case 'addSection': return `Add ${i.name ? q(str(i.name)) : `a ${str(i.kind)}`} section to ${song()}`;
     case 'repeatChorus': return `Repeat the chorus at the end of ${song()}`;
@@ -148,10 +183,10 @@ function removesWords(name: string, input: unknown, state: AppState): boolean {
 export interface Changed {
   songs: string[];
   albums: string[];
+  bands: string[];
 }
 
-/** The ids of songs and albums that differ between two states: a different updatedAt, or added or gone. */
-// Bands are not compared yet: the helper has no band tool. Add them here when it gets them (#217).
+/** The ids of songs, albums and bands that differ between two states: a different updatedAt, or added or gone. */
 export function stateChanged(base: AppState, current: AppState): Changed {
   const diff = (a: { id: string; updatedAt: number }[], b: { id: string; updatedAt: number }[]) => {
     const before = new Map(a.map((x) => [x.id, x.updatedAt]));
@@ -159,7 +194,7 @@ export function stateChanged(base: AppState, current: AppState): Changed {
     const ids = new Set([...before.keys(), ...after.keys()]);
     return [...ids].filter((id) => before.get(id) !== after.get(id));
   };
-  return { songs: diff(base.songs, current.songs), albums: diff(base.albums, current.albums) };
+  return { songs: diff(base.songs, current.songs), albums: diff(base.albums, current.albums), bands: diff(base.bands ?? [], current.bands ?? []) };
 }
 
 function stringsIn(v: unknown, out: Set<string> = new Set(), depth = 0): Set<string> {
@@ -173,7 +208,7 @@ export interface ApplyResult {
   applied: string[];
   /** Each applied row described against the state it met. `differs` is true when that is not the drafted summary. */
   appliedRows: { id: string; summary: string; differs: boolean }[];
-  /** Songs and albums that the kept rows name and that changed since `base`. */
+  /** Songs, albums and bands that the kept rows name and that changed since `base`. */
   changedSince: Changed;
   failed: { id: string; reason: string }[];
 }
@@ -195,7 +230,7 @@ export function applyProposal(state: AppState, rows: readonly ProposalRow[], ctx
     const replay = [...row.madeIds];
     // The draft made these ids; make them again so later rows that name them still work.
     // An id that the real state already has is not reused.
-    const exists = (id: string) => current.songs.some((s) => s.id === id) || current.albums.some((a) => a.id === id);
+    const exists = (id: string) => current.songs.some((s) => s.id === id) || current.albums.some((a) => a.id === id) || !!current.bands?.some((b) => b.id === id);
     const makeId = () => {
       while (replay.length) {
         const id = replay.shift()!;
@@ -213,7 +248,8 @@ export function applyProposal(state: AppState, rows: readonly ProposalRow[], ctx
       failed.push({ id: row.id, reason: out.reason });
     }
   }
-  const changed = base ? stateChanged(base, state) : { songs: [], albums: [] };
-  const changedSince = { songs: changed.songs.filter((id) => named.has(id)), albums: changed.albums.filter((id) => named.has(id)) };
+  const changed = base ? stateChanged(base, state) : { songs: [], albums: [], bands: [] };
+  const isNamed = (id: ID) => named.has(id);
+  const changedSince = { songs: changed.songs.filter(isNamed), albums: changed.albums.filter(isNamed), bands: changed.bands.filter(isNamed) };
   return { state: current, applied, appliedRows, changedSince, failed };
 }

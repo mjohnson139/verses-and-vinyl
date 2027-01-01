@@ -57,6 +57,13 @@ describe('blank songs', () => {
     expect(isBlankSong(updateLine(s, sid, lid, (l) => placeChord(l, 0, 'G', counter('c')).line))).toBe(false);
   });
 
+  it('a band or a player with words makes it not blank', () => {
+    const s = createSong(0, counter());
+    expect(isBlankSong({ ...s, bandId: 'b1' })).toBe(false);
+    expect(isBlankSong({ ...s, players: [{ instrument: 'banjo' }] })).toBe(false);
+    expect(isBlankSong({ ...s, players: [{ instrument: ' ' }] })).toBe(true);
+  });
+
   it('whitespace alone is still blank', () => {
     const s = createSong(0, counter());
     const sid = s.arrangement[0]!.sectionId;

@@ -353,3 +353,159 @@ test('a new song on a key, a sound and chords opens with them in place (R7)', as
   await page.getByTestId('mode-chords').click();
   await expect(page.getByTestId('chord-pill')).toHaveText(['G', 'C', 'Em', 'D', 'C', 'G']);
 });
+
+// #217 (R11 of epic #211): "Ask for players" from the Band card and from the band editor.
+const bandTurns: Turn[] = [
+  {
+    calls: [
+      {
+        name: 'createBand',
+        input: {
+          name: 'Night Bus',
+          songId: 's1',
+          players: [
+            { instrument: 'fingerpicked nylon guitar', qualities: 'warm, close' },
+            { instrument: 'upright bass', qualities: 'a little behind the beat' },
+            { instrument: 'brushed drums', qualities: 'soft and steady' },
+          ],
+        },
+      },
+    ],
+  },
+  { text: 'Here is a band of three for Paper Planets.' },
+];
+const BAND_PROMPT = 'fingerpicked nylon guitar (warm, close), upright bass (a little behind the beat), brushed drums (soft and steady)';
+
+async function openSound(page: Page) {
+  await page.getByTestId('song-row').filter({ hasText: 'Paper Planets' }).click();
+  await page.getByTestId('mode-sound').click();
+}
+
+test('Ask for players makes a band the song uses, and one Undo removes both (R11)', async ({ page }) => {
+  await openApp(page, bandTurns);
+  await turnHelperOn(page);
+  await openSound(page);
+  await page.getByTestId('band-ask').click();
+  await expect(page.getByTestId('ask-input')).toHaveValue('Suggest a band for this song: ');
+  const pre = await cursorOf(page);
+  expect(pre).toMatchObject({ start: pre.length, end: pre.length });
+  await page.getByTestId('ask-input').pressSequentially('slow and dusty');
+  await page.getByTestId('ask-send').click();
+  await expect(page.getByTestId('ask-row')).toHaveCount(1);
+  await expect(page.getByTestId('ask-row')).toContainText('Night Bus');
+  await expect(page.getByTestId('ask-row')).toContainText('upright bass (a little behind the beat)');
+  const asked = await page.evaluate(() => (globalThis as unknown as { __VV_E2E_ASKS__: string[] }).__VV_E2E_ASKS__);
+  expect(asked[0]).toContain('The open song: s1 | Paper Planets | key: not set');
+
+  await page.getByTestId('ask-apply').click();
+  // The editor stays on the Sound tab and shows the band.
+  await expect(page.getByTestId('band-name')).toHaveText('Night Bus');
+  await expect(page.getByTestId('player-row')).toHaveCount(3);
+  await expect(page.getByTestId('sound-preview')).toContainText(BAND_PROMPT);
+
+  await page.getByTestId('toast-undo').click();
+  await expect(page.getByTestId('band-name')).toHaveCount(0);
+  await expect(page.getByTestId('player-row')).toHaveCount(0);
+  await expect(page.getByTestId('sound-preview')).not.toContainText('upright bass');
+  await page.getByTestId('back').click();
+  await expect(page.getByTestId('bands-row')).toContainText('No bands yet');
+
+  // It stays so after the app opens again.
+  await page.reload();
+  await expect(page.getByTestId('bands-row')).toContainText('No bands yet');
+  await openSound(page);
+  await expect(page.getByTestId('band-name')).toHaveCount(0);
+});
+
+test('the Undo and Redo at the top of the editor take back an Ask band change (R11)', async ({ page }) => {
+  // Matt, 2027-01-01: the toast's Undo worked, the one at the top of the screen did not.
+  await openApp(page, bandTurns);
+  await turnHelperOn(page);
+  await openSound(page);
+  await page.getByTestId('band-ask').click();
+  await page.getByTestId('ask-input').pressSequentially('slow and dusty');
+  await page.getByTestId('ask-send').click();
+  await expect(page.getByTestId('ask-row')).toHaveCount(1);
+  await page.getByTestId('ask-apply').click();
+  await expect(page.getByTestId('band-name')).toHaveText('Night Bus');
+
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('band-name')).toHaveCount(0);
+  await expect(page.getByTestId('player-row')).toHaveCount(0);
+  await page.getByTestId('redo').click();
+  await expect(page.getByTestId('band-name')).toHaveText('Night Bus');
+  await expect(page.getByTestId('player-row')).toHaveCount(3);
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('band-name')).toHaveCount(0);
+  await page.getByTestId('back').click();
+  await expect(page.getByTestId('bands-row')).toContainText('No bands yet');
+});
+
+test('Ask for players in the band editor changes the band, and Undo puts it back (R11)', async ({ page }) => {
+  await openApp(page, [
+    { calls: [{ name: 'createBand', input: { name: 'Night Bus', players: [{ instrument: 'banjo' }] } }] },
+    { text: 'Made.' },
+  ]);
+  await turnHelperOn(page);
+  await openSound(page);
+  await page.getByTestId('instrument-add').click();
+  await page.getByTestId('instrument-input').fill('cello');
+  await page.getByTestId('band-save-as').click();
+  await page.getByTestId('band-name-input').fill('The Porch');
+  await page.getByTestId('band-save').click();
+  await page.getByTestId('band-edit').click();
+  await page.evaluate(() => {
+    const g = globalThis as unknown as { __VV_E2E_PROVIDER__: { sendTools: (req: { turns: { role: string; text?: string }[] }) => Promise<unknown> } };
+    g.__VV_E2E_PROVIDER__.sendTools = async (req) => {
+      const id = /The open band: (\S+)/.exec(req.turns[0]!.text ?? '')![1];
+      const calls = [
+        { id: 'c1', name: 'setBandPlayers', input: { bandId: id, players: [{ instrument: 'pedal steel' }] } },
+        { id: 'c2', name: 'renameBand', input: { bandId: id, name: 'Loft' } },
+      ];
+      return req.turns.length === 1 ? { ok: true, text: '', toolCalls: calls, stop: 'tool_use' } : { ok: true, text: 'Changed.', toolCalls: [], stop: 'end' };
+    };
+  });
+  await page.getByTestId('bands-screen').getByTestId('band-ask').click();
+  await expect(page.getByTestId('ask-input')).toHaveValue('Suggest players for the band The Porch: ');
+  await page.getByTestId('ask-send').click();
+  await expect(page.getByTestId('ask-row')).toHaveCount(2);
+  await page.getByTestId('ask-apply').click();
+  await expect(page.getByTestId('band-rename')).toHaveValue('Loft');
+  await expect(page.getByTestId('bands-screen').getByTestId('instrument-input')).toHaveValue('pedal steel');
+  await page.getByTestId('toast-undo').click();
+  await expect(page.getByTestId('band-rename')).toHaveValue('The Porch');
+  await expect(page.getByTestId('bands-screen').getByTestId('instrument-input')).toHaveValue('cello');
+});
+
+test('the helper is off: no Ask for players button, and no request (R11)', async ({ page }) => {
+  await openApp(page, bandTurns);
+  await openSound(page);
+  await expect(page.getByTestId('band-card')).toBeVisible();
+  await expect(page.getByTestId('band-ask')).toHaveCount(0);
+  await page.getByTestId('instrument-add').click();
+  await page.getByTestId('instrument-input').fill('cello');
+  await page.getByTestId('band-save-as').click();
+  await page.getByTestId('band-name-input').fill('The Porch');
+  await page.getByTestId('band-save').click();
+  await page.getByTestId('band-edit').click();
+  await expect(page.getByTestId('band-rename')).toBeVisible();
+  await expect(page.getByTestId('band-ask')).toHaveCount(0);
+  expect(await modelTurns(page)).toBe(0);
+});
+
+test('a new song that takes a band is kept on Back', async ({ page }) => {
+  await openApp(page, roadAlbum);
+  await openSound(page);
+  await page.getByTestId('instrument-add').click();
+  await page.getByTestId('instrument-input').fill('cello');
+  await page.getByTestId('band-save-as').click();
+  await page.getByTestId('band-name-input').fill('The Porch');
+  await page.getByTestId('band-save').click();
+  await page.getByTestId('back').click();
+  await page.getByTestId('new-song').click();
+  await page.getByTestId('mode-sound').click();
+  await page.getByTestId('band-choose').click();
+  await page.getByTestId('band-option').click();
+  await page.getByTestId('back').click();
+  await expect(page.getByTestId('song-row')).toHaveCount(3);
+});

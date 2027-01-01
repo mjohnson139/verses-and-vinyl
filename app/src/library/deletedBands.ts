@@ -32,7 +32,8 @@ export function keepingPlayers(song: Song, bandId: ID, bands: Band[]): Song {
 /** Both sides of an Ask Undo step, so Undo and Redo cannot link a song to the deleted band again. */
 export function stepKeepingPlayers({ before, after }: AskStep, bandId: ID, bands: Band[]): AskStep {
   const own = (songs: Song[]) => songs.map((s) => keepingPlayers(s, bandId, bands));
-  return { before: { ...before, songs: own(before.songs) }, after: { ...after, songs: own(after.songs) } };
+  const side = (s: AskStep['before']) => ({ ...s, songs: own(s.songs), bands: s.bands?.filter((b) => b.id !== bandId) });
+  return { before: side(before), after: side(after) };
 }
 
 /**
