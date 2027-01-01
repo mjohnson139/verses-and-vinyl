@@ -1,5 +1,5 @@
 import { createSong, makeVersion, parseVersion } from '@verses-and-vinyl/domain';
-import type { Album, Song, Version } from '@verses-and-vinyl/domain';
+import type { Album, Band, Song, Version } from '@verses-and-vinyl/domain';
 import { describe, expect, it } from 'vitest';
 import { createStore } from '../core';
 import type { Store } from '../core';
@@ -676,5 +676,75 @@ describe('albums', () => {
         expect(ids.length).toBeGreaterThanOrEqual(1);
       },
     );
+  });
+});
+
+const makeBand = (id: string, name: string, over: Partial<Band> = {}): Band => ({
+  id,
+  name,
+  players: [{ instrument: 'banjo' }],
+  createdAt: 1,
+  updatedAt: 10,
+  schemaVersion: 1,
+  ...over,
+});
+const bandFile = (id: string) => `${ROOT}/bands/${id}.json`;
+
+describe('bands', () => {
+  it('R4: saves, lists sorted by name, and reloads with a new store on the same files', async () => {
+    const t = setup();
+    const b = makeBand('b', 'Bravo');
+    const a = makeBand('a', 'alpha');
+    await t.store.saveBand(b);
+    await t.store.saveBand(a);
+    expect(await t.open().listBands()).toEqual([a, b]);
+    const out = await t.store.exportBands();
+    expect(out.map((e) => e.name)).toEqual(['alpha', 'Bravo']);
+    expect(JSON.parse(out[0]!.text)).toEqual(a);
+  });
+
+  it('R4: deletes with a tombstone that is listed as deleted only', async () => {
+    const t = setup();
+    await t.store.saveBand(makeBand('a', 'Gone'));
+    await t.store.deleteBand('a');
+    expect(JSON.parse(t.files.get(bandFile('a'))!)).toEqual({ id: 'a', deleted: true, updatedAt: NOW, schemaVersion: 1 });
+    expect(await t.open().listBands()).toEqual([]);
+    expect(await t.store.exportBands()).toEqual([]);
+    expect(await t.store.listDeletedBands()).toEqual([{ id: 'a', updatedAt: NOW }]);
+  });
+
+  it('heals a damaged band file from .bak', async () => {
+    const t = setup();
+    const v1 = makeBand('a', 'One');
+    await t.store.saveBand(v1);
+    await t.store.saveBand({ ...v1, name: 'Two', updatedAt: 11 });
+    t.files.set(bandFile('a'), '{"id":"a","na');
+    expect(await t.open().listBands()).toEqual([v1]);
+    expect(quarantined(t.files)).toHaveLength(1);
+  });
+
+  it('quarantines a damaged band file with no .bak and does not throw', async () => {
+    const t = setup();
+    await t.store.saveBand(makeBand('ok', 'Fine'));
+    t.files.set(bandFile('bad'), '{"id":"bad","na');
+    expect((await t.open().listBands()).map((x) => x.id)).toEqual(['ok']);
+    expect(quarantined(t.files)).toHaveLength(1);
+  });
+
+  it('never writes over a band file from a newer app, and copies it raw', async () => {
+    const t = setup();
+    const newer = JSON.stringify({ id: 'z', name: 'Future', updatedAt: 5, schemaVersion: 99, players: [] });
+    t.files.set(bandFile('z'), newer);
+    const store = t.open();
+    await store.saveBand(makeBand('z', 'Mine'));
+    await store.deleteBand('z');
+    expect(await store.listBands()).toEqual([]);
+    expect(t.files.get(bandFile('z'))).toBe(newer);
+    expect(await store.exportBands()).toEqual([{ id: 'z', name: 'Future', updatedAt: 5, text: newer }]);
+  });
+
+  it('refuses an id that is not safe as a file name', async () => {
+    const t = setup();
+    await expect(t.store.saveBand(makeBand('../x', 'Bad'))).rejects.toThrow();
   });
 });

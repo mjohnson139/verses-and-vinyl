@@ -1,6 +1,6 @@
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { UNSAVED_CHANGES, BACKUP_FAILED, BACKUP_MIME, NOTHING_TO_BACK_UP, albumBackupFiles, backUpSongs, backupFiles, backupName, songFileName, zipBackup } from '../backup';
+import { UNSAVED_CHANGES, BACKUP_FAILED, BACKUP_MIME, NOTHING_TO_BACK_UP, albumBackupFiles, backUpSongs, bandBackupFiles, backupFiles, backupName, songFileName, zipBackup } from '../backup';
 import type { ExportedAlbum, ExportedSong } from '../../store';
 
 const song = (id: string, title: string, updatedAt = Date.UTC(2026, 10, 1)): ExportedSong => ({
@@ -158,5 +158,25 @@ describe('albums in a backup', () => {
       now,
     });
     expect(said).toBe(NOTHING_TO_BACK_UP);
+  });
+});
+
+describe('bands in a backup', () => {
+  const band = (id: string, name: string) => ({ id, name, updatedAt: Date.UTC(2026, 10, 1), text: JSON.stringify({ id, name, players: [] }) });
+
+  it('R4: names band files in a Bands folder', () => {
+    expect(bandBackupFiles([band('a', 'Porch'), band('b', 'porch')], 'F').map((f) => f.path)).toEqual(['F/Bands/Porch.json', 'F/Bands/porch (2).json']);
+  });
+
+  it('R4: puts bands in the zip next to the songs', async () => {
+    let bytes: Uint8Array = new Uint8Array();
+    await backUpSongs({
+      saveAll: async () => true,
+      exportSongs: async () => [song('a', 'Morning Light')],
+      exportBands: async () => [band('x', 'Porch')],
+      share: async (_n, b) => void (bytes = b),
+      now: () => new Date(2026, 11, 2, 9).getTime(),
+    });
+    expect(Object.keys(unzipSync(bytes)).sort()).toEqual(['My Songs 2026-12-02/Bands/Porch.json', 'My Songs 2026-12-02/Morning Light.json']);
   });
 });

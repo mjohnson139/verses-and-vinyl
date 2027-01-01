@@ -112,20 +112,43 @@ describe('parseStoredSong', () => {
   });
 });
 
-describe('instruments on load', () => {
-  it('keeps a list of strings, drops the rest, and cuts it to the limits', () => {
+describe('players on load (R2, R8)', () => {
+  it('moves an old instrument list to players: strings only, cut to the limits', () => {
     const raw = { ...paperPlanets(), instruments: ['bass', 7, 'x'.repeat(200), ...Array.from({ length: 10 }, () => 'drums')] };
     const r = parseStoredSong(JSON.stringify(raw), raw.id);
     expect(r.ok).toBe(true);
     const s = (r as { value: StoredSong }).value as Song;
-    expect(s.instruments).toHaveLength(8);
-    expect(s.instruments![0]).toBe('bass');
-    expect(s.instruments![1]).toHaveLength(80);
+    expect(s.players).toHaveLength(8);
+    expect(s.players![0]).toEqual({ instrument: 'bass' });
+    expect(s.players![1]!.instrument).toHaveLength(80);
+    expect(s).not.toHaveProperty('instruments');
+    expect((r as { repaired: boolean }).repaired).toBe(true);
+  });
+
+  it('keeps players, drops bad players and bad fields, and keeps the song', () => {
+    const raw = {
+      ...paperPlanets(),
+      players: [{ instrument: 'bass', qualities: 'round', name: 'Sam' }, null, 7, { instrument: 3, qualities: 'warm' }, { name: { x: 1 }, instrument: 'drums', qualities: ['no'] }],
+      bandId: 'band_1',
+    };
+    const r = parseStoredSong(JSON.stringify(raw), raw.id);
+    expect(r.ok).toBe(true);
+    const s = (r as { value: StoredSong }).value as Song;
+    expect(s.players).toEqual([{ instrument: 'bass', qualities: 'round', name: 'Sam' }, { instrument: '', qualities: 'warm' }, { instrument: 'drums' }]);
+    expect(s.bandId).toBe('band_1');
+  });
+
+  it('drops a band id that is not safe', () => {
+    for (const bandId of [7, '', '../x', 'a b']) {
+      const raw = { ...paperPlanets(), bandId };
+      const s = (parseStoredSong(JSON.stringify(raw), raw.id) as { value: Song }).value;
+      expect(s).not.toHaveProperty('bandId');
+    }
   });
 
   it('loads an older song with no instruments', () => {
     const r = parseStoredSong(JSON.stringify(paperPlanets()), paperPlanets().id);
-    expect((r as { value: Song }).value.instruments).toBeUndefined();
+    expect((r as { value: Song }).value.players).toBeUndefined();
   });
 });
 

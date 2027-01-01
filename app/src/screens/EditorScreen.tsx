@@ -1,6 +1,8 @@
 import { SONG_TITLE_MAX, buildReview, checkpoint, makeVersion, touch } from '@verses-and-vinyl/domain';
 import { onActionRejected, runSongAction } from '../store/actions';
-import type { ID, Review, Song, Version } from '@verses-and-vinyl/domain';
+import type { OnBandAction } from '../store/actions';
+import type { SongEntry } from '../store';
+import type { Band, ID, Review, Song, Version } from '@verses-and-vinyl/domain';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TextStyle } from 'react-native';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
@@ -78,8 +80,17 @@ interface Props {
   hideBack?: boolean;
   /** Where Back goes, shown next to the arrow: "My Songs" (default), "Demos", "Album" or "Albums". */
   backTo?: string;
+  /** The saved bands, and the Band card's changes to them. */
+  bands: Band[];
+  onBandAction: OnBandAction;
+  /** Every other song's row, so the Band card can count the songs that use a band. */
+  otherSongs: readonly Pick<SongEntry, 'bandId'>[];
   /** The header's album button: opens Add to album for this song. */
   onAddToAlbum: () => void;
+  /** The Band card's "Edit band". */
+  onEditBand?: (bandId: string) => void;
+  /** Applied to each song the editor shows, so Undo or a version restore cannot link a deleted band (#215). */
+  heal?: (song: Song) => Song;
   /** The song column's largest width (pt). */
   column?: number;
   /** Opens the Ask sheet: the helper for the app (albums, new songs), not for this song. */
@@ -123,7 +134,7 @@ const SAVE_TEXT: Record<SaveStatus, string> = {
  * wrapping text field per lyric line. Enter, Backspace and paste are decided
  * by `editor/lineEdit`; this screen applies the result and moves focus.
  */
-export function EditorScreen({ initial, status, onChange, onBack, versions, hideBack, backTo = 'My Songs', onAddToAlbum, column = COLUMN }: Props) {
+export function EditorScreen({ initial, status, onChange, onBack, versions, hideBack, backTo = 'My Songs', onAddToAlbum, column = COLUMN, bands, onBandAction, otherSongs, onEditBand, heal = (s) => s }: Props) {
   // The helper's entry point: nothing renders unless the switch is on and a key is saved.
   const helperOn = useHelperEnabled();
   const [helperOpen, setHelperOpen] = useState(false);
@@ -141,7 +152,9 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
   // The latest history and song, so two quick keys never edit a stale copy.
   const latestHistory = useRef(history);
   const latest = useRef(song);
-  const show = (next: History<Song>) => {
+  const show = (stepped: History<Song>) => {
+    const present = heal(stepped.present);
+    const next = present === stepped.present ? stepped : { ...stepped, present };
     latestHistory.current = next;
     latest.current = next.present;
     setHistory(next);
@@ -626,6 +639,10 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
                 <SoundPanel
                   editable={!helperReview}
                   song={song}
+                  bands={bands}
+                  onBandAction={onBandAction}
+                  otherSongs={otherSongs}
+                  onEditBand={onEditBand}
                   onChange={(edit, key) => commit(edit(latest.current), key)}
                   onOpenKey={() => {
                     Keyboard.dismiss();
@@ -778,7 +795,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
         {/* After the sheet, so it stays above it, inside the page's bounds: its Undo can be tapped on Android too. */}
         <HistorySheet open={historyOpen} song={song} versions={saved} now={now()} onSave={(name) => void saveVersion(name)} onCompare={openCompare} onClose={() => setHistoryOpen(false)} />
         {toast && covered ? <Toast text={toast.text} onUndo={toastUndo} top={TOAST_OVER_SHEET} /> : null}
-        <ExportSheet open={exporting} song={song} onClose={() => setExporting(false)} />
+        <ExportSheet open={exporting} song={song} bands={bands} onClose={() => setExporting(false)} />
         {helperOn ? <HelperSheet open={helperOpen} songId={song.id} getSong={() => latest.current} lastLineId={lastLineId} onChordIdeas={setChordIdeas} onClose={() => setHelperOpen(false)} onReview={startHelperReview} /> : null}
       </View>
     </LayoutAnimationConfig>

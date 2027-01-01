@@ -4,7 +4,7 @@ import { CATALOG, actionByName, catalogTools, checkSchema } from '..';
 describe('catalog', () => {
   it('makes one tool for each action', () => {
     expect(catalogTools()).toHaveLength(CATALOG.length);
-    expect(CATALOG).toHaveLength(29);
+    expect(CATALOG).toHaveLength(34);
   });
 
   it('has unique names that the model API accepts', () => {
@@ -37,12 +37,12 @@ describe('catalog', () => {
       typeBpm: 'setTempo', setBpm: 'setTempo', setSound: 'setSound', setInstrumental: 'setInstrumental', placeChord: 'placeChord',
       changeChordSymbol: 'changeChord', removeChord: 'removeChord', nudgeChord: 'nudgeChord', createAlbum: 'createAlbum', renameAlbum: 'renameAlbum',
       setAlbumColor: 'setAlbumColor', addToAlbum: 'addToAlbum', addAllToAlbum: 'addToAlbum', removeFromAlbum: 'removeFromAlbum', moveTrack: 'moveTrack',
-      deleteAlbum: 'deleteAlbum',
+      deleteAlbum: 'deleteAlbum', createBand: 'createBand', renameBand: 'renameBand', setBandPlayers: 'setBandPlayers', deleteBand: 'deleteBand',
     };
     for (const [fn, action] of Object.entries(covered)) expect(actionByName(action), `${fn} -> ${action}`).toBeDefined();
   });
 
   it('marks the delete actions as destructive', () => {
-    expect(CATALOG.filter((a) => a.destructive).map((a) => a.name)).toEqual(['deleteSong', 'removeSection', 'deleteAlbum']);
+    expect(CATALOG.filter((a) => a.destructive).map((a) => a.name)).toEqual(['deleteSong', 'removeSection', 'deleteAlbum', 'deleteBand']);
   });
 });

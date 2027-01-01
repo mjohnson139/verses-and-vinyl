@@ -117,7 +117,7 @@ export function DemoRow({ demo: d, before, onUse, player, uri, onShare, onDelete
 function SoundDetails({ sound: s, changed, onUse }: { sound: DemoSound; changed: readonly string[]; onUse?: (() => void) | null }) {
   const rows: [field: string, label: string, value: string][] = [
     ['sound', 'Sound', s.sound || 'None typed. The app made one from the song.'],
-    ['instruments', 'Instruments', s.instruments.length ? s.instruments.join('; ') : 'None'],
+    ['instruments', 'Band', s.instruments.length ? s.instruments.join('; ') : 'None'],
     ['instrumental', 'Vocals', s.instrumental ? 'Instrumental, no vocals' : 'Sung lyrics'],
     ['key', 'Key', s.key || 'None'],
     ['bpm', 'Tempo', s.bpm ? `${s.bpm}\u00a0bpm` : 'None'],
@@ -132,7 +132,7 @@ function SoundDetails({ sound: s, changed, onUse }: { sound: DemoSound; changed:
         </Text>
       ))}
       {onUse ? (
-        <Pressable testID="demo-use" style={({ pressed }) => [styles.useBtn, pressed && styles.pressed]} onPress={onUse} accessibilityRole="button" accessibilityHint="Puts this demo's key, tempo, sound, instruments and vocals into the song. Undo puts them back.">
+        <Pressable testID="demo-use" style={({ pressed }) => [styles.useBtn, pressed && styles.pressed]} onPress={onUse} accessibilityRole="button" accessibilityHint="Puts this demo's key, tempo, sound, band and vocals into the song. Undo puts them back.">
           <Text style={styles.useBtnText}>Use these settings</Text>
         </Pressable>
       ) : onUse === null ? (
@@ -196,7 +196,10 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 14, fontWeight: '800', color: color.ink },
   rowMeta: { fontSize: 13, color: color.muted },
   rowSound: { fontSize: 13, fontWeight: '700', color: color.ink },
-  changed: { color: color.pinkDeep, fontWeight: '800', textDecorationLine: 'underline' },
+  // A soft pink mark behind the text, not an underline: iOS breaks an underline around descenders ("g", "p"),
+  // so it looked broken and touched the letters (owner's iPhone, 2026-12-24). Deep pink and bold too, so the mark
+  // is never only a color.
+  changed: { color: color.pinkDeep, fontWeight: '800', backgroundColor: color.pinkSoft },
   changedNote: { color: color.pinkDeep, fontWeight: '800' },
   useBtn: { minHeight: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: color.ink, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start', marginTop: 4 },
   useBtnText: { fontSize: 14, fontWeight: '800', color: '#FFFFFF' },

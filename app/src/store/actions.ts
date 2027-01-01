@@ -4,7 +4,7 @@
  * check `scripts/check-action-path.mjs` fails the build when one does not.
  */
 import { newId, runCatalogAction } from '@verses-and-vinyl/domain';
-import type { ActionCtx, Album, AppState, Song } from '@verses-and-vinyl/domain';
+import type { ActionCtx, Album, AppState, Band, Song } from '@verses-and-vinyl/domain';
 import type { SongEntry } from './core';
 
 export type ActionResult = { ok: true; state: AppState } | { ok: false; reason: string };
@@ -58,9 +58,12 @@ export function tryRunSongAction(song: Song, name: string, input: object, ctx?: 
   return result.ok ? (result.state.songs[0] ?? song) : null;
 }
 
-/** As `tryRunSongAction`, but a rejected call gives back the same song, and the songwriter sees a notice. */
-export function runSongAction(song: Song, name: string, input: object, ctx?: Partial<ActionCtx>): Song {
-  const result = run({ songs: [song], albums: [] }, name, { ...input, songId: song.id }, ctx, true);
+/**
+ * As `tryRunSongAction`, but a rejected call gives back the same song, and the songwriter sees a notice.
+ * `bands`: the saved bands, so `setBand` can check the id it is given.
+ */
+export function runSongAction(song: Song, name: string, input: object, ctx?: Partial<ActionCtx>, bands?: Band[]): Song {
+  const result = run({ songs: [song], albums: [], ...(bands ? { bands } : {}) }, name, { ...input, songId: song.id }, ctx, true);
   return result.ok ? (result.state.songs[0] ?? song) : song;
 }
 
@@ -74,14 +77,17 @@ export const isStandIn = (song: Song): boolean => standIns.has(song);
  * are real: the rest is empty. Album actions only look songs up by id and never read or change one, so this
  * is enough for them; it must not go to a song action.
  */
-export function libraryState(entries: readonly Pick<SongEntry, 'id' | 'title' | 'updatedAt'>[], albums: Album[]): AppState {
+export function libraryState(entries: readonly Pick<SongEntry, 'id' | 'title' | 'updatedAt'>[], albums: Album[], bands?: Band[]): AppState {
   const songs = entries.map((e): Song => {
     const song: Song = { id: e.id, title: e.title, sections: {}, arrangement: [], updatedAt: e.updatedAt, schemaVersion: 1 };
     standIns.add(song);
     return song;
   });
-  return { songs, albums };
+  return { songs, albums, ...(bands ? { bands } : {}) };
 }
+
+/** What the Band card calls: a band action. Gives back the bands after it, or null when it was rejected. */
+export type OnBandAction = (name: string, input: object) => Band[] | null;
 
 /** What the album screens call: an album action, and the toast text when the change can be undone. */
 export type OnAlbumAction = (name: string, input: object, undoText?: string) => void;

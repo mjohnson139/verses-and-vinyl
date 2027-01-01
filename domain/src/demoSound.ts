@@ -4,11 +4,21 @@
  * these five fields: never the lyrics, never a key to an account.
  */
 import { cleanBpm, isKey } from './details';
-import { cleanInstruments, instrumentsUsed, SOUND_MAX } from './sound';
+import { INSTRUMENT_MAX, PLAYERS_MAX, QUALITIES_MAX } from './bands';
+import { cutText } from './song';
+import { instrumentsUsed, SOUND_MAX } from './sound';
 import type { Song } from './types';
 
-/** The instruments as `demoPrompt` sends them (`instrumentsUsed`), from any stored list. */
-const used = (list: readonly unknown[]) => instrumentsUsed({ instruments: cleanInstruments(list) });
+/** The most one player's prompt can hold: "instrument (qualities)". */
+const PROMPT_MAX = INSTRUMENT_MAX + QUALITIES_MAX + 3;
+
+/** The player prompts as `demoPrompt` sends them (`instrumentsUsed`), from any stored list: strings only, trimmed, no blanks. */
+const used = (list: readonly unknown[]) =>
+  list
+    .filter((x): x is string => typeof x === 'string')
+    .map((x) => cutText(x, PROMPT_MAX).trim().replace(/\s+/g, ' '))
+    .filter(Boolean)
+    .slice(0, PLAYERS_MAX);
 
 export interface DemoSound {
   /** One of the 24 keys, or '' for no key. */
@@ -20,13 +30,16 @@ export interface DemoSound {
   instrumental: boolean;
 }
 
-/** The snapshot of a song's sound settings, for a new demo. */
-export function demoSoundOf(song: Pick<Song, 'key' | 'bpm' | 'sound' | 'instruments' | 'instrumental'>): DemoSound {
+/**
+ * The snapshot of a song's sound settings, for a new demo. `instruments` holds the player prompts that went into the
+ * request (epic #211): for a song with a band, pass `songWithBand(song, bands)`. A player name is never in it.
+ */
+export function demoSoundOf(song: Pick<Song, 'key' | 'bpm' | 'sound' | 'players' | 'instrumental'>): DemoSound {
   return {
     key: isKey(song.key) ? song.key : '',
     bpm: cleanBpm(song.bpm),
     sound: (song.sound ?? '').trim().slice(0, SOUND_MAX),
-    instruments: used(song.instruments ?? []),
+    instruments: instrumentsUsed(song),
     instrumental: song.instrumental === true,
   };
 }
@@ -79,7 +92,7 @@ export interface DemoSoundPart {
 
 /**
  * The row line as parts (#209): the key and tempo when set, then a short word for each other setting that changed
- * ("New sound", "New instruments", "Instrumental" or "With vocals"). A removed key or tempo shows "No key" or
+ * ("New sound", "New band", "Instrumental" or "With vocals"). A removed key or tempo shows "No key" or
  * "No tempo" when it changed, so a change is never invisible.
  */
 export function demoSoundParts(now: DemoSound | null | undefined, before: DemoSound | null | undefined): DemoSoundPart[] {
@@ -89,7 +102,18 @@ export function demoSoundParts(now: DemoSound | null | undefined, before: DemoSo
   if (now.key || changed.has('key')) parts.push({ field: 'key', text: now.key || 'No key', changed: changed.has('key') });
   if (now.bpm || changed.has('bpm')) parts.push({ field: 'bpm', text: now.bpm ? `${now.bpm}\u00a0bpm` : 'No tempo', changed: changed.has('bpm') });
   if (changed.has('sound')) parts.push({ field: 'sound', text: now.sound ? 'New sound' : 'No sound', changed: true });
-  if (changed.has('instruments')) parts.push({ field: 'instruments', text: now.instruments.length ? 'New instruments' : 'No instruments', changed: true });
+  if (changed.has('instruments')) parts.push({ field: 'instruments', text: now.instruments.length ? 'New band' : 'No band', changed: true });
   if (changed.has('instrumental')) parts.push({ field: 'instrumental', text: now.instrumental ? 'Instrumental' : 'With vocals', changed: true });
   return parts;
+}
+
+/**
+ * The players for a demo's saved prompts, for "Use these settings" (#210, epic #211): each prompt goes back as a
+ * player, and "instrument (qualities)" splits into its two fields, so the player gives the same prompt again.
+ */
+export function playersFromPrompts(prompts: readonly string[]): { instrument: string; qualities?: string }[] {
+  return prompts.map((p) => {
+    const m = /^(.+?) \((.+)\)$/.exec(p);
+    return m && m[1]!.length <= INSTRUMENT_MAX && m[2]!.length <= QUALITIES_MAX ? { instrument: m[1]!, qualities: m[2]! } : { instrument: p };
+  });
 }

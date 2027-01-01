@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  INSTRUMENTS_MAX, INSTRUMENT_MAX, SOUND_MAX, chordsUsed, cleanInstruments, demoPrompt, flowMusicText, instrumentsUsed, setInstrumental, setInstruments, setSound, soundBrief, soundPrompt,
+  SOUND_MAX, chordsUsed, demoPrompt, flowMusicText, instrumentsUsed, setInstrumental, setSound, soundBrief, soundPrompt,
 } from '../sound';
+import { INSTRUMENT_MAX, PLAYERS_MAX, setPlayers } from '../bands';
+import type { Player } from '../types';
+
+const ps = (...xs: string[]): Player[] => xs.map((instrument) => ({ instrument }));
 import { toLyrics } from '../export';
 import { paperPlanets } from './fixtures';
 
@@ -73,54 +77,53 @@ describe('setSound and setInstrumental', () => {
   });
 });
 
-describe('instruments', () => {
-  it('setInstruments keeps typing as typed, cuts the list and each prompt, and clears on an empty list', () => {
+describe('players', () => {
+  it('setPlayers keeps typing as typed, cuts the list and each prompt, and clears on an empty list', () => {
     const song = paperPlanets();
-    const typing = setInstruments(song, ['nylon guitar ', '']);
-    expect(typing.instruments).toEqual(['nylon guitar ', '']);
-    expect(setInstruments(typing, ['nylon guitar ', ''])).toBe(typing);
-    const long = setInstruments(song, Array.from({ length: 12 }, () => 'x'.repeat(200)));
-    expect(long.instruments).toHaveLength(INSTRUMENTS_MAX);
-    expect(long.instruments!.every((x) => x.length === INSTRUMENT_MAX)).toBe(true);
-    const cleared = setInstruments(typing, []);
-    expect('instruments' in cleared).toBe(false);
-    expect(setInstruments(song, [])).toBe(song);
+    const typing = setPlayers(song, [{ instrument: 'nylon guitar ' }, { instrument: '' }]);
+    expect(typing.players).toEqual(ps('nylon guitar ', ''));
+    expect(setPlayers(typing, ps('nylon guitar ', ''))).toBe(typing);
+    const long = setPlayers(song, Array.from({ length: 12 }, () => ({ instrument: 'x'.repeat(200) })));
+    expect(long.players).toHaveLength(PLAYERS_MAX);
+    expect(long.players!.every((x) => x.instrument.length === INSTRUMENT_MAX)).toBe(true);
+    const cleared = setPlayers(typing, []);
+    expect('players' in cleared).toBe(false);
+    expect(setPlayers(song, [])).toBe(song);
   });
 
-  it('cleanInstruments drops what is not a string', () => {
-    expect(cleanInstruments(['bass', 3, null, 'drums'])).toEqual(['bass', 'drums']);
-  });
-
-  it('instrumentsUsed trims, folds spaces and skips blank rows', () => {
-    expect(instrumentsUsed({ instruments: ['  brushed   drums ', '', '   ', 'upright bass'] })).toEqual(['brushed drums', 'upright bass']);
+  it('instrumentsUsed trims, folds spaces, skips blank rows and adds the qualities in brackets', () => {
+    expect(instrumentsUsed({ players: ps('  brushed   drums ', '', '   ', 'upright bass') })).toEqual(['brushed drums', 'upright bass']);
+    expect(instrumentsUsed({ players: [{ instrument: 'nylon guitar', qualities: ' warm,  behind the beat ', name: 'Nava' }] })).toEqual(['nylon guitar (warm, behind the beat)']);
+    expect(instrumentsUsed({ players: [{ instrument: ' ', qualities: 'warm' }] })).toEqual([]);
     expect(instrumentsUsed({})).toEqual([]);
   });
 
-  it('the prompt uses the instruments in place of the band the rules pick', () => {
+  it('the prompt uses the players in place of the band the rules pick', () => {
     const base = { ...paperPlanets(), key: 'G major', bpm: 115 };
     const auto = soundPrompt(base);
     expect(auto).toContain('bright electric guitars');
-    const p = soundPrompt({ ...base, instruments: ['fingerpicked nylon guitar', 'brushed drums, light'] });
+    const p = soundPrompt({ ...base, players: ps('fingerpicked nylon guitar', 'brushed drums, light') });
     expect(p).toContain('fingerpicked nylon guitar, brushed drums, light');
     expect(p).not.toContain('bright electric guitars');
     expect(p).toContain('upbeat, driving rhythm');
     expect(p.endsWith('key of G major, 115 bpm')).toBe(true);
   });
 
-  it('the prompt adds the instruments after a typed sound', () => {
-    const p = soundPrompt({ ...paperPlanets(), sound: 'dreamy synth pop', instruments: ['analog pads'], key: '', bpm: null });
+  it('the prompt adds the players after a typed sound', () => {
+    const p = soundPrompt({ ...paperPlanets(), sound: 'dreamy synth pop', players: ps('analog pads'), key: '', bpm: null });
     expect(p).toBe('dreamy synth pop, analog pads');
   });
 
-  it('the brief lists the instruments', () => {
-    const b = soundBrief({ ...paperPlanets(), instruments: ['upright bass', '', 'brushed drums'] }).split('\n');
-    expect(b).toContain('Instruments: upright bass; brushed drums');
+  it('the brief lists the band (R7)', () => {
+    const b = soundBrief({ ...paperPlanets(), players: ps('upright bass', '', 'brushed drums') }).split('\n');
+    expect(b).toContain('Band: upright bass; brushed drums');
+    expect(b.some((l) => l.startsWith('Instruments'))).toBe(false);
   });
 });
 
 describe('flowMusicText', () => {
   it('gives the sound prompt, then the lyrics with section labels', () => {
-    const song = { ...paperPlanets(), key: 'G major', bpm: 96, instruments: ['nylon guitar'] };
+    const song = { ...paperPlanets(), key: 'G major', bpm: 96, players: ps('nylon guitar') };
     const t = flowMusicText(song);
     expect(t).toBe(`Sound: ${soundPrompt(song)}\n\nLyrics:\n${toLyrics(song)}`);
     expect(t).toContain('nylon guitar');
@@ -140,7 +143,7 @@ describe('flowMusicText', () => {
 });
 
 describe('demoPrompt (R4)', () => {
-  const full = () => ({ ...paperPlanets(), key: 'G major', bpm: 96, sound: 'warm folk', instruments: ['nylon guitar', 'brushed drums'] });
+  const full = () => ({ ...paperPlanets(), key: 'G major', bpm: 96, sound: 'warm folk', players: ps('nylon guitar', 'brushed drums') });
 
   it('carries the style, instruments, tempo, key, structure and the lyrics with section labels in play order', () => {
     const song = full();

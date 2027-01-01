@@ -9,6 +9,7 @@
  */
 import { parseKey } from './details';
 import { toLyrics } from './export';
+import { playerPrompt } from './bands';
 import { cutText } from './song';
 import type { Song } from './types';
 
@@ -25,41 +26,13 @@ export function setSound<S extends Pick<Song, 'sound'>>(song: S, text: string): 
   return (song.sound ?? '') === next ? song : { ...song, sound: next };
 }
 
-/** The most instruments a song can hold. */
-export const INSTRUMENTS_MAX = 8;
-/** The most characters one instrument prompt can hold. */
-export const INSTRUMENT_MAX = 80;
-
 /**
- * The instrument list as stored: strings only, at most INSTRUMENTS_MAX of them, each cut to
- * INSTRUMENT_MAX. Keeps blank rows and spaces, because the songwriter may be typing in them.
+ * The prompt text of each player with an instrument, in the songwriter's order: "instrument" or
+ * "instrument (qualities)". Never a player's name. For a song with a band, pass `songWithBand(song, bands)`.
+ * For an old song, whose players have only an instrument, this is the old instrument list.
  */
-export function cleanInstruments(list: readonly unknown[]): string[] {
-  return list
-    .filter((x): x is string => typeof x === 'string')
-    .slice(0, INSTRUMENTS_MAX)
-    .map((x) => cutText(x, INSTRUMENT_MAX));
-}
-
-/**
- * The Instruments rows, edited (owner, 2026-12-14: "Instruments are just prompts"). Same object when
- * nothing changes. An empty list removes the field. Never stamps updatedAt (the caller does).
- */
-export function setInstruments<S extends Pick<Song, 'instruments'>>(song: S, list: readonly string[]): S {
-  const next = cleanInstruments(list);
-  const prev = song.instruments ?? [];
-  if (next.length === prev.length && next.every((x, i) => x === prev[i])) return song;
-  if (!next.length) {
-    const rest = { ...song };
-    delete rest.instruments;
-    return rest;
-  }
-  return { ...song, instruments: next };
-}
-
-/** The instruments with text, trimmed and with single spaces, in the songwriter's order. */
-export function instrumentsUsed(song: Pick<Song, 'instruments'>): string[] {
-  return (song.instruments ?? []).map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
+export function instrumentsUsed(song: Pick<Song, 'players'>): string[] {
+  return (song.players ?? []).map(playerPrompt).filter(Boolean);
 }
 
 /** The Instrumental switch. Same object when nothing changes. */
@@ -141,7 +114,7 @@ export function soundPrompt(song: Song): string {
   const minor = key?.mode === 'minor';
   const parts: string[] = [];
   const typed = clip(song.sound);
-  // The songwriter's instruments take the place of the band the rules would pick.
+  // The songwriter's players take the place of the band the rules would pick.
   const instruments = instrumentsUsed(song);
   if (typed) {
     parts.push(typed, ...instruments);
@@ -162,7 +135,7 @@ export function soundBrief(song: Song): string {
   const typed = clip(song.sound);
   if (typed) lines.push(`Sound: ${typed}`);
   const instruments = instrumentsUsed(song);
-  if (instruments.length) lines.push(`Instruments: ${instruments.join('; ')}`);
+  if (instruments.length) lines.push(`Band: ${instruments.join('; ')}`);
   lines.push(`Vocals: ${song.instrumental ? 'instrumental, no vocals' : 'sung lyrics'}`);
   if (song.bpm) lines.push(`Tempo: ${song.bpm} bpm`);
   if (song.key) lines.push(`Key: ${song.key}`);

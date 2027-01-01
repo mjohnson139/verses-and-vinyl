@@ -7,7 +7,7 @@
  * Functions are pure, never mutate their input and never throw.
  */
 import { cleanBpm } from './details';
-import { cleanInstruments } from './sound';
+import { cleanPlayers, isSafeBandId } from './bands';
 import { newId } from './ids';
 import { SCHEMA_VERSION } from './song';
 import type { ChordAnchor, ID, IdFactory, LyricLine, Section, SectionKind, Song, SongSnapshot, Version } from './types';
@@ -115,7 +115,10 @@ function cleanContent(x: Obj, makeId: IdFactory): SongSnapshot | null {
   };
   if (x.sound !== undefined) out.sound = String(x.sound || '').slice(0, 600);
   if (x.instrumental !== undefined) out.instrumental = !!x.instrumental;
-  if (Array.isArray(x.instruments)) out.instruments = cleanInstruments(x.instruments);
+  // `players` replaces `instruments` (epic #211): an old file's instrument rows become players with only an instrument.
+  if (Array.isArray(x.players)) out.players = cleanPlayers(x.players);
+  else if (Array.isArray(x.instruments)) out.players = cleanPlayers(x.instruments.filter((i) => typeof i === 'string'));
+  if (isSafeBandId(x.bandId)) out.bandId = x.bandId;
   if (typeof x.profileId === 'string' && x.profileId) out.profileId = x.profileId.slice(0, 40);
   else if (x.profileId === null) out.profileId = null;
   return out;
