@@ -417,6 +417,30 @@ test('Ask for players makes a band the song uses, and one Undo removes both (R11
   await expect(page.getByTestId('band-name')).toHaveCount(0);
 });
 
+test('the Undo and Redo at the top of the editor take back an Ask band change (R11)', async ({ page }) => {
+  // Matt, 2027-01-01: the toast's Undo worked, the one at the top of the screen did not.
+  await openApp(page, bandTurns);
+  await turnHelperOn(page);
+  await openSound(page);
+  await page.getByTestId('band-ask').click();
+  await page.getByTestId('ask-input').pressSequentially('slow and dusty');
+  await page.getByTestId('ask-send').click();
+  await expect(page.getByTestId('ask-row')).toHaveCount(1);
+  await page.getByTestId('ask-apply').click();
+  await expect(page.getByTestId('band-name')).toHaveText('Night Bus');
+
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('band-name')).toHaveCount(0);
+  await expect(page.getByTestId('player-row')).toHaveCount(0);
+  await page.getByTestId('redo').click();
+  await expect(page.getByTestId('band-name')).toHaveText('Night Bus');
+  await expect(page.getByTestId('player-row')).toHaveCount(3);
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('band-name')).toHaveCount(0);
+  await page.getByTestId('back').click();
+  await expect(page.getByTestId('bands-row')).toContainText('No bands yet');
+});
+
 test('Ask for players in the band editor changes the band, and Undo puts it back (R11)', async ({ page }) => {
   await openApp(page, [
     { calls: [{ name: 'createBand', input: { name: 'Night Bus', players: [{ instrument: 'banjo' }] } }] },

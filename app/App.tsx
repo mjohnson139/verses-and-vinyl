@@ -12,7 +12,7 @@ import { realUpdatesPort } from './src/build/updatesPort';
 import type { AskAbout } from './src/helper/appHelper';
 import { AskSheet } from './src/helper/AskSheet';
 import type { AskPrefill } from './src/helper/AskSheet';
-import { moveStep, runApplyFlow, runAskFlow } from './src/helper/askFlow';
+import { moveStep, runApplyFlow, runAskFlow, stepTouchesSong } from './src/helper/askFlow';
 import type { AskReview, AskStep } from './src/helper/askFlow';
 import { appliedText, ASK_COPY, skippedLine } from './src/helper/askModel';
 import { createLibraryLoader, discardCommitted } from './src/helper/askLibrary';
@@ -755,6 +755,20 @@ export default function App() {
     }
   };
 
+  // The editor's Undo and Redo also reach the last Ask step when it changed the open song or its band (Matt, 2027-01-01).
+  const lastUndo = deleted ? undefined : undoable[undoable.length - 1];
+  const lastRedo = redoable[redoable.length - 1];
+  const editorUndo = open && lastUndo?.kind === 'ask' && stepTouchesSong(lastUndo.step, open) ? lastUndo : undefined;
+  const editorRedo = open && lastRedo?.kind === 'ask' && stepTouchesSong(lastRedo.step, open) ? lastRedo : undefined;
+  const onEditorAskUndo = () => {
+    if (editorUndo) void moveAsk(editorUndo, 'undo');
+  };
+  const onEditorAskRedo = () => {
+    if (!editorRedo) return;
+    setRedoable((list) => list.filter((e) => e !== editorRedo));
+    void moveAsk(editorRedo, 'redo');
+  };
+
   // ---- Bands (#215) ----
 
   const openBandFromCard = async (bandId: ID) => {
@@ -886,7 +900,7 @@ export default function App() {
                   <View style={styles.root} {...hidden}>
                     {/* `open` changes only when the app itself replaces the song (a helper change, an Undo), never per keystroke:
                         a keystroke would remount the editor and lose the cursor. */}
-                    <EditorScreen key={`${open.id}:${open.updatedAt}`} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} hideBack={split} backTo={bandsView ? 'Bands' : openAlbum ? 'Album' : demosOpen ? 'Demos' : albumsOpen ? 'Albums' : 'My Songs'} column={columnFor(layout)} onAddToAlbum={() => addToAlbum(open.id)} onEditBand={openBandFromCard} onAskBand={helperOn ? askForSongBand : undefined} initialMode={editorMode} onModeChange={setEditorMode} heal={heal} bands={bands} onBandAction={runBandAction} otherSongs={entries.filter((e) => e.id !== open.id)} />
+                    <EditorScreen key={`${open.id}:${open.updatedAt}`} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} hideBack={split} backTo={bandsView ? 'Bands' : openAlbum ? 'Album' : demosOpen ? 'Demos' : albumsOpen ? 'Albums' : 'My Songs'} column={columnFor(layout)} onAddToAlbum={() => addToAlbum(open.id)} onEditBand={openBandFromCard} onAskBand={helperOn ? askForSongBand : undefined} initialMode={editorMode} onModeChange={setEditorMode} heal={heal} askHistory={{ canUndo: !!editorUndo, canRedo: !!editorRedo, onUndo: onEditorAskUndo, onRedo: onEditorAskRedo }} bands={bands} onBandAction={runBandAction} otherSongs={entries.filter((e) => e.id !== open.id)} />
                   </View>
                 ) : split ? (
                   <View style={[styles.root, styles.none]} testID="no-song-open" {...hidden}>

@@ -2,7 +2,7 @@ import { newId, type AppState } from '@verses-and-vinyl/domain';
 import { describe, expect, it } from 'vitest';
 import { NotSavedError } from '../askLibrary';
 import { UNSAVED_CHANGES } from '../../library/backup';
-import { askStep, moveStep, runApplyFlow, runAskFlow, stepOnto } from '../askFlow';
+import { askStep, moveStep, runApplyFlow, runAskFlow, stepOnto, stepTouchesSong } from '../askFlow';
 import { ASK_COPY } from '../askModel';
 import { fakeToolProvider, toolEnd, toolUse } from '../chatProvider';
 import { ERROR_COPY } from '../songChat';
@@ -228,6 +228,15 @@ describe('band changes and the undo step', () => {
     const undone = stepOnto(later, out.step, 'undo', NOW + 20);
     expect(song(undone, OLD)).toMatchObject({ players: [{ instrument: 'cello' }], updatedAt: NOW + 20 });
     expect(song(undone, OLD).bandId).toBeUndefined();
+  });
+
+  it('stepTouchesSong: the open song, or the band it uses, was in the step', async () => {
+    const made = await applied({ ...withPorch(), bands: [] }, 'createBand', { name: 'Night Bus', players: [{ instrument: 'cello' }], songId: NIGHT });
+    expect(stepTouchesSong(made.step, song(made.after, NIGHT))).toBe(true);
+    expect(stepTouchesSong(made.step, song(made.after, OLD))).toBe(false);
+    const renamed = await applied(withPorch(), 'renameBand', { bandId: 'b1', name: 'Loft' });
+    expect(stepTouchesSong(renamed.step, song(renamed.after, BLUE))).toBe(true);
+    expect(stepTouchesSong(renamed.step, song(renamed.after, OLD))).toBe(false);
   });
 
   it('renameBand: Undo and Redo', async () => {

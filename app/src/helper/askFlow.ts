@@ -62,6 +62,19 @@ export interface AskStep {
   after: AppState;
 }
 
+/**
+ * True when the step changed this song, or a band that the song uses now or used before or after the step.
+ * The step holds only the items it changed. The editor's Undo and Redo take such a step back while the song
+ * is open (Matt, 2027-01-01: the toast's Undo worked, the one at the top of the screen did not).
+ */
+export function stepTouchesSong(step: AskStep, song: Pick<Song, 'id' | 'bandId'>): boolean {
+  const was = step.before.songs.find((s) => s.id === song.id);
+  const is = step.after.songs.find((s) => s.id === song.id);
+  if (was || is) return true;
+  if (!song.bandId) return false;
+  return [...(step.before.bands ?? []), ...(step.after.bands ?? [])].some((b) => b.id === song.bandId);
+}
+
 export type ApplyOutcome =
   | { kind: 'applied'; applied: number; /** Kept rows left out because their song or album changed. */ skipped: number; before: AppState; after: AppState; step: AskStep }
   | { kind: 'nothing' }

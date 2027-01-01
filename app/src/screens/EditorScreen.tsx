@@ -98,6 +98,8 @@ interface Props {
   heal?: (song: Song) => Song;
   /** The song column's largest width (pt). */
   column?: number;
+  /** An Ask step that changed this song or its band: the header's Undo and Redo take it back when the editor has no step of its own. */
+  askHistory?: { canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void };
   /** Opens the Ask sheet: the helper for the app (albums, new songs), not for this song. */
 }
 
@@ -139,7 +141,7 @@ const SAVE_TEXT: Record<SaveStatus, string> = {
  * wrapping text field per lyric line. Enter, Backspace and paste are decided
  * by `editor/lineEdit`; this screen applies the result and moves focus.
  */
-export function EditorScreen({ initial, status, onChange, onBack, versions, hideBack, backTo = 'My Songs', onAddToAlbum, column = COLUMN, bands, onBandAction, otherSongs, onEditBand, onAskBand, initialMode = 'lyrics', onModeChange, heal = (s) => s }: Props) {
+export function EditorScreen({ initial, status, onChange, onBack, versions, hideBack, backTo = 'My Songs', onAddToAlbum, column = COLUMN, bands, onBandAction, otherSongs, onEditBand, onAskBand, initialMode = 'lyrics', onModeChange, heal = (s) => s, askHistory }: Props) {
   // The helper's entry point: nothing renders unless the switch is on and a key is saved.
   const helperOn = useHelperEnabled();
   const [helperOpen, setHelperOpen] = useState(false);
@@ -564,7 +566,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
             <ExportButton onPress={openExport} />
             <HistoryButton onPress={openHistory} />
             <AddToAlbumButton onPress={onAddToAlbum} />
-            <HistoryButtons canUndo={canUndo(history)} canRedo={canRedo(history)} onUndo={() => step(undo)} onRedo={() => step(redo)} />
+            <HistoryButtons canUndo={canUndo(history) || !!askHistory?.canUndo} canRedo={canRedo(history) || !!askHistory?.canRedo} onUndo={() => (canUndo(history) ? step(undo) : askHistory?.onUndo())} onRedo={() => (canRedo(history) ? step(redo) : askHistory?.onRedo())} />
           </View>
           {/* Folded, not unmounted: the title would autofocus again on a new song. */}
           <Fold amount={fold}>
