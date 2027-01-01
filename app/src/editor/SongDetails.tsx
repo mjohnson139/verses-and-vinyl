@@ -3,7 +3,7 @@ import type { Song, SongInfo } from '@verses-and-vinyl/domain';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { runSongAction } from '../store/actions';
-import { Sheet, SheetScrollView } from '../ui/Sheet';
+import { Sheet, SheetGrab, SheetScrollView } from '../ui/Sheet';
 import { TextField } from '../ui/TextField';
 import { color } from '../ui/theme';
 import { stepKey } from './history';
@@ -96,6 +96,7 @@ export function SongDetails({ song, onChange, open, onOpenChange: setOpen }: Pro
         ) : null}
       </View>
       <Sheet visible={open} onClose={close} avoidKeyboard closeLabel="Close details" scrimTestID="details-backdrop" style={styles.sheet}>
+        <SheetGrab />
         {/* Scrolls when a short phone, landscape or the keyboard leaves too little room. */}
         <SheetScrollView contentContainerStyle={styles.sheetInner} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" testID="details-sheet">
           <Text style={styles.heading} accessibilityRole="header">
@@ -193,7 +194,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0,
     borderColor: color.border,
   },
-  sheetInner: { padding: 18, paddingBottom: 28 },
+  sheetInner: { padding: 18, paddingTop: 4, paddingBottom: 28 },
   heading: { fontSize: 22, fontWeight: '800', color: color.ink, marginBottom: 12 },
   label: { fontSize: 13, fontWeight: '700', color: color.muted, marginTop: 8, marginBottom: 6 },
   input: { paddingHorizontal: 12 },

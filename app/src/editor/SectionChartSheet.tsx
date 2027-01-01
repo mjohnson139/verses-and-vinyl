@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { TextStyle } from 'react-native';
 import { runSongAction } from '../store/actions';
-import { Sheet, SheetScrollView } from '../ui/Sheet';
+import { Sheet, SheetGrab, SheetScrollView } from '../ui/Sheet';
 import { TextField } from '../ui/TextField';
 import { color } from '../ui/theme';
 import { stepKey } from './history';
@@ -41,6 +41,7 @@ export function SectionChartSheet({ song, occurrenceId, onChange, onClose }: Pro
   const badTime = startFromText(start) === undefined;
   return (
     <Sheet visible={!!occurrenceId} onClose={onClose} avoidKeyboard closeLabel="Close bars" scrimTestID="chart-backdrop" style={styles.sheet}>
+      <SheetGrab />
       <SheetScrollView contentContainerStyle={styles.inner} keyboardShouldPersistTaps="handled" testID="chart-sheet">
         <Text style={styles.heading} accessibilityRole="header">
           {section?.name ?? CHART_COPY.bars}
@@ -143,7 +144,7 @@ const noOutline = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as Tex
 
 const styles = StyleSheet.create({
   sheet: { backgroundColor: color.page, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 2, borderBottomWidth: 0, borderColor: color.border },
-  inner: { padding: 18, paddingBottom: 28 },
+  inner: { padding: 18, paddingTop: 4, paddingBottom: 28 },
   heading: { fontSize: 22, fontWeight: '800', color: color.ink, marginBottom: 4 },
   label: { fontSize: 13, fontWeight: '700', color: color.muted, marginTop: 12, marginBottom: 6 },
   area: { ...noOutline, height: 128, borderRadius: 14, borderWidth: 2, borderColor: color.border, backgroundColor: color.card, paddingHorizontal: 12, paddingVertical: 10, fontFamily: MONO, fontSize: 14, lineHeight: 21, color: color.ink },
