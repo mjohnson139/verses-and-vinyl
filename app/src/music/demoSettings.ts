@@ -11,6 +11,13 @@ import { runSongAction } from '../store/actions';
  * again. Else a band the song uses now stays when it plays what the demo saved. Otherwise the song gets the demo's
  * players as its own (with their names, from the band copy) and its band link is cleared.
  */
+/** True when the demo's band still plays what the demo saved, and the song does not use it now (#216). */
+export function picksBandAgain(song: Pick<Song, 'bandId'>, s: DemoSound, bands: readonly Band[]): boolean {
+  if (!s.band || song.bandId === s.band.id) return false;
+  const band = bands.find((b) => b.id === s.band!.id);
+  return !!band && instrumentsUsed(band).join('\n') === s.instruments.join('\n');
+}
+
 export function applyDemoSound(song: Song, s: DemoSound, bands: readonly Band[] = []): Song {
   let next = runSongAction(song, 'setKey', { key: s.key });
   next = runSongAction(next, 'setTempo', { bpm: s.bpm });

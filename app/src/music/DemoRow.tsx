@@ -39,7 +39,7 @@ export function DemoRow({ demo: d, before, onUse, player, uri, onShare, onDelete
   const parts = demoSoundParts(d.sound, before?.sound);
   const changed = demoSoundChanges(d.sound, before?.sound);
   const [open, setOpen] = useState(false);
-  const spoken = parts.map((p) => (p.changed ? `${p.text}, changed` : p.text)).join(', ');
+  const spoken = parts.map((p) => (p.field === 'instruments' && d.sound?.band ? `Band ${p.text}` : p.text) + (p.changed ? ', changed' : '')).join(', ');
   return (
     <View style={styles.item} testID="demo-row">
       <View style={styles.row}>
@@ -71,7 +71,7 @@ export function DemoRow({ demo: d, before, onUse, player, uri, onShare, onDelete
                 <Text key={p.field}>
                   {i ? ' · ' : ''}
                   <Text style={p.changed ? styles.changed : undefined} testID={p.changed ? 'demo-changed' : undefined}>
-                    {p.text.replace(/ /g, '\u00a0')}
+                    {p.field === 'key' || p.field === 'bpm' ? p.text.replace(/ /g, '\u00a0') : p.text}
                   </Text>
                 </Text>
               ))}

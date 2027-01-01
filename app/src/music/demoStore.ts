@@ -106,7 +106,7 @@ export function createDemoStore(files: DemoFiles, root: string): DemoStore {
       files.mkdirp(d);
       const file = `${meta.id}.${meta.ext}`;
       const info: DemoInfo = { id: meta.id, songId, at: meta.at, model: meta.model, file, mime: meta.mime, bytes: bytes.length };
-      // Only the parsed snapshot goes in the record: the five sound fields and nothing else (#208, R3).
+      // Only the parsed snapshot goes in the record: the sound fields and the band copy, nothing else (#208, #216, R3).
       const sound = meta.sound ? parseDemoSound(meta.sound) : null;
       if (sound) info.sound = sound;
       // Temp file first, then a move: a kill never leaves half an audio file under its real name.

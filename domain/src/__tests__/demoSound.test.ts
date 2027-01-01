@@ -3,12 +3,12 @@ import { demoSoundChanges, demoSoundLine, demoSoundOf, demoSoundParts, parseDemo
 
 describe('demo sound snapshot (#208)', () => {
   it('R1: copies key, tempo, sound, instruments and Instrumental from the song', () => {
-    const s = demoSoundOf({ key: 'D minor', bpm: 90, sound: '  dusty lo-fi soul  ', players: [{ instrument: ' nylon guitar ', name: 'Nava' }, { instrument: '' }, { instrument: 'brushed drums' }], instrumental: true });
+    const s = demoSoundOf({ key: 'D minor', bpm: 90, sound: '  dusty lo-fi soul  ', players: [{ instrument: ' nylon guitar ', name: 'Nava' }, { instrument: '' }, { instrument: 'brushed drums' }], instrumental: true }, []);
     expect(s).toEqual({ key: 'D minor', bpm: 90, sound: 'dusty lo-fi soul', instruments: ['nylon guitar', 'brushed drums'], instrumental: true });
   });
 
   it('R1: a song with no settings gives an empty snapshot', () => {
-    expect(demoSoundOf({})).toEqual({ key: '', bpm: null, sound: '', instruments: [], instrumental: false });
+    expect(demoSoundOf({}, [])).toEqual({ key: '', bpm: null, sound: '', instruments: [], instrumental: false });
   });
 
   it('R2: no snapshot (an old record) parses to null', () => {
@@ -39,6 +39,9 @@ describe('demo sound snapshot (#208)', () => {
     // No band, or a band that is not in the list: no copy.
     expect(demoSoundOf({ players: band.players }, [band])).not.toHaveProperty('band');
     expect(demoSoundOf({ bandId: 'gone', players: band.players }, [band])).not.toHaveProperty('band');
+    // A band whose players give no prompt: no copy.
+    const blank = { ...band, players: [{ name: 'Nava', instrument: '' }] };
+    expect(demoSoundOf({ bandId: 'b1', players: blank.players }, [blank])).not.toHaveProperty('band');
   });
 
   it('R6 (#216): a damaged band copy is dropped, not the snapshot; extra keys never come through', () => {
@@ -60,16 +63,16 @@ describe('demo sound snapshot (#208)', () => {
   });
 
   it('R4: the row line shows key and tempo, and nothing for an old demo', () => {
-    expect(demoSoundLine(demoSoundOf({ key: 'D minor', bpm: 90 }))).toBe('D minor · 90\u00a0bpm');
-    expect(demoSoundLine(demoSoundOf({ bpm: 120 }))).toBe('120\u00a0bpm');
-    expect(demoSoundLine(demoSoundOf({ key: 'A major' }))).toBe('A major');
-    expect(demoSoundLine(demoSoundOf({ sound: 'only a sound' }))).toBe('');
+    expect(demoSoundLine(demoSoundOf({ key: 'D minor', bpm: 90 }, []))).toBe('D minor · 90\u00a0bpm');
+    expect(demoSoundLine(demoSoundOf({ bpm: 120 }, []))).toBe('120\u00a0bpm');
+    expect(demoSoundLine(demoSoundOf({ key: 'A major' }, []))).toBe('A major');
+    expect(demoSoundLine(demoSoundOf({ sound: 'only a sound' }, []))).toBe('');
     expect(demoSoundLine(undefined)).toBe('');
   });
 });
 
 describe('what changed between demos (#209)', () => {
-  const base = demoSoundOf({ key: 'G major', bpm: 92, sound: 'warm folk', players: [{ instrument: 'nylon guitar' }] });
+  const base = demoSoundOf({ key: 'G major', bpm: 92, sound: 'warm folk', players: [{ instrument: 'nylon guitar' }] }, []);
 
   it('R5: marks each changed field, and no unchanged field', () => {
     expect(demoSoundChanges(base, base)).toEqual([]);
@@ -107,7 +110,7 @@ describe('what changed between demos (#209)', () => {
 
 describe('players and demos (epic #211)', () => {
   it('saves each player as its prompt, with qualities and never the name', () => {
-    const s = demoSoundOf({ players: [{ instrument: 'cello', qualities: 'warm, low', name: 'Kit' }] });
+    const s = demoSoundOf({ players: [{ instrument: 'cello', qualities: 'warm, low', name: 'Kit' }] }, []);
     expect(s.instruments).toEqual(['cello (warm, low)']);
     expect(JSON.stringify(s)).not.toContain('Kit');
   });
@@ -116,6 +119,6 @@ describe('players and demos (epic #211)', () => {
     const prompts = ['cello (warm, low)', 'brushed drums', 'guitar (12 string) (bright)'];
     const players = playersFromPrompts(prompts);
     expect(players[0]).toEqual({ instrument: 'cello', qualities: 'warm, low' });
-    expect(demoSoundOf({ players }).instruments).toEqual(prompts);
+    expect(demoSoundOf({ players }, []).instruments).toEqual(prompts);
   });
 });

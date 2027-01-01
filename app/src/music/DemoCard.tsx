@@ -1,5 +1,6 @@
 import { demoPrompt, demoSoundChanges, demoSoundOf, newId, songWithBand } from '@verses-and-vinyl/domain';
 import type { Band, DemoSound, Song } from '@verses-and-vinyl/domain';
+import { picksBandAgain } from './demoSettings';
 import { fetch as expoFetch } from 'expo/fetch';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -105,7 +106,7 @@ export function DemoCard({ song, bands, onUse }: { song: Song; bands: Band[]; on
   const settingsAction = (d: DemoInfo) => {
     if (!onUse || !d.sound) return undefined;
     const s = d.sound;
-    if (demoSoundChanges(now, s).length === 0) return null;
+    if (demoSoundChanges(now, s).length === 0 && !picksBandAgain(song, s, bands)) return null;
     return () => {
       onUse(s);
       setNote(`You used the settings of the demo from ${whenText(d.at)}. To go back, tap Undo.`);

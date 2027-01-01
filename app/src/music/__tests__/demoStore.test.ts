@@ -116,13 +116,25 @@ describe('demo store: a copy of the band with each demo (#216)', () => {
     const files = createMemoryDemoFiles();
     const store = createDemoStore(files, '/r');
     const sound = demoSoundOf(songWithBand(song, [band]), [band]);
-    store.save('s1', bytes, { ...meta('d1', 1), sound });
-    // The band is edited after the tap (and the object is changed in place, the worst case).
+    // The band is edited while Lyria works, before the save (and the object is changed in place, the worst case).
     band.name = 'Loft';
     band.players[0]!.instrument = 'banjo';
+    store.save('s1', bytes, { ...meta('d1', 1), sound });
     const d = store.list('s1')[0]!;
     expect(d.sound!.band).toEqual({ id: 'b1', name: 'Night Bus', players: [{ name: 'Nava', instrument: 'cello', qualities: 'warm' }] });
     expect(d.sound!.instruments).toEqual(['cello (warm)']);
+  });
+
+  it('R3: extra fields in the band copy never reach the record', () => {
+    const files = createMemoryDemoFiles();
+    const store = createDemoStore(files, '/r');
+    const sound = { key: '', bpm: null, sound: '', instruments: ['cello'], instrumental: false, band: { id: 'b1', name: 'N', players: [{ instrument: 'cello', apiKey: 'sk-or-v1-x' }], lyrics: 'words' } };
+    store.save('s1', bytes, { ...meta('d1', 1), sound: sound as never });
+    const text = files.readText('/r/demos/s1/d1.json')!;
+    expect(text).not.toContain('sk-or-v1');
+    expect(text).not.toContain('words');
+    expect(Object.keys(JSON.parse(text).sound).sort()).toEqual(['band', 'bpm', 'instrumental', 'instruments', 'key', 'sound']);
+    expect(JSON.parse(text).sound.band).toEqual({ id: 'b1', name: 'N', players: [{ instrument: 'cello' }] });
   });
 
   it('R6: a damaged band field is dropped, not the demo', () => {

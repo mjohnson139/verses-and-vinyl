@@ -46,16 +46,18 @@ function demoBandOf(x: unknown): DemoBand | null {
   const o = x as Record<string, unknown>;
   const name = cleanBandName(o.name);
   const players = Array.isArray(o.players) ? cleanPlayers(o.players) : [];
-  if (!isSafeBandId(o.id) || !name || players.length === 0) return null;
+  // A band whose players give no prompt adds nothing the demo played: no copy.
+  if (!isSafeBandId(o.id) || !name || instrumentsUsed({ players }).length === 0) return null;
   return { id: o.id, name, players };
 }
 
 /**
  * The snapshot of a song's sound settings, for a new demo. `instruments` holds the player prompts that went into the
  * request (epic #211): for a song with a band, pass `songWithBand(song, bands)`. A player name is never in
- * `instruments`. Pass `bands` to keep a copy of the song's band (#216), with its name and its players' names.
+ * `instruments`. `bands` is required, so no caller forgets the copy of the song's band (#216), with its name and
+ * its players' names. Pass [] only where the song can have no band.
  */
-export function demoSoundOf(song: Pick<Song, 'key' | 'bpm' | 'sound' | 'players' | 'instrumental' | 'bandId'>, bands: readonly Band[] = []): DemoSound {
+export function demoSoundOf(song: Pick<Song, 'key' | 'bpm' | 'sound' | 'players' | 'instrumental' | 'bandId'>, bands: readonly Band[]): DemoSound {
   const out: DemoSound = {
     key: isKey(song.key) ? song.key : '',
     bpm: cleanBpm(song.bpm),
