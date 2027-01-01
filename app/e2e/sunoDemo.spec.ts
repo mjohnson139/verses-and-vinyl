@@ -141,6 +141,7 @@ test('R2, R5: cost first; one tap makes one request and two takes; play from Sun
   await page.getByTestId('settings-back').click();
   await openSound(page);
   await expect(page.getByTestId('demo-row')).toHaveCount(2);
+  await expect(page.getByTestId('demo-hint')).toContainText('Connect Suno in Settings');
   expect((await fake(page)).calls.filter((c) => c.tool === 'audio-download').map((c) => c.args.confirm)).toEqual([false, true]);
 });
 
