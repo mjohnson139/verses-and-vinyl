@@ -49,6 +49,35 @@ describe('Suno takes in the demo store (#242)', () => {
   });
 });
 
+describe('a kill or a full disk never loses a take (S8)', () => {
+  it('reads a record that a kill left under its temp name, and Delete removes it', () => {
+    const files = createMemoryDemoFiles();
+    const store = createDemoStore(files, '/r');
+    store.saveTake('s1', take('a', 1));
+    files.move('/r/demos/s1/a.json', '/r/demos/s1/a.json.tmp');
+    expect(store.list('s1').map((d) => d.id)).toEqual(['a']);
+    store.updateTake('s1', 'a', { status: 'ready' });
+    expect(store.list('s1')).toHaveLength(1);
+    store.remove(store.list('s1')[0]!);
+    expect(files.list('/r/demos/s1')).toEqual([]);
+  });
+
+  it('a Keep that cannot write the record keeps the take, and Delete leaves no audio', () => {
+    const files = createMemoryDemoFiles();
+    const store = createDemoStore(files, '/r');
+    store.saveTake('s1', take('a', 1));
+    const write = files.writeText;
+    files.writeText = () => {
+      throw new Error('full');
+    };
+    expect(() => store.keepTake('s1', 'a', new Uint8Array(20), { mime: 'audio/mpeg', ext: 'mp3' })).toThrow();
+    files.writeText = write;
+    expect(store.list('s1')).toMatchObject([{ id: 'a', file: '' }]);
+    store.remove(store.list('s1')[0]!);
+    expect(files.list('/r/demos/s1')).toEqual([]);
+  });
+});
+
 describe('which models a songwriter can use (#242)', () => {
   it('Suno works with no OpenRouter key, and off means off', async () => {
     const music = createMusicState({ fs: createFakeFs().fs, root: '/d', keys: createMemoryKeyStore() });

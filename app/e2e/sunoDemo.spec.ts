@@ -134,6 +134,13 @@ test('R2, R5: cost first; one tap makes one request and two takes; play from Sun
   await page.getByTestId('suno-keep-confirm').click();
   await expect(page.getByTestId('suno-actions')).toHaveCount(1);
   await expect(page.getByTestId('demo-open')).toHaveCount(1);
+  // When the sign-in ends, the takes stay in view.
+  await page.getByTestId('back').click();
+  await openSettings(page);
+  await page.getByTestId('suno-disconnect').click();
+  await page.getByTestId('settings-back').click();
+  await openSound(page);
+  await expect(page.getByTestId('demo-row')).toHaveCount(2);
   expect((await fake(page)).calls.filter((c) => c.tool === 'audio-download').map((c) => c.args.confirm)).toEqual([false, true]);
 });
 
@@ -147,7 +154,11 @@ test('R2, R6: a lost connection says so; Check again sends the same key; the son
   await page.getByTestId('demo-make').click();
   await page.getByTestId('demo-go').click();
   await expect(page.getByTestId('demo-suno-check')).toBeVisible();
-  await page.waitForTimeout(500);
+  // Leave the song and come back: still one request, and no way to pay for a second one before the check.
+  await page.getByTestId('back').click();
+  await openSound(page);
+  await expect(page.getByTestId('demo-suno-check')).toBeVisible();
+  await expect(page.getByTestId('demo-make')).toHaveCount(0);
   expect(await count(page, 'audio-create')).toBe(1);
   await page.getByTestId('demo-suno-check').click();
   await expect(page.getByTestId('demo-row')).toHaveCount(2);

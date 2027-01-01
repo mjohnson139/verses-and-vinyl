@@ -8,7 +8,7 @@ import { TextField } from '../ui/TextField';
 import { color } from '../ui/theme';
 import { DemoCard } from '../music/DemoCard';
 import { applyDemoSound } from '../music/demoSettings';
-import { useMusicEnabled } from '../music/useMusic';
+import { useMusicEnabled } from '../music/useDemos';
 import { runSongAction } from '../store/actions';
 import type { OnBandAction } from '../store/actions';
 import type { SongEntry } from '../store';

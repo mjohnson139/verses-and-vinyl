@@ -47,7 +47,7 @@ import { LIST_WIDTH, columnFor, layoutFor } from './src/ui/layout';
 import { color } from './src/ui/theme';
 import { demoStore, isDeletedSong } from './src/music/deviceDemos';
 import { useSunoReturn } from './src/music/suno/useSuno';
-import { useMusicEnabled } from './src/music/useMusic';
+import { useMusicEnabled } from './src/music/useDemos';
 import { DemosScreen } from './src/screens/DemosScreen';
 
 const TOAST_MS = 4500;

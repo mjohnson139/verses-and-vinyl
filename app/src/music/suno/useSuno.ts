@@ -6,6 +6,7 @@ import { onAppLink, openWeb, sunoAuth, sunoClient, sunoFetch } from './deviceSun
 import type { ConnectResult } from './sunoAuth';
 import { SunoError } from './sunoClient';
 import { askDownload, fetchFile, waitForTakes } from './sunoSongs';
+import type { SunoClip } from './sunoSongs';
 
 export const CONNECT_MESSAGES: Record<Exclude<ConnectResult, 'ignored'>, string> = {
   connected: 'Connected to Suno.',
@@ -58,9 +59,33 @@ export function useSunoReturn(): void {
   );
 }
 
-const MAX_WAITS = 14;
+/** The time between two questions: 5 seconds at first, then longer, 1 minute at most. */
 const GAP_MS = 5000;
+const LONG_GAP_MS = 60_000;
+/** A new song can be unknown at Suno for a moment. After this time it is deleted there. */
+const GONE_MS = 10 * 60_000;
 const unsettled = (d: DemoInfo) => d.suno?.status === 'making' || d.suno?.status === 'playable';
+
+/** Asks for all takes at once. If Suno does not know one of them, asks for each, so one cannot stop the others. */
+async function askAbout(open: readonly DemoInfo[], until: 'playable' | 'complete'): Promise<SunoClip[]> {
+  const gone = (e: unknown) => e instanceof SunoError && e.code === 'not_found';
+  try {
+    return await waitForTakes(sunoClient, open.map((d) => d.suno!.clipId), until);
+  } catch (e) {
+    if (!gone(e)) throw e;
+  }
+  const out: SunoClip[] = [];
+  for (const d of open) {
+    const clipId = d.suno!.clipId;
+    try {
+      out.push(...(await waitForTakes(sunoClient, [clipId], 'playable')));
+    } catch (e) {
+      if (!gone(e)) throw e;
+      if (Date.now() - d.at > GONE_MS) out.push({ clipId, status: 'failed', error: 'It is not in your Suno library.' });
+    }
+  }
+  return out;
+}
 
 /**
  * While a screen shows takes that Suno still makes, asks Suno how they are and updates their records. Asking is
@@ -76,10 +101,10 @@ export function useWatchTakes(demos: readonly DemoInfo[]): void {
     let on = true;
     const until = open.some((d) => d.suno!.status === 'making') ? 'playable' : 'complete';
     void (async () => {
-      for (let n = 0; on && n < MAX_WAITS; n++) {
+      for (let n = 0; on; n++) {
         const started = Date.now();
         try {
-          const clips = await waitForTakes(sunoClient, open.map((d) => d.suno!.clipId), until);
+          const clips = await askAbout(open, until);
           if (!on) return;
           for (const d of open) {
             const c = clips.find((x) => x.clipId === d.suno!.clipId);
@@ -89,7 +114,7 @@ export function useWatchTakes(demos: readonly DemoInfo[]): void {
           // Signed out: nothing more to ask. Anything else may pass, so ask again.
           if (e instanceof SunoError && e.code === 'signed_out') return;
         }
-        await new Promise((r) => setTimeout(r, Math.max(0, GAP_MS - (Date.now() - started))));
+        await new Promise((r) => setTimeout(r, Math.max(0, Math.min(LONG_GAP_MS, GAP_MS * (1 + n / 4)) - (Date.now() - started))));
       }
     })();
     return () => {

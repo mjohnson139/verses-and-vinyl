@@ -1,5 +1,5 @@
 import { demoPrompt, demoSoundChanges, demoSoundOf, newId, songWithBand, sunoRequest } from '@verses-and-vinyl/domain';
-import type { Band, DemoSound, Song, SunoRequest } from '@verses-and-vinyl/domain';
+import type { Band, DemoSound, Song } from '@verses-and-vinyl/domain';
 import { fetch as expoFetch } from 'expo/fetch';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -16,20 +16,15 @@ import { DemoRow, whenText } from './DemoRow';
 import { SUNO_MODEL } from '../helper/settings';
 import { sunoClient } from './suno/deviceSuno';
 import { playDemo } from './suno/playTake';
-import { SunoError } from './suno/sunoClient';
-import { balance, createTakes, sunoMessage } from './suno/sunoSongs';
+import { sunoJobs, useSunoJob } from './suno/deviceJobs';
+import { JOB_MESSAGES } from './suno/sunoJobs';
+import { balance } from './suno/sunoSongs';
 import { useWatchTakes } from './suno/useSuno';
 import { musicState, useMusic } from './useMusic';
 
 type Phase = 'idle' | 'confirm' | 'making';
 
 const clock = () => Date.now();
-
-/**
- * Suno requests with no answer yet (the connection broke), for each song. Sent again with the same key, Suno gives
- * the first result and does not charge twice. In memory only: after a restart, the songs are in the Suno library.
- */
-const unanswered = new Map<string, { key: string; request: SunoRequest; sound: DemoSound }>();
 
 /**
  * The free test demo (#229): wait a moment, so the songwriter sees the making step and can tap Stop, then make the
@@ -63,7 +58,7 @@ export function DemoCard({ song, bands, onUse }: { song: Song; bands: Band[]; on
   const [note, setNote] = useState<string | null>(null);
   const [demos, setDemos] = useState<DemoInfo[]>(() => safeList(song.id));
   const [credits, setCredits] = useState<number | null>(null);
-  const [canCheck, setCanCheck] = useState(() => unanswered.has(song.id));
+  const job = useSunoJob(song.id);
   const busy = useRef(false);
   const abort = useRef<AbortController | null>(null);
   const player = useDemoPlayer();
@@ -86,33 +81,11 @@ export function DemoCard({ song, bands, onUse }: { song: Song; bands: Band[]; on
     };
   }, [asking]);
 
-  /** One Suno request: two takes. The takes are listed as soon as Suno gives their ids, before they can play. */
-  const makeSuno = async (again: boolean) => {
-    if (busy.current) return;
-    busy.current = true;
-    const job = (again ? unanswered.get(song.id) : undefined) ?? { key: newId(), request: suno.request, sound: demoSoundOf(played) };
-    setPhase('making');
+  // The request goes on outside this card, so it is safe to leave the song.
+  const runSuno = async (work: Promise<string | null>) => {
+    setPhase('idle');
     setNote(null);
-    try {
-      const ids = await createTakes(sunoClient, job.request, job.key);
-      unanswered.delete(song.id);
-      setCanCheck(false);
-      const at = clock();
-      const have = new Set(safeList(song.id).map((d) => d.id));
-      ids.forEach((id, i) => {
-        if (!have.has(id)) demoStore.saveTake(song.id, { id, at, model: SUNO_MODEL, sound: job.sound, suno: { clipId: id, take: i + 1, status: 'making' } });
-      });
-      AccessibilityInfo.announceForAccessibility('Suno is making your takes');
-    } catch (e) {
-      const maybe = e instanceof SunoError && e.unknown;
-      if (maybe) unanswered.set(song.id, job);
-      else unanswered.delete(song.id);
-      setCanCheck(maybe);
-      setNote(maybe ? 'The app lost the connection, so it does not know if Suno made your song. Tap Check again. Suno does not charge you twice.' : e instanceof SunoError ? sunoMessage(e) : 'The takes could not be saved on this device. They are in your Suno library.');
-    } finally {
-      busy.current = false;
-      setPhase('idle');
-    }
+    setNote(await work);
   };
 
   const make = async () => {
@@ -198,7 +171,7 @@ export function DemoCard({ song, bands, onUse }: { song: Song; bands: Band[]; on
         <Text style={styles.stag}>Demo</Text>
       </View>
       <View style={styles.card} testID="demo-card">
-        {phase === 'idle' ? (
+        {phase === 'idle' && !job ? (
           <>
             <Pressable testID="demo-make" style={({ pressed }) => [styles.use, pressed && styles.pressed]} onPress={() => setPhase('confirm')} accessibilityRole="button">
               <Text style={styles.useText}>Make demo</Text>
@@ -226,7 +199,7 @@ export function DemoCard({ song, bands, onUse }: { song: Song; bands: Band[]; on
             {isSuno && suno.styleCut ? <Text style={styles.confirmText}>The sound and band are longer than Suno allows. The app leaves out the end of them.</Text> : null}
             {isSuno && suno.lyricsTooLong ? <Text style={styles.note} testID="demo-suno-too-long">The lyrics are longer than Suno allows (5,000 characters). Make them shorter to use Suno.</Text> : null}
             <View style={styles.buttons}>
-              <Pressable testID="demo-go" style={({ pressed }) => [styles.use, pressed && styles.pressed, blocked && styles.off]} onPress={() => void (isSuno ? makeSuno(false) : make())} disabled={blocked} accessibilityRole="button" accessibilityState={{ disabled: blocked }}>
+              <Pressable testID="demo-go" style={({ pressed }) => [styles.use, pressed && styles.pressed, blocked && styles.off]} onPress={() => void (isSuno ? runSuno(sunoJobs.start(song.id, suno.request, demoSoundOf(played))) : make())} disabled={blocked} accessibilityRole="button" accessibilityState={{ disabled: blocked }}>
                 <Text style={styles.useText}>{`Make it · ${costText(m)}`}</Text>
               </Pressable>
               <Pressable testID="demo-cancel" style={({ pressed }) => [styles.use, styles.alt, pressed && styles.pressed]} onPress={() => setPhase('idle')} accessibilityRole="button">
@@ -235,12 +208,12 @@ export function DemoCard({ song, bands, onUse }: { song: Song; bands: Band[]; on
             </View>
           </View>
         ) : null}
-        {phase === 'making' ? (
+        {phase === 'making' || job === 'sending' ? (
           <View testID="demo-making" style={styles.making}>
             <ActivityIndicator color={color.pink} />
-            <Text style={styles.confirmText}>{m.id === TEST_MODEL ? 'Making the test demo.' : isSuno ? 'Sending the song to Suno.' : 'Making the demo. This can take a minute or two. Stay on this screen.'}</Text>
+            <Text style={styles.confirmText}>{job === 'sending' ? 'Sending the song to Suno.' : m.id === TEST_MODEL ? 'Making the test demo.' : 'Making the demo. This can take a minute or two. Stay on this screen.'}</Text>
             {/* A request that Suno has cannot be taken back, so there is no Stop for it. */}
-            {isSuno ? null : <Pressable testID="demo-stop" style={({ pressed }) => [styles.use, styles.alt, pressed && styles.pressed]} onPress={() => abort.current?.abort()} accessibilityRole="button">
+            {job === 'sending' ? null : <Pressable testID="demo-stop" style={({ pressed }) => [styles.use, styles.alt, pressed && styles.pressed]} onPress={() => abort.current?.abort()} accessibilityRole="button">
               <Text style={[styles.useText, styles.altText]}>Stop</Text>
             </Pressable>}
           </View>
@@ -260,10 +233,18 @@ export function DemoCard({ song, bands, onUse }: { song: Song; bands: Band[]; on
             Suno is making your takes. You can play them here in a minute or two. You can leave this song.
           </Text>
         ) : null}
-        {canCheck && phase === 'idle' ? (
-          <Pressable testID="demo-suno-check" style={({ pressed }) => [styles.use, pressed && styles.pressed]} onPress={() => void makeSuno(true)} accessibilityRole="button">
-            <Text style={styles.useText}>Check again</Text>
-          </Pressable>
+        {job === 'unknown' && phase !== 'making' ? (
+          <View style={styles.confirm} testID="demo-suno-unknown">
+            {note ? null : <Text style={styles.note}>{JOB_MESSAGES.unknown}</Text>}
+            <View style={styles.buttons}>
+              <Pressable testID="demo-suno-check" style={({ pressed }) => [styles.use, pressed && styles.pressed]} onPress={() => void runSuno(sunoJobs.check(song.id))} accessibilityRole="button">
+                <Text style={styles.useText}>Check again</Text>
+              </Pressable>
+              <Pressable testID="demo-suno-forget" style={({ pressed }) => [styles.use, styles.alt, pressed && styles.pressed]} onPress={() => { sunoJobs.forget(song.id); setNote('If Suno made the song, it is in your Suno library.'); }} accessibilityRole="button">
+                <Text style={[styles.useText, styles.altText]}>Do not check</Text>
+              </Pressable>
+            </View>
+          </View>
         ) : null}
         {demos.map((d, i) => (
           <DemoRow key={d.id} demo={d} before={beforeOf(demos, i)} onUse={settingsAction(d)} player={player} onPlay={() => void playDemo(player, d, demoStore.pathOf(d)).then((n) => n && setNote(n))} onShare={() => void open(d)} onDelete={() => remove(d)} />

@@ -74,6 +74,8 @@ export function createSunoAuth(deps: {
   let connected = false;
   // Goes up when the songwriter connects or disconnects, so a slow answer never brings an old sign-in back.
   let session = 0;
+  // The state of the last answer taken, so two calls for one link use its code once.
+  let taken = '';
   let renewing: Promise<string | null> | null = null;
   const listeners = new Set<() => void>();
   const setConnected = (on: boolean) => {
@@ -155,6 +157,8 @@ export function createSunoAuth(deps: {
       if (mine === session) setConnected(has);
     },
     async start() {
+      // The last sign-in never came back. Suno may not know this app's registration any more, so make a new one.
+      if (await secrets.get('pending')) await secrets.remove('client');
       const id = await clientId();
       const verifier = base64Url(random(32));
       const state = base64Url(random(24));
@@ -178,6 +182,8 @@ export function createSunoAuth(deps: {
       if (!pending || !q.state || q.state !== pending.state) return 'ignored';
       if (q.iss && q.iss !== SUNO_OAUTH.issuer) return 'ignored';
       // One answer for each sign-in.
+      if (taken === q.state) return 'ignored';
+      taken = q.state;
       await secrets.remove('pending');
       if (now() - pending.at > PENDING_MS) return 'expired';
       if (q.error) return q.error === 'access_denied' ? 'denied' : 'failed';
@@ -194,6 +200,7 @@ export function createSunoAuth(deps: {
       } catch {
         return 'offline';
       }
+      if (!res.ok) await secrets.remove('client');
       if (!res.ok || mine !== session) return 'failed';
       try {
         if (!(await save(await res.json()))) return 'failed';

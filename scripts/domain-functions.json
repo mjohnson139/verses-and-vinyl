@@ -138,6 +138,7 @@
   "sortBands",
   "soundBrief",
   "soundPrompt",
+  "sunoRequest",
   "stateChanged",
   "summaryText",
   "tapStops",

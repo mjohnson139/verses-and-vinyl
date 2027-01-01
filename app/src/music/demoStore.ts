@@ -100,6 +100,9 @@ export interface DemoStore {
   updateTake(songId: string, id: string, patch: Partial<Omit<SunoTake, 'clipId' | 'take'>>): void;
   /** Puts the audio of a Suno take on this device. False when the songwriter deleted the take while it came. */
   keepTake(songId: string, id: string, bytes: Uint8Array, kind: { mime: string; ext: string }): boolean;
+  /** The Suno request of this song that has no result yet, as text (`suno/sunoJobs.ts`). Null removes it. */
+  readJob(songId: string): string | null;
+  writeJob(songId: string, text: string | null): void;
   remove(demo: DemoInfo): void;
   /**
    * Removes the demos of each song that `isDeleted` says was deleted (a tombstone), at launch. A song that is only
@@ -140,7 +143,10 @@ export function createDemoStore(files: DemoFiles, root: string): DemoStore {
       const names = files.list(dir(songId));
       const out: DemoInfo[] = [];
       for (const n of names) {
-        if (!n.endsWith('.json')) continue;
+        // On a phone, a move removes the old record first. After a kill at that point, only the new one is left, under
+        // its temp name.
+        const left = n.endsWith('.json.tmp') && !names.includes(n.slice(0, -4));
+        if (!n.endsWith('.json') && !left) continue;
         const info = parseDemoInfo(files.readText(`${dir(songId)}/${n}`), songId);
         if (!info) continue;
         // A record with no audio file beside it is not a demo. A Suno take still plays from Suno.
@@ -201,18 +207,30 @@ export function createDemoStore(files: DemoFiles, root: string): DemoStore {
         files.move(`${d}/${id}.tmp`, `${d}/${file}`);
         writeRecord({ ...info, file, mime: kind.mime, bytes: bytes.length });
       } catch (e) {
+        // The audio cost a download, and a half-moved record can name it. So it stays; Keep writes over it, and Delete
+        // removes it.
         files.remove(`${d}/${id}.tmp`);
-        files.remove(`${d}/${file}`);
         throw e;
       }
       changed();
       return true;
     },
+    readJob: (songId) => (ID_RE.test(songId) ? files.readText(`${dir(songId)}/suno-job.txt`) : null),
+    writeJob(songId, text) {
+      if (!ID_RE.test(songId)) throw new Error('Bad id');
+      const path = `${dir(songId)}/suno-job.txt`;
+      if (text === null) return files.remove(path);
+      files.mkdirp(dir(songId));
+      files.writeText(path, text);
+    },
     remove(demo) {
       const d = dir(demo.songId);
       try {
+        files.remove(`${d}/${demo.id}.json.tmp`);
         files.remove(`${d}/${demo.id}.json`);
         if (demo.file) files.remove(`${d}/${demo.file}`);
+        // Audio that a failed Keep left behind.
+        else for (const ext of ['mp3', 'wav', 'flac']) files.remove(`${d}/${demo.id}.${ext}`);
       } finally {
         changed();
       }

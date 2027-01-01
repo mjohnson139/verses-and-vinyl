@@ -24,8 +24,13 @@ describe('Suno sign-in (#242)', () => {
     expect(url.startsWith(SUNO_OAUTH.authorize)).toBe(true);
     expect(q).toMatchObject({ response_type: 'code', client_id: 'client-1', code_challenge_method: 'S256', code_challenge: challengeOf(verifier), redirect_uri: 'https://page.example/suno/preview' });
     expect(url).not.toContain(verifier);
+    await f.auth.finish(`vv-test://suno?code=a&state=${q.state}`);
     await f.auth.start();
-    expect(f.log.filter((l) => l.url === SUNO_OAUTH.register)).toHaveLength(1);
+    const registered = () => f.log.filter((l) => l.url === SUNO_OAUTH.register).length;
+    expect(registered()).toBe(1);
+    // That one never came back, so the next one registers again.
+    await f.auth.start();
+    expect(registered()).toBe(2);
     expect(JSON.parse(f.log[0]!.body)).toMatchObject({ token_endpoint_auth_method: 'none' });
   });
 
@@ -53,7 +58,10 @@ describe('Suno sign-in (#242)', () => {
     expect(await f.auth.finish('vv-test://suno?code=a')).toBe('ignored');
     expect(await f.auth.finish(`vv-test://suno?code=a&state=${state}&iss=https%3A%2F%2Fevil.example`)).toBe('ignored');
     expect(f.log).toHaveLength(sent);
-    expect(await f.auth.finish(`vv-test://suno?code=a&state=${state}`)).toBe('connected');
+    // The same link two times at once: the code is used once.
+    const link = `vv-test://suno?code=a&state=${state}`;
+    expect((await Promise.all([f.auth.finish(link), f.auth.finish(link)])).sort()).toEqual(['connected', 'ignored']);
+    expect(f.auth.isConnected()).toBe(true);
     expect(await f.auth.finish(`vv-test://suno?code=a&state=${state}`)).toBe('ignored');
   });
 

@@ -41,6 +41,8 @@ type Picker = { open: boolean; models: OrModel[]; loading: boolean; failed: bool
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const { enabled, keyTail, provider, model } = useHelper();
   const music = useMusic();
+  // With no key and no Suno yet, the list shows the Lyria models, to pick one before the key.
+  const shown = musicEnabled(music) ? music : { hasKey: true, suno: false };
   const [musicNote, setMusicNote] = useState<string | null>(null);
   const providerName = PROVIDER_NAME[provider];
   const [picker, setPicker] = useState<Picker>({ open: false, models: [], loading: false, failed: false });
@@ -267,7 +269,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
               <SunoConnect />
               <MusicKey hasKey={music.hasKey} suno={music.suno} />
               <Text style={styles.lbl}>Music model</Text>
-              <LyriaPicker models={musicEnabled(music) ? modelsFor(music) : undefined} value={musicEnabled(music) ? usableModel(music.model, music).id : music.model} testPrefix="music-model-" onPick={(id) => setMusicNote(musicState.setModel(id) ? null : 'Could not save this setting.')} />
+              <LyriaPicker models={modelsFor(shown)} value={usableModel(music.model, shown).id} testPrefix="music-model-" onPick={(id) => setMusicNote(musicState.setModel(id) ? null : 'Could not save this setting.')} />
               <Text style={styles.small}>OpenRouter charges your account for each Lyria demo. Suno uses your Suno credits. You can also pick the model on the demo card.</Text>
               {musicNote ? <Text style={styles.note}>{musicNote}</Text> : null}
             </View>

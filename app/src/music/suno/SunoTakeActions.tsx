@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { color } from '../../ui/theme';
 import type { DemoInfo } from '../demoStore';
@@ -17,8 +17,11 @@ export function SunoTakeActions({ demo }: { demo: DemoInfo }) {
   const [note, setNote] = useState<string | null>(null);
   const [left, setLeft] = useState<number | null>(null);
   const suno = demo.suno!;
+  // A ref, because two fast taps come before the next render.
+  const busy = useRef(false);
   const keep = async (confirm: boolean) => {
-    if (step === 'busy') return;
+    if (busy.current) return;
+    busy.current = true;
     setStep('busy');
     setNote(null);
     try {
@@ -31,8 +34,10 @@ export function SunoTakeActions({ demo }: { demo: DemoInfo }) {
       if (result === 'later' || result === 'ask') setNote('Suno is still preparing the file. Tap Keep again in a minute.');
       setStep('idle');
     } catch (e) {
-      setNote(`${sunoMessage(e)}${confirm ? ' If Suno used a download, it does not use a second one for the same song.' : ''}`);
+      setNote(sunoMessage(e));
       setStep('idle');
+    } finally {
+      busy.current = false;
     }
   };
   return (
