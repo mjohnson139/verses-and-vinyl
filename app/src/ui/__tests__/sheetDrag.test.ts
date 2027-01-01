@@ -1,4 +1,4 @@
-import { PULL_UP_MAX, SHEET_CLOSE_SHARE, SHEET_CLOSE_VELOCITY, sheetDragOffset, sheetReveal, shouldCloseSheet } from '../sheetDrag';
+import { PULL_UP_MAX, SHEET_CLOSE_SHARE, SHEET_CLOSE_VELOCITY, sheetDragOffset, sheetReveal, sheetTopRoom, shouldCloseSheet } from '../sheetDrag';
 
 describe('sheetDragOffset', () => {
   it('follows a downward drag from where the content reached its top', () => {
@@ -52,5 +52,11 @@ describe('sheetReveal', () => {
 
   it('is 0 before the sheet is measured', () => {
     expect(sheetReveal(0, 0)).toBe(0);
+  });
+});
+
+describe('sheetTopRoom', () => {
+  it('keeps the handle below the Dynamic Island, and some room on a screen with no inset', () => {
+    expect([59, 47, 20, 0].map(sheetTopRoom)).toEqual([67, 55, 40, 40]);
   });
 });
