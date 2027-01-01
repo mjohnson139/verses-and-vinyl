@@ -12,6 +12,11 @@ describe('printHtml', () => {
     expect(printAsync).toHaveBeenCalledWith({ html: '<p>x</p>', margins: PRINT_MARGINS });
   });
 
+  it('takes the narrower margin of the lead sheet', async () => {
+    await printHtml('<p>x</p>', 12);
+    expect(printAsync).toHaveBeenLastCalledWith({ html: '<p>x</p>', margins: { top: 34, right: 34, bottom: 34, left: 34 } });
+  });
+
   it('treats a closed dialog as no error', async () => {
     printAsync.mockRejectedValueOnce(new Error('Printing did not complete: cancelled'));
     await expect(printHtml('<p>x</p>')).resolves.toBeUndefined();

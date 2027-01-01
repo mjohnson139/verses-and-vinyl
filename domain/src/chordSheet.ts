@@ -3,6 +3,7 @@
  * lyric row in monospace. Shared by the print page and (later) Google Docs.
  */
 import { isBlankLine } from './anchors';
+import { barsToText } from './chart';
 import { displayTitle } from './song';
 import type { LyricLine, Song } from './types';
 
@@ -103,7 +104,9 @@ export function playedSections(song: Song): { name: string; lines: LyricLine[] }
     if (!sec) continue;
     const lines = sec.lines.slice();
     while (lines.length && isBlankLine(lines[lines.length - 1] as LyricLine)) lines.pop();
-    if (lines.length) out.push({ name: sec.name, lines });
+    // A section with bars and no words, such as an instrumental break, shows its bars.
+    const shown = lines.length ? lines : barsToText(sec.bars).split('\n').filter(Boolean).map((text, i) => ({ id: `${sec.id}-bar${i}`, text, chords: [] }));
+    if (shown.length) out.push({ name: sec.name, lines: shown });
   }
   return out;
 }

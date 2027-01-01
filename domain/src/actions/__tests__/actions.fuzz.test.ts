@@ -200,7 +200,8 @@ describe('catalog fuzz', () => {
     }
     expect(accepted).toBeGreaterThan(RUNS / 4);
     expect([...names].filter((n) => !seen.has(n))).toEqual([]);
-  });
+    // 3000 runs take 2 to 4 s on a normal CI runner and took 16 s on a slow one. The default limit of 5 s measures the runner.
+  }, 60_000);
 
   it('never throws from validate on odd raw values', () => {
     const state = fixture();

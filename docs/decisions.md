@@ -4,6 +4,14 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2027-01-01: The lead sheet: a compact guitar sheet, drawn by the app
+Owner, 2027-01-01: "And need the ability to create a lead sheet. ChatGPT came up with this one." Issue: #260. Epic: #18 (R7 to R10). Decided by the session, on the owner's example; the owner can overrule.
+- **A lead sheet here is chords, bar maps and lyrics**, as in the owner's example. It has no melody staff.
+- **"Print lead sheet" sits next to "Print chord sheet"** in the Export sheet. The plain chord sheet stays. The print dialog also saves the PDF.
+- **Chord diagrams are for guitar in standard tuning.** The song's own voicing comes first, then the app's shape. G is 320033 and Em7 is 022030, as in the owner's example.
+- **The app places each line, column and page itself and draws each page as SVG.** The sheet does not depend on how iOS or Android breaks columns. The margins are 12 mm, so a full song fits on one page of US Letter or A4.
+- **The sheet shows the Sound text and the instruments** at its end, when the song has them.
+
 ### 2027-01-01: Songs go in and out as text: ChordPro, with our details in `x_vv_` directives
 The owner asked for ChordPro "or maybe our own format", to bring songs in from Suno and to pass them back, and to keep the prompt and the instruments with the song (epic #261).
 - **ChordPro is the exchange format.** The sound prompt, the players, the section kinds and the start times go in directives with names that start with `x_vv_`. Other ChordPro apps ignore names that start with `x_`, so one file serves both needs and we have no second format.
