@@ -39,7 +39,7 @@ import { ModeSwitch } from '../editor/ModeSwitch';
 import type { EditorMode } from '../editor/ModeSwitch';
 import { SoundPanel } from '../editor/SoundPanel';
 import { AddWordsButton, BarMap, BarsButton, SectionChartSheet } from '../editor/SectionChartSheet';
-import { barsText, chartLine, onlyBars, showsChart } from '../editor/sectionChart';
+import { chartLine, onlyBars, showsChart } from '../editor/sectionChart';
 import { SongDetails } from '../editor/SongDetails';
 import { SongTitle } from '../editor/SongTitle';
 import { LineField } from '../editor/LineField';
@@ -706,7 +706,7 @@ export function EditorScreen({ initial, status, onChange, onBack, versions, hide
                       <LinkedInfo text={linkedInfo(section.kind, count)} onMakeUnique={() => makeUniqueAt(occ.id)} />
                     </Reveal>
                     <View style={[styles.card, count > 1 && styles.linked]} testID="section-card">
-                      {showsChart(section, occ.startsAt, mode === 'chords') ? <BarMap text={barsText(section)} line={chartLine(section, occ.startsAt)} name={section.name} onPress={() => openChart(occ.id)} /> : null}
+                      {showsChart(section, occ.startsAt, mode === 'chords') ? <BarMap section={section} meter={song.meter} line={chartLine(section, occ.startsAt)} onPress={() => openChart(occ.id)} /> : null}
                       {onlyBars(section) && !withWords.has(section.id) ? (mode === 'lyrics' ? <AddWordsButton name={section.name} onPress={() => addWords(occ.id, section)} /> : null) : section.lines.map((line) => {
                         const key = `${occ.id}:${line.id}`;
                         const here = (p: { sectionId: string; lineId: string } | null) => p?.sectionId === section.id && p.lineId === line.id;

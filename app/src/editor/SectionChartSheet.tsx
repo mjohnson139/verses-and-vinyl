@@ -1,15 +1,18 @@
-import type { ID, Song } from '@verses-and-vinyl/domain';
+import type { ID, Section, Song } from '@verses-and-vinyl/domain';
 import { PLAY_NOTE_MAX, formatTime } from '@verses-and-vinyl/domain';
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { TextStyle } from 'react-native';
 import { runSongAction } from '../store/actions';
 import { Sheet, SheetScrollView } from '../ui/Sheet';
 import { TextField } from '../ui/TextField';
 import { color } from '../ui/theme';
 import { stepKey } from './history';
-import { CHART_COPY, barsProblem, barsText, chartAt, startFromText } from './sectionChart';
+import { CHART_COPY, barBoxes, barsProblem, barsText, chartAt, needsWideBox, startFromText } from './sectionChart';
 
+/** The chords in the boxes grow with the text size of the device up to this, and four boxes need this width at normal size. */
+const MAP_TEXT_SCALE = 1.2;
+const FOUR_BOXES_WIDTH = 270;
 const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
 interface Props {
@@ -120,12 +123,40 @@ export function AddWordsButton({ name, onPress }: { name: string; onPress: () =>
   );
 }
 
-/** A section's bar map over its words. A tap opens the sheet. */
-export function BarMap({ text, line, name, onPress }: { text: string; line: string; name: string; onPress: () => void }) {
+/** A section's bar map over its words: one box for each bar, four on a line, or two on a small phone or with large text. Dots under a chord count its beats when a bar has more than one chord. A tap opens the sheet. */
+export function BarMap({ section, meter, line, onPress }: { section: Section; meter?: string; line: string; onPress: () => void }) {
+  const rows = barBoxes(section, meter);
+  const [width, setWidth] = useState(0);
+  const scale = Math.min(useWindowDimensions().fontScale, MAP_TEXT_SCALE);
+  const four = !width || width / scale >= FOUR_BOXES_WIDTH;
   return (
-    <Pressable style={({ pressed }) => [styles.map, pressed && styles.pressed]} onPress={onPress} accessibilityRole="button" accessibilityLabel={`Bars of ${name}. ${line} ${text}`} testID="bar-map">
+    <Pressable style={({ pressed }) => [styles.map, pressed && styles.pressed]} onPress={onPress} accessibilityRole="button" accessibilityLabel={`Bars of ${section.name}. ${line} ${barsText(section)}`} testID="bar-map">
       {line ? <Text style={styles.mapLine}>{line}</Text> : null}
-      {text ? <Text style={styles.mapText}>{text}</Text> : null}
+      {rows.map((row, r) => (
+        <View key={r} style={styles.mapRow} testID="bar-row">
+          {row.repeat ? <Text style={styles.repeat}>{`Play ${row.repeat} times`}</Text> : null}
+          <View style={styles.boxes} onLayout={r ? undefined : (e) => setWidth(e.nativeEvent.layout.width)}>
+            {row.bars.map((bar, b) => (
+              <View key={b} style={[styles.slot, (!four || needsWideBox(bar)) && styles.half, !four && bar.length > 2 && styles.full]}>
+                <View style={styles.box} testID="bar-box">
+                  {bar.map((c, i) => (
+                    <View key={i} style={{ flexGrow: c.beats, flexShrink: 1 }}>
+                      <Text style={[styles.chord, bar.length > 1 && styles.chordSmall]} numberOfLines={1} maxFontSizeMultiplier={MAP_TEXT_SCALE}>
+                        {c.symbol}
+                      </Text>
+                      {bar.length > 1 ? (
+                        <Text style={styles.beats} numberOfLines={1} maxFontSizeMultiplier={MAP_TEXT_SCALE}>
+                          {c.beats > 4 ? c.beats : '•'.repeat(c.beats)}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ))}
+          </View>
+        </View>
+      ))}
     </Pressable>
   );
 }
@@ -147,7 +178,16 @@ const styles = StyleSheet.create({
   pillText: { fontSize: 13, fontWeight: '700', color: color.muted },
   addWords: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 999 },
   pressed: { backgroundColor: color.pressed },
-  map: { marginBottom: 8, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: color.chip, gap: 2 },
-  mapLine: { fontSize: 12, lineHeight: 17, fontWeight: '700', color: color.muted },
-  mapText: { fontFamily: MONO, fontSize: 13, lineHeight: 20, color: color.ink },
+  map: { marginBottom: 8, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: color.chip },
+  mapLine: { fontSize: 12, lineHeight: 17, fontWeight: '700', color: color.muted, marginBottom: 4 },
+  mapRow: { maxWidth: 520 },
+  boxes: { flexDirection: 'row', flexWrap: 'wrap' },
+  slot: { width: '25%', padding: 2 },
+  half: { width: '50%' },
+  full: { width: '100%' },
+  box: { flexGrow: 1, minHeight: 40, flexDirection: 'row', alignItems: 'center', columnGap: 3, paddingHorizontal: 4, borderRadius: 8, borderWidth: 1, borderColor: color.border, backgroundColor: color.card },
+  chord: { fontSize: 14, lineHeight: 18, fontWeight: '700', color: color.ink },
+  chordSmall: { fontSize: 12, lineHeight: 16 },
+  beats: { fontSize: 9, lineHeight: 11, color: color.muted },
+  repeat: { marginTop: 4, marginLeft: 4, fontSize: 12, lineHeight: 17, fontWeight: '700', color: color.ink },
 });

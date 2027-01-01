@@ -3,7 +3,7 @@ import type { Song } from '@verses-and-vinyl/domain';
 import { describe, expect, it } from 'vitest';
 import { runSongAction } from '../../store/actions';
 import { shouldCheckpoint } from '../historySheet';
-import { barsProblem, barsText, chartAt, chartLine, onlyBars, showsChart, startFromText } from '../sectionChart';
+import { barBoxes, barsProblem, barsText, chartAt, chartLine, onlyBars, showsChart, startFromText } from '../sectionChart';
 
 let n = 0;
 const act = (song: Song, name: string, input: object): Song => runSongAction(song, name, input);
@@ -33,6 +33,18 @@ describe('the bar map of a section (#264)', () => {
     expect([onlyBars(section), onlyBars(sung), onlyBars(song.sections[occ.sectionId]!)]).toEqual([true, false, false]);
     expect([showsChart(sung, undefined, true), showsChart(sung, undefined, false)]).toEqual([true, false]);
     expect(shouldCheckpoint({ ...withBars, title: '' })).toBe(true);
+  });
+
+  it('gives each bar as a box, with the beats of its chords in the meter of the song', () => {
+    const song = blank();
+    const sectionId = song.arrangement[0]!.sectionId;
+    const section = act(song, 'setBars', { sectionId, bars: '| G | C(3) D | x2\n| Em7 D |' }).sections[sectionId]!;
+    expect(barBoxes(section)).toEqual([
+      { bars: [[{ symbol: 'G', beats: 4 }], [{ symbol: 'C', beats: 3 }, { symbol: 'D', beats: 1 }]], repeat: 2 },
+      { bars: [[{ symbol: 'Em7', beats: 2 }, { symbol: 'D', beats: 2 }]] },
+    ]);
+    expect(barBoxes(section, '3/4')[1]!.bars[0]!.map((c) => c.beats)).toEqual([2, 1]);
+    expect(barBoxes(song.sections[sectionId]!)).toEqual([]);
   });
 
   it('finds nothing for a part that is gone', () => {

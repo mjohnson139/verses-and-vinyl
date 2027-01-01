@@ -1,5 +1,5 @@
 /** Words and rules of the bar map sheet (#264). Pure: no React. */
-import { barsToText, beatsPerBar, formatTime, hasBars, parseBars, parseTime } from '@verses-and-vinyl/domain';
+import { barBeats, barsToText, beatsPerBar, formatTime, hasBars, parseBars, parseTime } from '@verses-and-vinyl/domain';
 import type { ID, Section, Song } from '@verses-and-vinyl/domain';
 
 export const CHART_COPY = {
@@ -46,3 +46,24 @@ export function showsChart(section: Section, startsAt: number | undefined, chord
 export const onlyBars = (section: Section): boolean => hasBars(section) && section.lines.every((l) => !l.text.trim() && !l.chords.length);
 
 export const barsText = (section: Section): string => barsToText(section.bars);
+
+export interface BarCell {
+  symbol: string;
+  /** How many beats the chord lasts: its share of the width of the box. */
+  beats: number;
+}
+
+/** The bar map as boxes: each bar with the beats of its chords. A bar with one chord lasts the full bar. */
+export function barBoxes(section: Section, meter?: string): { bars: BarCell[][]; repeat?: number }[] {
+  const perBar = beatsPerBar(meter);
+  return (section.bars ?? []).map((row) => ({
+    bars: row.bars.map((bar) => {
+      const beats = barBeats(bar, perBar);
+      return bar.map((c, i) => ({ symbol: c.symbol, beats: beats[i]! }));
+    }),
+    ...(row.repeat ? { repeat: row.repeat } : {}),
+  }));
+}
+
+/** A box is a quarter of the line on a phone: three chords, or two long names such as Cadd9 and D/F#, need half. */
+export const needsWideBox = (bar: BarCell[]): boolean => bar.length > 2 || (bar.length === 2 && bar[0]!.symbol.length + bar[1]!.symbol.length > 8);

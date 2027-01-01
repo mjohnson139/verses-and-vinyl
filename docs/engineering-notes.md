@@ -27,6 +27,7 @@ Types are in `domain/src/types.ts` and follow the concept's "Data model" exactly
 - Ids come from an injected `IdFactory` (default `newId`, 12 random base-36 characters). Tests pass a counter.
 
 - **Chart details are optional fields with no `schemaVersion` change** (#261): `capo`, `meter`, `writer`, `copyright`, `playNote`, `shapes` on the song; `bars`, `playNote` on a section; `startsAt` (seconds) on an occurrence. `domain/src/chart.ts` holds their limits and the text form of a bar map (`| G | C(2) D(2) | x2`).
+- **Bars show as boxes** (`BarMap`): a chord takes the width of its beats, with dots for the beats when a bar has more than one chord. Four boxes on a line, two below 270 pt. `needsWideBox` gives half a line to long chord names, so that no chord is cut. The Bars sheet still edits them as text.
 - **Song text in and out** (#261): `readSongText` (`songText.ts`) reads all pasted or opened text; `toChordPro` (`export.ts`) and `sunoText` (`sound.ts`) write it. In the app, `library/importText.ts` and `ImportTextSheet.tsx` are "Add a song from text", `restore.ts` reads ChordPro files, and `editor/sectionChart.ts` and `SectionChartSheet.tsx` are the bar map of a section.
 
 ## Invariants

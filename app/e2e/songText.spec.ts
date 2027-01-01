@@ -84,7 +84,7 @@ test('R7: capo, time signature, bars, start time and note are set, saved and und
   await page.getByTestId('chart-done').click();
   const map = page.getByTestId('bar-map').first();
   await expect(map).toContainText('1:03 · Keep the pulse');
-  await expect(map).toContainText('C(3) D(3)');
+  await expect(map.getByTestId('bar-box').nth(1)).toHaveText('C•••D•••');
 
   // Each box is one Undo step: the note, the start time, the bars, the credit, the time signature, the capo.
   const undo = page.getByTestId('undo');
@@ -129,9 +129,29 @@ test('a long title shows all its words, and a part with only bars has no empty l
   const part = page.getByTestId('section-card').nth(1);
   await expect(part.getByTestId('bar-map')).toBeVisible();
   await expect(part.getByTestId('lyric-line')).toHaveCount(0);
-  expect((await part.boundingBox())!.height).toBeLessThan(140);
+  expect((await part.boundingBox())!.height).toBeLessThan(160);
   await part.getByTestId('add-words').click();
   await expect(part.getByTestId('lyric-line')).toBeFocused();
   await page.keyboard.type('La la');
   await expect(part.getByTestId('lyric-line')).toHaveValue('La la');
 });
+
+for (const [width, onLine] of [[390, 4], [375, 4], [320, 2]] as const) {
+  test(`the bars of a part are boxes, ${onLine} on a line at ${width}, and no chord is cut`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openImport(page);
+    await page.getByTestId('import-text').fill(
+      '{title: Boxes}\n{comment: Break | 1:20.4}\n{comment: | Cadd9(2) D/F#(2) | Em7(3) D(1) | Em7(2) D/F#(2) | F#m7b5 | Bbmaj7 | x2}\n{comment: | G D/F# Em7 Cadd9 | G | G |}\n{comment: | G | G | Cadd9(2) D(2) | Cadd9 |}',
+    );
+    await page.getByTestId('import-add').click();
+    const map = page.getByTestId('bar-map');
+    await expect(map).toBeVisible();
+    if (process.env.SHOT) await map.screenshot({ path: `${process.env.SHOT}-${width}.png` });
+    const boxes = map.getByTestId('bar-row').last().getByTestId('bar-box');
+    await expect(boxes).toHaveCount(4);
+    await expect(map).toContainText('Play 2 times');
+    const tops = await boxes.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(new Set(tops).size).toBe(4 / onLine);
+    expect(await map.getByTestId('bar-box').evaluateAll((all) => all.every((box) => box.scrollWidth <= box.clientWidth && [...box.querySelectorAll('*')].every((e) => e.scrollWidth <= e.clientWidth)))).toBe(true);
+  });
+}
