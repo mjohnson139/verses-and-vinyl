@@ -9,6 +9,7 @@ import { helperState, useHelper } from '../helper/useHelper';
 import { LyriaPicker } from '../music/LyriaPicker';
 import { modelsFor, usableModel } from '../music/lyria';
 import { musicEnabled } from '../music/musicState';
+import type { SongEntry } from '../store/core';
 import { SunoConnect } from '../music/suno/SunoConnect';
 import { musicState, useMusic } from '../music/useMusic';
 import { TextField } from '../ui/TextField';
@@ -40,7 +41,7 @@ export const SENDS_LINE: Record<Provider, string> = {
 type Picker = { open: boolean; models: OrModel[]; loading: boolean; failed: boolean };
 
 /** Settings: the song helper's switch, its provider (Anthropic or OpenRouter), the songwriter's own key, and the OpenRouter model. */
-export function SettingsScreen({ onBack }: { onBack: () => void }) {
+export function SettingsScreen({ onBack, songs, onOpenSound }: { onBack: () => void; songs: readonly SongEntry[]; onOpenSound: (songId: string) => void }) {
   const { enabled, keyTail, provider, model } = useHelper();
   const music = useMusic();
   // With no key and no Suno yet, the list shows the Lyria models, to pick one before the key.
@@ -268,7 +269,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           </Text>
           {music.enabled ? (
             <View style={styles.keyBlock}>
-              <SunoConnect />
+              <SunoConnect songs={songs} onOpenSound={onOpenSound} />
               <MusicKey hasKey={music.hasKey} suno={music.suno} />
               <Text style={styles.lbl}>Music model</Text>
               <LyriaPicker models={modelsFor(shown)} value={usableModel(music.model, shown).id} testPrefix="music-model-" onPick={(id) => setMusicNote(musicState.setModel(id) ? null : 'Could not save this setting.')} />

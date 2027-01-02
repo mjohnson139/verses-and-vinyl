@@ -98,10 +98,32 @@ test('R1, R3: nothing goes to Suno before Connect; connect, then disconnect; the
   await expect(page.getByTestId('music-needs-key')).toHaveCount(0);
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/suno-token|suno-refresh|one-time/);
   await page.getByTestId('suno-disconnect').click();
+  await expect(page.getByTestId('suno-next')).toHaveCount(0);
   await expect(page.getByTestId('suno-connect')).toBeVisible();
   await page.getByTestId('settings-back').click();
   await openSound(page);
   await expect(page.getByTestId('demo-card')).toHaveCount(0);
+});
+
+// Owner, 2027-01-02: "I logged into Suno, but I couldn't see how to use it after I did that".
+test('S13: after the sign-in, one tap opens a song where Make demo with Suno is in view; also from another screen', async ({ page }) => {
+  await openApp(page);
+  await openSettings(page);
+  await page.getByTestId('music-switch').getByRole('switch').click({ force: true });
+  await page.getByTestId('suno-connect').click();
+  await expect(page.getByTestId('suno-note')).toContainText('Sign in to Suno');
+  // The songwriter comes back to another screen: Settings opens again, with the next step.
+  await page.getByTestId('settings-back').click();
+  const url = new URL((await page.evaluate(() => (globalThis as unknown as G).__VV_E2E_WEB__))![0]!);
+  await openLink(page, `versesandvinyl-preview://suno?code=one-time&state=${url.searchParams.get('state')}`);
+  await expect(page.getByTestId('suno-next')).toContainText('Next: make a song');
+  await page.getByTestId('suno-next-song').click();
+  await expect(page.getByTestId('sound-panel')).toBeVisible();
+  await expect(page.getByTestId('demo-make')).toHaveText('Make demo with Suno');
+  await expect(page.getByTestId('demo-make')).toBeInViewport();
+  await page.getByTestId('demo-make').click();
+  await expect(page.getByTestId('demo-go')).toContainText('credits');
+  await expect(page.getByTestId('demo-no-lyrics')).toHaveCount(0);
 });
 
 test('R2, R5: cost first; one tap makes one request and two takes; play from Suno; Keep asks before a download', async ({ page }) => {
@@ -188,7 +210,7 @@ test('R10: Suno on the demo card and in Settings at 320, 390 and 1180 wide', asy
     }
     await page.setViewportSize({ width: 390, height: 844 });
   };
-  await shot('suno-settings', 'suno-connect-block');
+  await shot('suno-settings', 'suno-next');
   await page.getByTestId('settings-back').click();
   await openSound(page);
   await page.getByTestId('demo-make').click();

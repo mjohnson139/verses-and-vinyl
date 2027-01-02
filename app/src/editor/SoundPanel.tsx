@@ -99,6 +99,18 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true, bands, 
         </View>
       </View>
 
+      {/* Right after the sound, so Make demo is in view with no scroll (owner, 2027-01-02). */}
+      {demosOn ? (
+        <DemoCard
+          key={song.id}
+          song={song}
+          bands={bands}
+          // One edit, with an Undo step of its own (a new id, so two uses never join, even after a tab switch), so one
+          // Undo puts all five settings back (#210).
+          onUse={editable ? (s) => onChange((latest) => applyDemoSound(latest, s, bands), `demo-settings:${newId()}`) : undefined}
+        />
+      ) : null}
+
       <BandCard song={song} bands={bands} otherSongs={otherSongs} onChange={onChange} onBandAction={onBandAction} editable={editable} onEditBand={onEditBand} onAsk={onAskBand} />
 
       <View style={soundStyles.sec}>
@@ -202,16 +214,6 @@ export function SoundPanel({ song, onChange, onOpenKey, editable = true, bands, 
           <Text style={soundStyles.hint}>Paste the prompt into the Sound box of Flow Music or another music tool. Copy for Flow Music adds the lyrics with their section labels. The brief spells out every setting for agents and other systems.</Text>
         </View>
       </View>
-      {demosOn ? (
-        <DemoCard
-          key={song.id}
-          song={song}
-          bands={bands}
-          // One edit, with an Undo step of its own (a new id, so two uses never join, even after a tab switch), so one
-          // Undo puts all five settings back (#210).
-          onUse={editable ? (s) => onChange((latest) => applyDemoSound(latest, s, bands), `demo-settings:${newId()}`) : undefined}
-        />
-      ) : null}
     </View>
   );
 }

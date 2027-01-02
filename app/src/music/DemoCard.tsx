@@ -26,6 +26,8 @@ import { musicState, useMusic } from './useMusic';
 type Phase = 'idle' | 'confirm' | 'making';
 
 const clock = () => Date.now();
+/** The card is near the top of the Sound tab, so a long list waits behind a button. */
+const SHOWN = 4;
 
 /**
  * The free test demo (#229): wait a moment, so the songwriter sees the making step and can tap Stop, then make the
@@ -60,6 +62,7 @@ export function DemoCard({ song, bands, onUse }: { song: Song; bands: Band[]; on
   const [demos, setDemos] = useState<DemoInfo[]>(() => safeList(song.id));
   const [credits, setCredits] = useState<number | null>(null);
   const job = useSunoJob(song.id);
+  const [all, setAll] = useState(false);
   const busy = useRef(false);
   const abort = useRef<AbortController | null>(null);
   const player = useDemoPlayer();
@@ -177,7 +180,7 @@ export function DemoCard({ song, bands, onUse }: { song: Song; bands: Band[]; on
         {phase === 'idle' && !job ? (
           <>
             <Pressable testID="demo-make" style={({ pressed }) => [styles.use, pressed && styles.pressed]} onPress={() => setPhase('confirm')} accessibilityRole="button">
-              <Text style={styles.useText}>Make demo</Text>
+              <Text style={styles.useText}>{isSuno ? 'Make demo with Suno' : 'Make demo'}</Text>
             </Pressable>
             <Text style={styles.hint} testID="demo-hint">
               {musicEnabled(music)
@@ -203,6 +206,7 @@ export function DemoCard({ song, bands, onUse }: { song: Song; bands: Band[]; on
                   ? `Make 2 takes with Suno? It uses about 10 of your Suno credits.${credits === null ? '' : ` You have ${credits.toLocaleString('en-US')}.`} The app sends the title, lyrics, sound, band, key and tempo to Suno. The songs are saved in your Suno library.`
                   : `Make a demo with ${m.name} (${m.note.toLowerCase()})? It costs about ${priceText(m.price)} on your OpenRouter account. The app sends the song to OpenRouter, and OpenRouter sends it to Google.`}
             </Text>
+            {isSuno && suno.request.instrumental && !song.instrumental ? <Text style={styles.confirmText} testID="demo-no-lyrics">This song has no lyrics yet, so Suno makes music with no singing.</Text> : null}
             {isSuno && suno.styleCut ? <Text style={styles.confirmText}>The sound and band are longer than Suno allows. The app leaves out the end of them.</Text> : null}
             {isSuno && suno.lyricsTooLong ? <Text style={styles.note} testID="demo-suno-too-long">The lyrics are longer than Suno allows (5,000 characters). Make them shorter to use Suno.</Text> : null}
             <View style={styles.buttons}>
@@ -253,9 +257,14 @@ export function DemoCard({ song, bands, onUse }: { song: Song; bands: Band[]; on
             </View>
           </View>
         ) : null}
-        {demos.map((d, i) => (
+        {(all ? demos : demos.slice(0, SHOWN)).map((d, i) => (
           <DemoRow key={d.id} demo={d} before={beforeOf(demos, i)} onUse={settingsAction(d)} player={player} onPlay={() => void playDemo(player, d, demoStore.pathOf(d)).then((n) => n && setNote(n))} onShare={() => void open(d)} onDelete={() => remove(d)} />
         ))}
+        {!all && demos.length > SHOWN ? (
+          <Pressable testID="demo-show-all" style={({ pressed }) => [styles.use, styles.alt, pressed && styles.pressed]} onPress={() => setAll(true)} accessibilityRole="button">
+            <Text style={[styles.useText, styles.altText]}>{`Show all ${demos.length} demos`}</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );

@@ -1,6 +1,8 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { AccessibilityInfo } from 'react-native';
+import { SUNO_MODEL } from '../../helper/settings';
 import { demoStore } from '../deviceDemos';
+import { musicState } from '../useMusic';
 import type { DemoInfo } from '../demoStore';
 import { onAppLink, openWeb, sunoAuth, sunoClient, sunoFetch } from './deviceSuno';
 import type { ConnectResult } from './sunoAuth';
@@ -41,8 +43,11 @@ export async function connectSuno(): Promise<void> {
   }
 }
 
-/** In the app's root: takes the answer of Suno's sign-in, also when the sign-in started the app again. */
-export function useSunoReturn(): void {
+/**
+ * In the app's root: takes the answer of Suno's sign-in, also when the sign-in started the app again. Once connected,
+ * Suno is the picked model, and `onConnected` shows the next step. Give a function that stays the same.
+ */
+export function useSunoReturn(onConnected: () => void): void {
   useEffect(
     () =>
       onAppLink((url) => {
@@ -52,10 +57,14 @@ export function useSunoReturn(): void {
           .then((result) => {
             if (result === 'ignored') return;
             setConnectNote(CONNECT_MESSAGES[result]);
+            if (result === 'connected') {
+              musicState.setModel(SUNO_MODEL);
+              onConnected();
+            }
             AccessibilityInfo.announceForAccessibility(CONNECT_MESSAGES[result]);
           });
       }),
-    [],
+    [onConnected],
   );
 }
 
