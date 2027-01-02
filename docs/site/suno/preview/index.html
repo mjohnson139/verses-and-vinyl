@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-JaGbayashmkuFqNDAGlAzZLoBSFWNuqsG4HoIk9wXVE='; style-src 'sha256-wSl4qAnS9FIl0PrL1s9RP5wtCh+UtWiYqVLc68MRr+0='; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Back to Verses &amp; Vinyl</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #FFF8F0; color: #2B2340; font: 18px/1.5 system-ui, sans-serif; text-align: center; }
+    main { padding: 24px; max-width: 24rem; }
+    h1 { font-size: 24px; line-height: 1.25; }
+    a { display: inline-block; padding: 14px 22px; border-radius: 14px; background: #2B2340; color: #FFFFFF; font-weight: 700; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Go back to Verses &amp; Vinyl</h1>
+    <p>The app finishes the Suno sign-in. If it did not open, tap the button.</p>
+    <a id="open" href="versesandvinyl-preview://suno">Open Verses &amp; Vinyl</a>
+  </main>
+  <script>
+    // Opens the app again with Suno's answer. This page sends nothing and keeps nothing.
+    var target = 'versesandvinyl-preview://suno' + location.search;
+    document.getElementById('open').href = target;
+    // Take the one-time code out of the address bar and the history.
+    history.replaceState(null, '', location.pathname);
+    if (target.indexOf('?') > 0) location.href = target;
+  </script>
+</body>
+</html>

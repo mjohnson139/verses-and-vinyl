@@ -156,14 +156,19 @@ export function soundBrief(song: Song): string {
  * nothing typed it is the prompt made from the song. Cut at a comma to what the box takes.
  */
 export function sunoStyle(song: Song): string {
+  return fitStyle(sunoStyleFull(song));
+}
+
+/** The same text before the cut, to know if Suno's limit takes something away. */
+export function sunoStyleFull(song: Song): string {
   const typed = (song.sound ?? '').trim();
-  if (!typed) return fitStyle(soundPrompt(song));
+  if (!typed) return soundPrompt(song);
   const has = (s: string) => typed.toLowerCase().includes(s.toLowerCase());
   const parts = [typed, ...instrumentsUsed(song).filter((p) => !has(p))];
   if (song.instrumental && !/\binstrumental\b|no vocals/i.test(typed)) parts.push('instrumental, no vocals');
   if (song.key && !/\b[A-G][#b♯♭]?\s*(major|minor|maj|min)\b|same key/i.test(typed)) parts.push(soundingKey(song));
   if (song.bpm && !/\d\s*bpm\b/i.test(typed)) parts.push(`${song.bpm} BPM`);
-  return fitStyle(parts.map((p) => p.replace(/[\s,.;]+$/, (end) => (parts.length > 1 ? '' : end.trimEnd()))).join(', '));
+  return parts.map((p) => p.replace(/[\s,.;]+$/, (end) => (parts.length > 1 ? '' : end.trimEnd()))).join(', ');
 }
 
 function fitStyle(text: string): string {

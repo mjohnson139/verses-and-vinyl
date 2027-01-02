@@ -12,6 +12,7 @@ export * from './details';
 export * from './chart';
 export * from './sound';
 export * from './demoSound';
+export * from './suno';
 export * from './review';
 export * from './chordSheet';
 export * from './chordSheetHtml';

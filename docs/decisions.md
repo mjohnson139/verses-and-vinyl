@@ -4,6 +4,16 @@ Product decisions the owner has made, with the reason, newest first. Below them,
 
 ## Decided
 
+### 2027-01-01: Suno is in the app, on the songwriter's own account
+Owner, 2027-01-01: "Suno mcp access is free to use with a song writing app. We need that asap." Epic: #266. Feature: #267.
+- **This replaces the default of 2026-12-25** ("no songs sent before Suno's answer"). On this day we read Suno's terms again. The text is the same. It does not name MCP, and we found no page of Suno that gives this permission. The owner decided to go on.
+- **Suno is a second provider for Song demos.** Lyria stays. Song demos stay off by default, and nothing goes to Suno before the songwriter taps Connect Suno.
+- **The app calls Suno's official MCP server directly**, with no AI chat and no server of ours. Never an unofficial Suno API.
+- **One static web page brings the sign-in back to the app** (`docs/site/suno/`), because Suno does not accept an app address.
+- **A take plays from Suno.** Keep downloads the file, and asks first, because each download uses one of the songwriter's Suno downloads.
+- **The app leaves the Suno model out**, so Suno uses the default model of the songwriter's plan.
+- **Suno takes are not in the backup**, the same as other demos. They stay in the songwriter's Suno library.
+
 ### 2027-01-01: Songs go in and out as text: ChordPro, with our details in `x_vv_` directives
 The owner asked for ChordPro "or maybe our own format", to bring songs in from Suno and to pass them back, and to keep the prompt and the instruments with the song (epic #261).
 - **ChordPro is the exchange format.** The sound prompt, the players, the section kinds and the start times go in directives with names that start with `x_vv_`. Other ChordPro apps ignore names that start with `x_`, so one file serves both needs and we have no second format.
@@ -22,6 +32,12 @@ Owner, 2026-12-18: "I want one where someone can not compete with me." The owner
 - **It is source-available, not OSI open source.** The README says so.
 - **Versions published before 2026-12-18 stay under MIT** for people who got them then. The new licence covers this version and all later versions.
 - The SPDX id `PolyForm-Shield-1.0.0` is in the root `package.json`. This replaces the default "Licence: MIT" that was open on #3.
+
+### 2026-12-25: A test of Suno through its MCP server, and no songs sent before Suno's answer
+The owner chose "Yes, test the Suno connection" from three options (test the connection, copy and import only, park Suno). Research: `docs/solutions/spikes/suno-mcp-demos.md`. Issue: #242. Epic: #168.
+- **This is permission for a test, not for a released feature.** The hard line on hosts does not change yet.
+- **Default, until the owner says otherwise:** the app sends no song to Suno before Suno confirms in writing that an app like ours can use the server. Suno's terms prohibit use for "competing products or services" and do not name MCP.
+- **Never use an unofficial Suno API.**
 
 ### 2026-12-18: "Instruments" becomes "Band", and one band can serve many songs
 Owner, 2026-12-18: "instead of instruments, maybe that should be called band. And it'd be nice to be able to have like one band available across multiple songs." Epic: #211. Plan: `docs/plans/2026-12-18-bands.md`.

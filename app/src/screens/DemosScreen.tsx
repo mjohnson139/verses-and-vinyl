@@ -3,11 +3,13 @@ import type { ID } from '@verses-and-vinyl/domain';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { demoCountLabel, groupDemos } from '../music/demoLibrary';
+import { beforeOf, demoCountLabel, groupDemos } from '../music/demoLibrary';
 import { DemoRow } from '../music/DemoRow';
 import type { DemoInfo } from '../music/demoStore';
 import { useDemoPlayer } from '../music/demoPlayer';
 import { demoStore, openDemo } from '../music/deviceDemos';
+import { playDemo } from '../music/suno/playTake';
+import { useWatchTakes } from '../music/suno/useSuno';
 import { useAllDemos } from '../music/useDemos';
 import type { SongEntry } from '../store';
 import { DotGrid } from '../ui/DotGrid';
@@ -31,6 +33,7 @@ const SIDE = 18;
 export function DemosScreen({ entries, openId, onBack, onOpenSong }: Props) {
   const insets = useSafeAreaInsets();
   const all = useAllDemos();
+  useWatchTakes(all);
   const groups = useMemo(() => groupDemos(all, entries), [all, entries]);
   const total = groups.reduce((n, g) => n + g.demos.length, 0);
   const player = useDemoPlayer();
@@ -124,7 +127,7 @@ export function DemosScreen({ entries, openId, onBack, onOpenSong }: Props) {
                 </Pressable>
               </View>
               {g.demos.map((d, i) => (
-                <DemoRow key={d.id} demo={d} before={g.demos[i + 1]} player={player} uri={demoStore.pathOf(d)} onShare={() => void share(d, title)} onDelete={() => remove(d)} />
+                <DemoRow key={d.id} demo={d} before={beforeOf(g.demos, i)} player={player} onPlay={() => void playDemo(player, d, demoStore.pathOf(d)).then((n) => n && setNote(n))} onShare={() => void share(d, title)} onDelete={() => remove(d)} />
               ))}
             </View>
           );

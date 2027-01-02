@@ -7,6 +7,10 @@ import type { OrModel } from '../helper/openRouter';
 import type { Provider } from '../helper/settings';
 import { helperState, useHelper } from '../helper/useHelper';
 import { LyriaPicker } from '../music/LyriaPicker';
+import { modelsFor, usableModel } from '../music/lyria';
+import { musicEnabled } from '../music/musicState';
+import type { SongEntry } from '../store/core';
+import { SunoConnect } from '../music/suno/SunoConnect';
 import { musicState, useMusic } from '../music/useMusic';
 import { TextField } from '../ui/TextField';
 import { COLUMN, color } from '../ui/theme';
@@ -37,9 +41,11 @@ export const SENDS_LINE: Record<Provider, string> = {
 type Picker = { open: boolean; models: OrModel[]; loading: boolean; failed: boolean };
 
 /** Settings: the song helper's switch, its provider (Anthropic or OpenRouter), the songwriter's own key, and the OpenRouter model. */
-export function SettingsScreen({ onBack }: { onBack: () => void }) {
+export function SettingsScreen({ onBack, songs, onOpenSound }: { onBack: () => void; songs: readonly SongEntry[]; onOpenSound: (songId: string) => void }) {
   const { enabled, keyTail, provider, model } = useHelper();
   const music = useMusic();
+  // With no key and no Suno yet, the list shows the Lyria models, to pick one before the key.
+  const shown = musicEnabled(music) ? music : { hasKey: true, suno: false };
   const [musicNote, setMusicNote] = useState<string | null>(null);
   const providerName = PROVIDER_NAME[provider];
   const [picker, setPicker] = useState<Picker>({ open: false, models: [], loading: false, failed: false });
@@ -259,14 +265,15 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             />
           </View>
           <Text style={styles.small} testID="music-sends">
-            When it is on, the Sound tab can make a demo of a song with Google Lyria. The app sends the song and your OpenRouter key to OpenRouter only when you tap Make demo. OpenRouter sends the song on to Google. Demos stay on this device, and you play them in the app.
+            When it is on, the Sound tab can make a demo of a song with Google Lyria or Suno. For Lyria, the app sends the song and your OpenRouter key to OpenRouter only when you tap Make demo. OpenRouter sends the song on to Google. For Suno, the app sends the song to your own Suno account only when you tap Make demo. You play demos in the app.
           </Text>
           {music.enabled ? (
             <View style={styles.keyBlock}>
-              <MusicKey hasKey={music.hasKey} />
+              <SunoConnect songs={songs} onOpenSound={onOpenSound} />
+              <MusicKey hasKey={music.hasKey} suno={music.suno} />
               <Text style={styles.lbl}>Music model</Text>
-              <LyriaPicker value={music.model} testPrefix="music-model-" onPick={(id) => setMusicNote(musicState.setModel(id) ? null : 'Could not save this setting.')} />
-              <Text style={styles.small}>OpenRouter charges your account for each demo. You can also pick the model on the demo card.</Text>
+              <LyriaPicker models={modelsFor(shown)} value={usableModel(music.model, shown).id} testPrefix="music-model-" onPick={(id) => setMusicNote(musicState.setModel(id) ? null : 'Could not save this setting.')} />
+              <Text style={styles.small}>OpenRouter charges your account for each Lyria demo. Suno uses your Suno credits. You can also pick the model on the demo card.</Text>
               {musicNote ? <Text style={styles.note}>{musicNote}</Text> : null}
             </View>
           ) : null}
@@ -293,7 +300,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
  * The OpenRouter key for song demos (#186). It is the same key the song helper uses with OpenRouter, saved in the
  * key store. The songwriter can save it here with the helper off.
  */
-function MusicKey({ hasKey }: { hasKey: boolean }) {
+function MusicKey({ hasKey, suno }: { hasKey: boolean; suno: boolean }) {
   useHelper(); // Re-render when a key is saved or removed in either card.
   const tail = helperState.keyTailFor('openrouter');
   const [draft, setDraft] = useState('');
@@ -322,9 +329,9 @@ function MusicKey({ hasKey }: { hasKey: boolean }) {
   };
   return (
     <>
-      {saved ? null : (
+      {saved || suno ? null : (
         <Text style={styles.note} testID="music-needs-key">
-          Song demos use your OpenRouter key. Paste it here. The song helper can stay off.
+          Lyria demos use your OpenRouter key. Paste it here. The song helper can stay off.
         </Text>
       )}
       <Text style={styles.lbl}>OpenRouter key</Text>

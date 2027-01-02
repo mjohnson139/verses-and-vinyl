@@ -27,7 +27,10 @@ The app talks to Apple and Google, as you, about your own files. With the song h
 | You ask the song helper (only when it is on, with Anthropic picked) | Anthropic | The song, your request, and your API key to sign in |
 | You ask the song helper (only when it is on, with OpenRouter picked) | OpenRouter, which passes it to the company that runs the model you picked | The song, your request, the model name, and your OpenRouter key to sign in |
 | You open the model list in Settings (OpenRouter only) | OpenRouter | A request for the public list of models. No key and no song |
-| You tap Make demo (only when Song demos is on) | OpenRouter, which passes it to Google (Lyria) | The song's title, section names, lyrics, sound, instruments, key and tempo, the model name, and your OpenRouter key to sign in |
+| You tap Make demo (only when Song demos is on, with Lyria picked) | OpenRouter, which passes it to Google (Lyria) | The song's title, section names, lyrics, sound, instruments, key and tempo, the model name, and your OpenRouter key to sign in |
+| You tap Connect Suno or Disconnect Suno (only when Song demos is on) | Suno, and our return page | The app's name and a request to sign in. You sign in on Suno's own page. Suno sends a one-time code through our return page, which opens the app again. The page keeps nothing |
+| You tap Make demo with Suno picked | Suno | Before you confirm: your sign-in, to read your credits. After you confirm: the song's title, section names, lyrics, sound, instruments, key and tempo |
+| You look at, play or keep a Suno take | Suno | Your sign-in and the id of the take |
 
 It sends nothing to us, because there is no "us" to send to: no server, no account, no ID, no device name, no location, no usage counts.
 
@@ -48,7 +51,15 @@ With the helper on, the provider you picked is the one other host the app talks 
 
 Song demos are off by default. When they are off, the app shows no demo button and sends nothing for a demo.
 
-When you turn them on, they use your OpenRouter key from the song helper settings. The app sends a song to OpenRouter only when you tap Make demo and confirm the cost. OpenRouter passes it to Google, which runs the Lyria music model. The demo comes back to your device and stays there. Demos are not in your iCloud Drive or Google Drive backup. (Your phone's own device backup can include them, like other app files.) Nothing leaves the device again unless you share a demo yourself.
+When you turn them on, you can use Google Lyria, Suno, or both.
+
+**Google Lyria** uses your OpenRouter key from the song helper settings. The app sends a song to OpenRouter only when you tap Make demo and confirm the cost. OpenRouter passes it to Google, which runs the Lyria music model. The demo comes back to your device and stays there. Demos are not in your iCloud Drive or Google Drive backup. (Your phone's own device backup can include them, like other app files.) Nothing leaves the device again unless you share a demo yourself.
+
+**Suno** uses your own Suno account. You connect it in Settings and sign in on Suno's page. The app never sees your Suno password. Your Suno sign-in stays in your device keychain. It is never in a backup, an export or a log. The app calls Suno directly, and sends a song only when you tap Make demo and confirm the cost. The songs that Suno makes are saved in your Suno library, and they play from Suno until you keep one on your device. Suno handles that data under its own terms: https://suno.com/privacy
+
+The Suno sign-in needs one web page of ours, because Suno does not send a sign-in straight to an app. The page only opens the app again. It has no cookies and no analytics, and it stores nothing. The company that hosts the page can keep a normal access log for a time. That log can include the one-time code. The code is of no use without a second part that never leaves your device.
+
+Disconnect Suno removes the sign-in from your device and asks Suno to end it.
 
 ## What access the app asks for
 

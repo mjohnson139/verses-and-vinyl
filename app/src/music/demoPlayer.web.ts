@@ -40,9 +40,7 @@ export function useDemoPlayer(): DemoPlayerControls {
     [],
   );
 
-  return {
-    playback,
-    toggle(id, uri) {
+  const toggle = (id: string, uri: string) => {
       if (playback.current === id && playback.playing) {
         halt();
         log({ action: 'pause', id });
@@ -52,7 +50,11 @@ export function useDemoPlayer(): DemoPlayerControls {
       log({ action: 'play', id, uri });
       setPlayback((p) => (p.current === id ? { ...p, playing: true, error: null } : { current: id, playing: true, time: 0, duration: 120, error: null }));
       run();
-    },
+  };
+  return {
+    playback,
+    toggle,
+    toggleStream: (id, source) => toggle(id, source.uri),
     seek(seconds) {
       log({ action: 'seek', seconds });
       setPlayback((p) => (p.current ? { ...p, time: seconds } : p));

@@ -50,7 +50,8 @@ import type { SongEntry } from './src/store';
 import { LIST_WIDTH, columnFor, layoutFor } from './src/ui/layout';
 import { color } from './src/ui/theme';
 import { demoStore, isDeletedSong } from './src/music/deviceDemos';
-import { useMusicEnabled } from './src/music/useMusic';
+import { useSunoReturn } from './src/music/suno/useSuno';
+import { useMusicEnabled } from './src/music/useDemos';
 import { DemosScreen } from './src/screens/DemosScreen';
 
 const TOAST_MS = 4500;
@@ -96,6 +97,10 @@ export default function App() {
   // The open song's tab, so the editor keeps it when Ask puts a changed copy of the song in.
   const [editorMode, setEditorMode] = useState<EditorMode>('lyrics');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // After the Suno sign-in, Settings shows the next step, also when the sign-in started the app again (#267).
+  useSunoReturn(useCallback(() => setSettingsOpen(true), []));
+  // Goes up when a song must open on its Sound tab, so an editor that is open already starts again there.
+  const [soundOpens, setSoundOpens] = useState(0);
   const [albums, setAlbums] = useState<Album[]>([]);
   const [bands, setBands] = useState<Band[]>([]);
   const [view, setView] = useState<SongView>('singles');
@@ -507,12 +512,13 @@ export default function App() {
     setAddOpen(true);
   };
 
-  const edit = (incoming: Song) => {
+  const edit = (incoming: Song, mode: EditorMode = 'lyrics') => {
     const song = heal(incoming);
     if (song !== incoming) autosave.queue(song);
     editing.current = song;
     setSettingsOpen(false);
-    setEditorMode('lyrics');
+    setEditorMode(mode);
+    if (mode === 'sound') setSoundOpens((n) => n + 1);
     setOpen(song);
   };
   // In two panes a song can be open while another is picked: leave it first, as Back does (saves it, drops it if blank).
@@ -543,8 +549,12 @@ export default function App() {
     edit(song);
     return true;
   };
-  const onOpen = async (id: ID) => {
-    if (split && editing.current?.id === id) return;
+  /** From Settings, after Connect Suno: opens the song where Make demo is. */
+  const onOpenSound = async (id: ID) => {
+    await onOpen(id, 'sound');
+  };
+  const onOpen = async (id: ID, mode: EditorMode = 'lyrics') => {
+    if (split && editing.current?.id === id && mode === 'lyrics') return;
     showToast(null);
     await leaveOpen();
     opening.current = true;
@@ -552,7 +562,7 @@ export default function App() {
       await autosave.flush(id);
       // A copy that has not reached the disk yet (a save failed) is newer than the file.
       const song = autosave.latest(id) ?? (await store.loadSong(id).catch(() => null));
-      if (song) edit(song);
+      if (song) edit(song, mode);
       else setEntries((list) => removeEntry(list, id));
     } finally {
       opening.current = false;
@@ -891,7 +901,7 @@ export default function App() {
                 {split || !open ? (
                   <View style={split ? styles.listPane : styles.root} {...hidden}>
                     {/* My Songs stays mounted under the album screens, so Back finds it where it was left. */}
-                    <LibraryScreen albums={albums} view={view} onView={setView} onOpenAlbum={setOpenAlbumId} onOpenAlbums={() => setAlbumsOpen(true)} onOpenDemos={() => setDemosOpen(true)} bandCount={bands.length} onOpenBands={() => setBandsView({ bandId: null, overSong: false })} onAddToAlbum={addToAlbum} entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={onOpen} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onImportText={() => setImportOpen(true)} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={albumsOpen || demosOpen || openAlbum || bandsView ? null : notice} covered={albumsOpen || demosOpen || !!openAlbum || !!bandsView} history={{ canUndo: undoable.length > 0, canRedo: redoable.length > 0, onUndo, onRedo }} onAsk={openAsk} />
+                    <LibraryScreen albums={albums} view={view} onView={setView} onOpenAlbum={setOpenAlbumId} onOpenAlbums={() => setAlbumsOpen(true)} onOpenDemos={() => setDemosOpen(true)} bandCount={bands.length} onOpenBands={() => setBandsView({ bandId: null, overSong: false })} onAddToAlbum={addToAlbum} entries={entries} loaded={loaded} status={status} now={now} onNew={onNew} onOpen={(id) => void onOpen(id)} onDelete={onDelete} onCheckUpdate={onCheckUpdate} updateReady={offerUpdate} onInstallUpdate={onUpdateNow} onBackup={onBackup} onRestore={onRestore} onImportText={() => setImportOpen(true)} onOpenSettings={() => setSettingsOpen(true)} openId={split ? open?.id : null} notice={albumsOpen || demosOpen || openAlbum || bandsView ? null : notice} covered={albumsOpen || demosOpen || !!openAlbum || !!bandsView} history={{ canUndo: undoable.length > 0, canRedo: redoable.length > 0, onUndo, onRedo }} onAsk={openAsk} />
                     {albumsOpen ? (
                       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal={!openAlbum}>
                         <AlbumsScreen albums={albums} entries={entries} onBack={() => setAlbumsOpen(false)} onOpenAlbum={setOpenAlbumId} />
@@ -899,12 +909,12 @@ export default function App() {
                     ) : null}
                     {demosOpen ? (
                       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal={!openAlbum}>
-                        <DemosScreen entries={entries} openId={split ? open?.id : null} onBack={() => setDemosOpen(false)} onOpenSong={onOpen} />
+                        <DemosScreen entries={entries} openId={split ? open?.id : null} onBack={() => setDemosOpen(false)} onOpenSong={(id) => void onOpen(id)} />
                       </View>
                     ) : null}
                     {openAlbum ? (
                       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
-                        <AlbumScreen album={openAlbum} entries={entries} now={now} openId={split ? open?.id : null} notice={notice} onBack={() => setOpenAlbumId(null)} onOpenSong={onOpen} onAction={runAlbumAction} onDelete={() => removeAlbum(openAlbum)} />
+                        <AlbumScreen album={openAlbum} entries={entries} now={now} openId={split ? open?.id : null} notice={notice} onBack={() => setOpenAlbumId(null)} onOpenSong={(id) => void onOpen(id)} onAction={runAlbumAction} onDelete={() => removeAlbum(openAlbum)} />
                       </View>
                     ) : null}
                     {bandsScreen ? (
@@ -918,7 +928,7 @@ export default function App() {
                   <View style={styles.root} {...hidden}>
                     {/* `open` changes only when the app itself replaces the song (a helper change, an Undo), never per keystroke:
                         a keystroke would remount the editor and lose the cursor. */}
-                    <EditorScreen key={`${open.id}:${open.updatedAt}`} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} hideBack={split} backTo={bandsView ? 'Bands' : openAlbum ? 'Album' : demosOpen ? 'Demos' : albumsOpen ? 'Albums' : 'My Songs'} column={columnFor(layout)} onAddToAlbum={() => addToAlbum(open.id)} onEditBand={openBandFromCard} onAskBand={helperOn ? askForSongBand : undefined} initialMode={editorMode} onModeChange={setEditorMode} heal={heal} askHistory={{ canUndo: !!editorUndo, canRedo: !!editorRedo, onUndo: onEditorAskUndo, onRedo: onEditorAskRedo }} bands={bands} onBandAction={runBandAction} otherSongs={entries.filter((e) => e.id !== open.id)} />
+                    <EditorScreen key={`${open.id}:${open.updatedAt}:${soundOpens}`} initial={open} status={status} onChange={onChange} onBack={goLibrary} versions={{ list: () => store.listVersions(open.id), save: (v) => store.saveVersion(open.id, v) }} hideBack={split} backTo={bandsView ? 'Bands' : openAlbum ? 'Album' : demosOpen ? 'Demos' : albumsOpen ? 'Albums' : 'My Songs'} column={columnFor(layout)} onAddToAlbum={() => addToAlbum(open.id)} onEditBand={openBandFromCard} onAskBand={helperOn ? askForSongBand : undefined} initialMode={editorMode} onModeChange={setEditorMode} heal={heal} askHistory={{ canUndo: !!editorUndo, canRedo: !!editorRedo, onUndo: onEditorAskUndo, onRedo: onEditorAskRedo }} bands={bands} onBandAction={runBandAction} otherSongs={entries.filter((e) => e.id !== open.id)} />
                   </View>
                 ) : split ? (
                   <View style={[styles.root, styles.none]} testID="no-song-open" {...hidden}>
@@ -934,7 +944,7 @@ export default function App() {
                 {/* Over the panes, which stay mounted underneath, so an open song keeps its place. */}
                 {settingsOpen ? (
                   <View style={[StyleSheet.absoluteFill, styles.root]} accessibilityViewIsModal>
-                    <SettingsScreen onBack={() => setSettingsOpen(false)} />
+                    <SettingsScreen onBack={() => setSettingsOpen(false)} songs={entries} onOpenSound={(id) => void onOpenSound(id)} />
                   </View>
                 ) : null}
               </View>
