@@ -7,13 +7,11 @@ import type { GestureType } from 'react-native-gesture-handler';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { ReduceMotion, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import type { SharedValue } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { spring, timing } from './motion';
-import { sheetDragOffset, shouldCloseSheet } from './sheetDrag';
+import { sheetDragOffset, sheetTopRoom, shouldCloseSheet } from './sheetDrag';
 import { COLUMN, color } from './theme';
-
-/** Room kept above a sheet that shrinks for the keyboard (pt). */
-const TOP_ROOM = 40;
 
 interface SheetScroll {
   native: GestureType;
@@ -50,6 +48,7 @@ interface SheetProps {
  */
 export function Sheet({ visible, onClose, maxHeight = 0.9, avoidKeyboard, inline, closeLabel, scrimTestID, style, children }: SheetProps) {
   const { height: windowHeight } = useWindowDimensions();
+  const topRoom = sheetTopRoom(useSafeAreaInsets().top);
   const reduced = useReducedMotion();
   const keyboard = useReanimatedKeyboardAnimation();
   const [shown, setShown] = useState(visible);
@@ -151,7 +150,7 @@ export function Sheet({ visible, onClose, maxHeight = 0.9, avoidKeyboard, inline
     paddingBottom: avoidKeyboard ? Math.max(0, -keyboard.height.get()) : 0,
   }));
   const sheetStyle = useAnimatedStyle(() => {
-    const room = avoidKeyboard ? windowHeight + keyboard.height.get() - TOP_ROOM : maxPx;
+    const room = avoidKeyboard ? windowHeight + keyboard.height.get() - topRoom : maxPx;
     return {
       maxHeight: Math.min(maxPx, room),
       opacity: reduced ? fade.get() : 1,

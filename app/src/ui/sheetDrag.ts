@@ -35,3 +35,8 @@ export function sheetReveal(y: number, height: number): number {
   if (height <= 0) return 0;
   return 1 - Math.min(1, Math.max(0, y / height));
 }
+
+/** Room kept above a sheet that shrinks for the keyboard (pt): its handle stays clear of the status bar and the Dynamic Island. */
+export function sheetTopRoom(topInset: number): number {
+  return Math.max(40, topInset + 8);
+}
